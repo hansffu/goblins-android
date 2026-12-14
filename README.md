@@ -18,6 +18,9 @@ nix develop -c ./emulator.sh
 ```
 
 The script creates a Pixel 6 virtual device named `Goblins_API_35` on first use.
+It requires KVM by default (`-accel on`). Check availability with
+`nix develop -c emulator -accel-check`. An explicit `-accel` option overrides the default.
+
 Once the home screen appears, run these commands in a second terminal with
 only one emulator running.
 
