@@ -25,6 +25,7 @@ fun Iterable<ServerEntry>.duplicate(candidate: ServerEntry) = firstOrNull {
 data class Contact(val time: Long, val goblins: Int, val waiting: Int?)
 class ConnectionFailure(val state: Connection) : java.io.IOException()
 data class ItemId(val entry: String, val remote: String)
+enum class SessionPhase { STARTING, RUNNING, STOPPING, STOPPED, FAILED }
 enum class Activity { WORKING, WAITING, IDLE, UNKNOWN }
 data class Raid(val id: ItemId, val name: String, val paused: Boolean, val memberCount: Int? = null)
 data class Goblin(
@@ -38,6 +39,7 @@ data class Goblin(
     val owner: Boolean,
     val branch: String? = null,
     val hasCheckout: Boolean = false,
+    val phase: SessionPhase = SessionPhase.RUNNING,
 )
 data class HostRequest(val id: ItemId, val goblin: ItemId, val state: String, val kind: RequestKind,
     val detail: String = "", val createdAt: Long = 0, val approval: String = "",
@@ -50,6 +52,7 @@ enum class RequestKind { PACKAGE, DOCKER, DEV_SHELL, HOST_COMMAND, PORT, RAID_OW
 data class Message(val id: ItemId, val body: String, val fromHuman: Boolean,
     val createdAt: Long = 0, val question: Boolean = false, val options: List<String> = emptyList(),
     val unread: Boolean = false, val parent: String? = null, val blocking: Boolean = false,
+    val recommendation: String? = null, val context: String = "", val read: Boolean = false,
 )
 data class Conversation(val id: ItemId, val goblin: ItemId, val status: String, val messages: List<Message>, val subject: String, val unread: Boolean = false,
     val changedAt: Long = 0, val completeTail: Boolean = true,
@@ -77,13 +80,14 @@ sealed interface Connection {
         val requests: List<HostRequest>,
         val conversations: List<Conversation>,
         val mailbox: MailboxFreshness,
+        val inactive: List<Goblin> = emptyList(),
     ) : Connection
 }
 
 /** Use a fresh globally unique operation key across all Clients acting as Host. */
 data class Send(val operation: ItemId, val goblin: ItemId, val body: String,
     val target: String? = null, val parent: String? = null, val decision: Boolean? = null,
-    val approval: String? = null,
+    val approval: String? = null, val instance: String? = null,
 ) {
     init { require(operation.entry == goblin.entry) }
 }

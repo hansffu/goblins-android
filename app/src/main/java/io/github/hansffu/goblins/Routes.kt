@@ -8,6 +8,7 @@ import kotlinx.serialization.Serializable
 @Serializable internal object AddHost
 @Serializable internal object Search
 @Serializable internal data class Profile(val entry: String, val instance: String, val goblin: String)
+@Serializable internal data class NewThread(val entry: String, val instance: String, val goblin: String)
 @Serializable internal data class ThreadPage(val entry: String, val instance: String, val goblin: String, val thread: String)
 @Serializable internal data class Review(val entry: String, val instance: String, val goblin: String, val request: String)
 @Serializable internal data class RaidPage(val entry: String, val instance: String, val raid: String)
@@ -34,7 +35,8 @@ internal fun Overview.search(text: String): Results {
     return Results(
         goblins.filter { it.agentName.contains(term, ignoreCase = true) },
         projects.filter { it.projectName.contains(term, ignoreCase = true) },
-        conversations.filter { it.subject.isNotBlank() && it.subject.contains(term, ignoreCase = true) },
+        connected.flatMap { it.live?.conversations.orEmpty() }.filter { thread ->
+            host(thread.goblin).identity(thread.goblin) != null && thread.subject.isNotBlank() && thread.subject.contains(term, ignoreCase = true) },
     )
 }
 

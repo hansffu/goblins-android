@@ -31,7 +31,7 @@ import kotlinx.coroutines.delay
 
 private enum class Filter { QUESTIONS, REQUESTS, DONE }
 
-private fun age(now: Long, time: Long): String {
+internal fun age(now: Long, time: Long): String {
     val minutes = (now - time).coerceAtLeast(0) / 60000
     return when {
         minutes < 1 -> "now"

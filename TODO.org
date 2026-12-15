@@ -68,7 +68,7 @@ Exercise [[./ARCHITECTURE.org::*Connection and state ownership][connection manag
 - UX questions (decided, defaults, open): [[./specs/03-inbox.org::*Open questions][Open questions]]
 - Design follow-up from the 00/01 screenshot review :: Use amber for both needs-you kinds to match Home and reserve blue for Host chips. Review context truncation at double text size. Keep Host and Raid visible, use a consistent ellipsis and avoid excessive gaps.
 
-* DRAFT 04 Goblin and conversations
+* DONE 04 Goblin and conversations
 [[./specs/04-goblin-and-conversations.org][specs/04-goblin-and-conversations.org]]
 - UX questions (decided, defaults, open): [[./specs/04-goblin-and-conversations.org::*Open questions][Open questions]]
 

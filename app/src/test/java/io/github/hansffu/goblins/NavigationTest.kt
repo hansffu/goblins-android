@@ -50,6 +50,7 @@ class NavigationTest {
         assertEquals("Desktop › goblins › feat/pg-pool · release", g.context("Desktop"))
         assertEquals("Desktop", g.copy(project = null, raid = null, branch = null).context("Desktop"))
         assertEquals("abc   def", plain("abc\n\u202e\tdef"))
+        assertEquals("  ab cd  ", safeLine("  ab\u202ecd  "))
         val profile = overview(live).profile(g.id)
         assertEquals(profile, profile.afterRun(null))
         assertEquals(ThreadPage("desk", "i1", "s1", "c"), profile.afterRun("c"))

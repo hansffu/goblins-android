@@ -41,7 +41,7 @@ internal fun ShellUi.SearchScreen() = Page("Search") {
 @Composable
 internal fun ShellUi.ConversationLink(thread: Conversation) {
     val host = state.host(thread.id)
-    val g = host.goblins.getValue(thread.goblin)
+    val g = host.identity(thread.goblin) ?: return
     Link({ open(state.profile(thread.goblin).thread(thread.id.remote)) }) {
         Column(Modifier.weight(1f)) {
             Label(thread.subject.ifBlank { "Conversation" }, bold = true)

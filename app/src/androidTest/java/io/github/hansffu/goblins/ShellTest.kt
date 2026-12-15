@@ -47,12 +47,12 @@ class ShellTest {
         tap("5 need you")
         text("BLOCKING ON YOU · 5").assertIsDisplayed()
         tap("Pool swap + integration tests")
-        text("Conversation").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Resolve").assertIsDisplayed()
         text("release-2-4").assertIsDisplayed()
         tap("Goblins")
         text("5 need you").assertIsDisplayed()
         tap("Inbox")
-        text("Conversation").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Resolve").assertIsDisplayed()
         back()
         text("BLOCKING ON YOU · 5").assertIsDisplayed()
     }
@@ -82,7 +82,7 @@ class ShellTest {
         tap("api-refactor")
         tap("Inbox")
         compose.onNode(hasText("Goblins") and hasClickAction()).performClick()
-        text("Goblin").assertIsDisplayed()
+        text("api-refactor").assertIsDisplayed()
         tap("Pool swap + integration tests")
         fun doubleBack() {
             val click = checkNotNull(compose.onNodeWithContentDescription("Back")
@@ -98,7 +98,7 @@ class ShellTest {
             compose.waitForIdle()
         }
         doubleBack()
-        text("Goblin").assertIsDisplayed()
+        text("api-refactor").assertIsDisplayed()
         doubleBack()
         text("5 need you").assertIsDisplayed()
     }
@@ -143,7 +143,7 @@ class ShellTest {
         deliver("conversation", "s2", "c1")
         compose.waitUntil(5_000) { text("Pool swap + integration tests").isDisplayed() }
         back()
-        text("Goblin").assertIsDisplayed()
+        text("api-refactor").assertIsDisplayed()
         back()
         text("5 need you").assertIsDisplayed()
         deliver("request", "s3", "p3")

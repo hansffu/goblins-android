@@ -88,6 +88,8 @@ internal fun Intent.item(): Any? {
 
 @Composable
 private fun Shell(state: Overview, store: HostsStore, delivery: Intent?, consumed: () -> Unit) {
+    var inChat by remember { mutableStateOf(false) }
+    val chat = viewModel { ConversationModel(store.manager, store.drafts) }
     var inbox by rememberSaveable { mutableStateOf(false) }
     var openRoot by rememberSaveable { mutableStateOf(false) }
     val target = remember(delivery) { delivery?.item() }
@@ -99,6 +101,11 @@ private fun Shell(state: Overview, store: HostsStore, delivery: Intent?, consume
                 Box(Modifier.weight(1f)) {
                     holder.SaveableStateProvider(current) {
                         val nav = rememberNavController()
+                        val top by nav.currentBackStackEntryAsState()
+                        SideEffect {
+                            val route = top?.destination?.route?.substringBefore("/")
+                            inChat = route == ThreadPage::class.qualifiedName || route == NewThread::class.qualifiedName
+                        }
                         val focus = LocalFocusManager.current
                         // An outgoing page or sheet may still dispatch a callback during animation.
                         fun ui(entry: NavBackStackEntry) = ShellUi(state, {
@@ -132,8 +139,13 @@ private fun Shell(state: Overview, store: HostsStore, delivery: Intent?, consume
                                 else ui(entry).HostEditor(viewModel { HostForm(store, old) })
                             }
                             composable<Search> { ui(it).SearchScreen() }
-                            composable<Profile> { ui(it).GoblinScreen(it.toRoute()) }
-                            composable<ThreadPage> { ui(it).ConversationScreen(it.toRoute()) }
+                            composable<Profile> { ui(it).GoblinScreen(it.toRoute(), chat) }
+                            composable<NewThread> { entry ->
+                                ui(entry).NewConversation(entry.toRoute(), chat) { page ->
+                                    if (nav.currentBackStackEntry === entry) nav.navigate(page) { popUpTo<NewThread> { inclusive = true } }
+                                }
+                            }
+                            composable<ThreadPage> { ui(it).ConversationScreen(it.toRoute(), chat) }
                             composable<Review> { ui(it).RequestScreen(it.toRoute()) }
                             composable<RaidPage> { ui(it).RaidScreen(it.toRoute()) }
                             composable<ActivityPage> { ui(it).RaidActivity(it.toRoute()) }
@@ -152,7 +164,8 @@ private fun Shell(state: Overview, store: HostsStore, delivery: Intent?, consume
                         }
                     }
                 }
-                Tabs(current, state.waiting.size) { inbox = it }
+                if (!inChat || WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) == 0)
+                    Tabs(current, state.waiting.size) { inbox = it }
             }
         }
     }

@@ -36,7 +36,8 @@ internal val palette = darkColorScheme(
 )
 
 private val unsafe = Regex("[\\p{Cc}\\p{Zl}\\p{Zp}\\u061c\\u200e\\u200f\\u202a-\\u202e\\u2066-\\u2069]")
-internal fun plain(value: String) = value.replace(unsafe, " ").trim()
+internal fun safeLine(value: String) = value.replace(unsafe, " ")
+internal fun plain(value: String) = safeLine(value).trim()
 
 internal val ItemId.projectName get() = remote.trimEnd('/').substringAfterLast('/').ifBlank { "/" }
 

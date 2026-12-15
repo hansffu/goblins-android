@@ -16,8 +16,9 @@ internal data class Operation(
     val decision: Boolean?,
     val approval: String?,
     val pending: Boolean = true,
+    val instance: String? = null,
 ) {
-    fun send() = Send(ItemId(entry, key), ItemId(entry, goblin), body, target, parent, decision, approval)
+    fun send() = Send(ItemId(entry, key), ItemId(entry, goblin), body, target, parent, decision, approval, instance)
 }
 
 @Dao
@@ -25,13 +26,21 @@ internal interface Operations {
     @Query("SELECT * FROM Operation WHERE pending = 1") fun pending(): List<Operation>
     @Query("SELECT EXISTS(SELECT 1 FROM Operation WHERE `key` = :key)") fun used(key: String): Boolean
     @Insert fun insert(row: Operation)
+    @Query("""DELETE FROM Draft WHERE entry=:entry AND instance=:instance AND goblin=:goblin
+        AND thread=:thread AND body=:body""")
+    fun consumeDraft(entry: String, instance: String, goblin: String, thread: String, body: String)
+    @Transaction fun dispatch(row: Operation) {
+        insert(row)
+        row.instance?.let { consumeDraft(row.entry, it, row.goblin, row.target.orEmpty(), row.body) }
+    }
     @Query("DELETE FROM Operation WHERE entry NOT IN (:entries)") fun prune(entries: List<String>)
     @Query("UPDATE Operation SET pending=0, body='', approval=NULL WHERE `key`=:key") fun resolve(key: String)
 }
 
-@Database(entities = [Operation::class], version = 1, exportSchema = false)
+@Database(entities = [Operation::class, Draft::class], version = 2, exportSchema = false)
 internal abstract class ActionDatabase : RoomDatabase() {
     abstract fun operations(): Operations
+    abstract fun drafts(): Drafts
 }
 
 // The manager calls this on its IO scope, inside the serialized pre-write hook.
@@ -50,8 +59,8 @@ internal class InboxActions(private val dao: Operations) : ActionStore {
 
     @Synchronized override fun record(send: Send) {
         if (hasUsed(send.operation)) throw DuplicateOperation()
-        dao.insert(Operation(send.operation.remote, send.goblin.entry, send.goblin.remote,
-            send.body, send.target, send.parent, send.decision, send.approval))
+        dao.dispatch(Operation(send.operation.remote, send.goblin.entry, send.goblin.remote,
+            send.body, send.target, send.parent, send.decision, send.approval, instance = send.instance))
         pending.value += send.operation to send
     }
 

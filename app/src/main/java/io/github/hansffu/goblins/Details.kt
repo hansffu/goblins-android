@@ -24,33 +24,6 @@ private fun ShellUi.Identity(g: Goblin) {
 }
 
 @Composable
-internal fun ShellUi.GoblinScreen(route: Profile) = Page("Goblin") {
-    val host = state.host(route.entry, route.instance) ?: return@Page Unavailable()
-    val g = host.goblins[ItemId(route.entry, route.goblin)] ?: return@Page Unavailable()
-    Identity(g)
-    g.raid?.let { Action("Raid Activity") { open(ActivityPage(route.entry, route.instance, it.id.remote)) } }
-    Label("CONVERSATIONS", muted, 12, true)
-    val threads = host.conversations.filter { it.goblin == g.id }
-    if (host.live?.mailbox != MailboxFreshness.CURRENT) Text("Updating conversations…")
-    else if (threads.isEmpty()) Text("No conversations", color = muted)
-    if (threads.isNotEmpty()) Panel { threads.forEach { ConversationLink(it) } }
-}
-
-@Composable
-internal fun ShellUi.ConversationScreen(route: ThreadPage) = Page("Conversation") {
-    val host = state.host(route.entry, route.instance) ?: return@Page Unavailable()
-    val thread = host.conversations.singleOrNull {
-        it.id.remote == route.thread && it.goblin.remote == route.goblin
-    } ?: return@Page if (host.live?.mailbox != MailboxFreshness.CURRENT) Text("Updating conversation…") else Unavailable()
-    Label(thread.subject.ifBlank { "Conversation" }, size = 20, bold = true)
-    val g = host.goblins.getValue(thread.goblin)
-    ContextChips(g)
-    Label(g.agentName, bold = true)
-    if (thread.answered) Tag("Answered")
-    Text("Message history and replies are unavailable in this build.", color = muted)
-}
-
-@Composable
 internal fun ShellUi.RequestScreen(route: Review) = Page("Host request") {
     val host = state.host(route.entry, route.instance) ?: return@Page Unavailable()
     val request = host.live?.requests?.singleOrNull {
@@ -116,13 +89,14 @@ internal fun ShellUi.MemberSheet(route: Member) {
             Identity(g)
             val threads = host.conversations.filter { it.goblin == g.id }
             when (threads.size) {
-                0 -> Text("Starting a conversation is unavailable in this build.", color = muted)
+                0 -> Action("Message") { open(NewThread(route.entry, route.instance, route.goblin)) }
                 1 -> Action("Message") { open(state.profile(g.id).thread(threads.single().id.remote)) }
                 else -> {
                     Label("Message", bold = true)
                     threads.forEach { ConversationLink(it) }
                 }
             }
+            if (threads.isNotEmpty()) Action("New conversation") { open(NewThread(route.entry, route.instance, route.goblin)) }
             Action("View messages with Members") {
                 open(ActivityPage(route.entry, route.instance, route.raid, route.goblin))
             }

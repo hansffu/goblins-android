@@ -23,9 +23,9 @@ class ColdStartTest {
         assertNull(Intent(intent).addFlags(Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY).item())
         ActivityScenario.launch<MainActivity>(intent).use {
             compose.waitUntil(10_000) { compose.onNodeWithText("Pool swap + integration tests").isDisplayed() }
-            compose.onNodeWithText("Conversation").assertIsDisplayed()
+            compose.onNodeWithContentDescription("Resolve").assertIsDisplayed()
             compose.onNodeWithContentDescription("Back").performClick()
-            compose.onNodeWithText("Goblin").assertIsDisplayed()
+            compose.onNodeWithText("api-refactor").assertIsDisplayed()
         }
     }
 }

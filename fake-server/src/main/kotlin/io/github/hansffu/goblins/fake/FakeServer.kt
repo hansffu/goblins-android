@@ -32,7 +32,24 @@ class FakeServer(private val clock: () -> ULong = { 1uL }) {
         private set
     var lists = 0
         private set
-    var delayNext: String? = null
+    @Volatile var delayNext: String? = null
+    @Volatile var holdStopping = false
+    @Volatile var refuseStop = false
+    @Volatile var holdSendNotification = false
+
+    @Synchronized fun releaseSendNotification() {
+        holdSendNotification = false
+        notifyPeers()
+    }
+
+    @Synchronized fun starting(sessionId: String) {
+        val data = checkNotNull(overview)
+        overview = data.copy(sessions = data.sessions.map {
+            if (it.id == sessionId) it.copy(state = SessionState.STARTING) else it
+        })
+        notifyPeers()
+    }
+
     private var delayed: (() -> Unit)? = null
     private var overview: StateSnapshot? = null
 
@@ -93,7 +110,7 @@ class FakeServer(private val clock: () -> ULong = { 1uL }) {
                     2 -> listOf("SQLite in-memory", "Postgres via Docker")
                     4 -> listOf("New only", "Both, mark deprecated")
                     else -> emptyList()
-                })) else Field.Missing,
+                }, if (n == 2) Field.Present("SQLite in-memory") else Field.Missing)) else Field.Missing,
                 kind = Field.Present(ThreadKind.HOST))
             messages.add(message)
             threads[message.conversation] = ThreadRecord(message.conversation, ThreadKind.HOST, row.id,
@@ -154,6 +171,13 @@ class FakeServer(private val clock: () -> ULong = { 1uL }) {
         notifyPeers()
     }
 
+    @Synchronized fun goblinRead(id: String) {
+        val index = messages.indexOfFirst { it.id == id && it.sender == "host" }
+        messages[index] = messages[index].copy(readAt = Field.Present(clock()))
+        revision++
+        notifyPeers()
+    }
+
     @Synchronized fun askAgain(conversation: String = "c1") {
         val thread = threads.getValue(conversation)
         val previous = messages.last { it.conversation == conversation && it.sender == thread.session }
@@ -162,7 +186,9 @@ class FakeServer(private val clock: () -> ULong = { 1uL }) {
             body = "Should I also test the migration?", readAt = Field.Missing,
             question = Field.Present(MessageQuestion("Migration", listOf("Yes", "No"))))
         messages.add(next)
-        threads[conversation] = thread.copy(lastMessage = next.id, updatedAt = next.createdAt, unread = thread.unread + 1uL)
+        threads[conversation] = thread.copy(lastMessage = next.id, updatedAt = next.createdAt, unread = thread.unread + 1uL,
+            status = if (thread.status == ThreadStatus.RESOLVED) ThreadStatus.OPEN else thread.status,
+            statusChangedAt = if (thread.status == ThreadStatus.RESOLVED) next.createdAt else thread.statusChangedAt)
         revision++
         notifyPeers()
     }
@@ -331,6 +357,17 @@ class FakeServer(private val clock: () -> ULong = { 1uL }) {
                     }
                     Codecs.PermissionDecisionResultCodec.write(PermissionDecisionResult(true, target.id, change.approved))
                 }
+                "sessions.stop" -> {
+                    val data = overview ?: return reject()
+                    val target = data.sessions.singleOrNull { it.id == params.text("session") } ?: return reject()
+                    if (refuseStop) return reject(-32009)
+                    val phase = if (holdStopping) SessionState.STOPPING else SessionState.STOPPED
+                    overview = data.copy(sessions = data.sessions.map {
+                        if (it == target) it.copy(state = phase) else it
+                    })
+                    notifyPeers()
+                    Codecs.ServerStopResultCodec.write(ServerStopResult(true))
+                }
                 "threads.set-status" -> {
                     val change = Codecs.ThreadStatusParamsCodec.read(params)
                     val old = threads[change.conversation] ?: return reject()
@@ -347,7 +384,10 @@ class FakeServer(private val clock: () -> ULong = { 1uL }) {
                     val receipt = receipts[key]
                     if (receipt != null && receipt.first != params) return reject(-32009)
                     val target = params["conversation"]?.jsonPrimitive?.content?.let { threads[it] ?: return reject() }
-                    if (receipt == null && params.text("to") != (target?.session ?: session)) return reject(-32004)
+                    val to = params.text("to")
+                    if (receipt == null && (target != null && target.session != to ||
+                        !(overview?.sessions?.any { it.id == to && it.state == SessionState.RUNNING } ?: (to == session))))
+                        return reject(-32004)
                     val message = receipt?.second ?: accept(params).also { receipts[key] = params to it }
                     if (dropNextReply) {
                         dropNextReply = false
@@ -377,11 +417,16 @@ class FakeServer(private val clock: () -> ULong = { 1uL }) {
             params["in_reply_to"]?.jsonPrimitive?.content, params.text("body"), seq, now, MailboxState.QUEUED, 0uL, null,
             kind = Field.Present(ThreadKind.HOST))
         messages.add(message)
-        threads[message.conversation] = thread?.copy(lastMessage = message.id, updatedAt = now)
-            ?: ThreadRecord(message.conversation, ThreadKind.HOST, session,
-            "", "host", now, seq, now, ThreadStatus.OPEN, "host", now, message.id, 0uL)
+        threads[message.conversation] = thread?.let {
+            val reopened = it.status == ThreadStatus.RESOLVED
+            it.copy(lastMessage = message.id, updatedAt = now,
+                status = if (reopened) ThreadStatus.OPEN else it.status,
+                statusChangedAt = if (reopened) now else it.statusChangedAt)
+        }
+            ?: ThreadRecord(message.conversation, ThreadKind.HOST, message.recipient,
+            params["subject"]?.jsonPrimitive?.content.orEmpty(), "host", now, seq, now, ThreadStatus.OPEN, "host", now, message.id, 0uL)
         revision++
-        notifyPeers()
+        if (!holdSendNotification) notifyPeers()
         return message
     }
 }

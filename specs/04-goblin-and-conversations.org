@@ -1,7 +1,7 @@
 #+TITLE: 04 Goblin and conversations
 #+STARTUP: showall
 
-Status: DRAFT. Tracked in [[../TODO.org][TODO.org]].
+Status: DONE. Tracked in [[../TODO.org][TODO.org]].
 
 * Purpose
 
@@ -33,7 +33,7 @@ Opened from a Goblin row on Home (spec 02).
 
 - Header: back, Goblin options: *Stop* and *Open Raid* (Open question 1).
 - Agent name, Goblin activity (agent Goblins only, spec 00).
-- Context chips: Host, project, branch, Raid (spec 00).
+- Context chips: Host, project, branch when available, Raid (spec 00). See [[*Design review follow-ups][Design review follow-ups]] for the missing branch data.
 - Role and Configuration ("backend · claude-code").
 - *New conversation*.
 - *Open* conversations: those counted in the Human's queue first, oldest wait first, then the rest by latest message. Each row shows the subject, the time of the last message, a preview of it, and separate markers:
@@ -166,3 +166,45 @@ For the architect:
 7. Whether the Server says which Goblins the Human can message later, separately from whether a Configuration accepts a first message at Run.
 8. F3 follow-up with spec 03. Which cursors and Server evidence support incremental fetches of changed threads and Messages, including changes to older records? Establish when to refresh the full view after retention or restart and how to bound history reads.
 9. F3 recovers /Unconfirmed/ sends by operation key. Which Server evidence can link a recovered operation to a Message or prove rejection? If that evidence expires, decide with the Human whether and how to dismiss a local marker without asserting an outcome or risking a duplicate send.
+
+* Implementation decisions and limits
+
+** Server evidence
+
+Use the [[../protocol/schema/upstream-revision][pinned Host API]] through the generated bindings. A conversation is a Host thread joined by Server entry and session ID. A route and its drafts also carry the instance. Home and Inbox still join only running Goblins. Search by subject and existing detail routes can open retained threads of starting, stopping, stopped or failed sessions. If the Server drops the session record, the app cannot reliably reconstruct that Goblin from a name. It shows the item as unavailable. The pin has no separate messaging capability bit. Offer New conversation to running sessions independently of Run settings and let the Server decide. Stop uses the exact session ID. Its receipt indicates a request for teardown. The snapshot determines whether the session has stopped. Starting and stopping keep the history readable and the draft stored. Only running sessions permit sending. A correlated Stop refusal is Rejected. The pinned =ServerStopResult.accepted= enum contains only =true=. The generated codec treats a false result as malformed, leaving the post-dispatch outcome Unconfirmed. Result notes expire after five seconds.
+
+The queue projection from [[./03-inbox.org][Inbox]] determines “Your reply”, ordering, resolve confirmation and waiting outside the app. A waiting agent with a current mailbox, no queue items and no still-blocking conversation gets the Terminal notice. Read changes do not settle a question. Opening a thread calls =messages.read= for retained incoming unread IDs. Only =read_at= on an outgoing Message is evidence for Read. An accepted send is Sent. Neither state asserts that work happened.
+
+Use =messages.send= with a fresh operation key, Host kind and immutable recipient. Include =conversation= on an existing thread and =in_reply_to= when linked. The answer is the exact option string or the Human’s own text. The pin provides a list of strings, a shared context and an optional free-form recommendation. It has no per-option explanations. Only an exact match places the recommendation on a choice. Nothing starts selected. The latest unanswered structured question owns the choices. A subsequent question invalidates them. Prefer an explicit reply parent and allow an immediately following unlinked Human reply as evidence of an answer. Propose the first line as the subject on a new thread until edited. After acceptance, keep the new message visible and read-only until the Server lists the conversation ID from the validated receipt for this Goblin. After ten seconds explain the wait. Leaving the screen ends its navigation request even if the receipt comes later. For an existing thread whose tail is unchanged, append a validated reply to the shared view before releasing its send guard.
+
+=threads.set-status= changes status for every Client. Sending into a resolved thread assumes the Server reopens it. The phone shows reopening on an observed transition from resolved. There is no Client attribution or full transition log. Intermediate transitions can be coalesced. Before sending or changing status, compare =threads.get= with the displayed thread and recheck the live recipient, instance, last Message ID, status and status-change time at the write boundary. A newer Message requires reviewing a draft. The pin has no conditional send or conditional status change. A change after the last check can still race a write. A refusal before dispatch keeps the text editable.
+
+** Recovery and history
+
+Room stores drafts and definite failures by entry, instance, session and thread. A blank thread key represents a new conversation. Recording the outgoing operation and consuming the matching draft share a transaction. A correlated rejection uses the same allowlist as Inbox. Retry is a fresh operation after definite failure. Unconfirmed operations keep their text and offer no retry. A matching body, receipt eviction, reconnection and disappearance of a thread cannot settle a send. The pin has no receipt lookup by key or operation key on a listed Message. A retained Human Message may therefore appear beside a still-Unconfirmed operation. On the same target, two explicitly linked replies conflict when their parent IDs match. Distinct questions can receive identical answers. When either link is absent, an identical body remains guarded. The app explains the earlier unconfirmed send and keeps the new text editable without offering Retry. Task 04 preserves these records until positive evidence or removal of the entry. A changed instance cannot inherit an old draft. No automatic replay occurs. Status and Stop operations rely on the live snapshot after reconnect and their transient result notices are held in memory.
+
+Keep F3's coalesced full refresh. Creation cursors cannot report later edits, read changes or deletions. Repage the retained Host threads and each Message history on a messaging revision or reconnect. This costs a full mailbox read and remains subject to per-frame limits. Compare the tail against =last_message= before enabling writes. The pin has no retention watermark. Show “Earlier messages may not be shown” instead of claiming loss or completeness.
+
+Task 10 owns full rich text support. The current conversation renderer handles emphasis, inline code, fenced code with exact copy and standalone Markdown HTTP(S) links with a destination prompt. Other markup falls back to text. Strip bidirectional overrides and other control characters from displayed text per line, preserving the original code for Copy. No HTML execution, automatic image loading or phone-number actions. The Raid Activity link targets the existing Task 07 destination.
+
+* Manual checklist for a live test Host
+
+- Use realDebug on the target phone with a disposable test Goblin. Verify the Host, project, Raid and role at normal and double text size, with the Samsung keyboard and TalkBack. Check Back from Home, Inbox, Search, a member sheet and a conversation notification.
+- Ask a blocking question with a recommendation. Check no selection, shared read state on opening, a tied choice, an answer in words and removing the tie. Verify one reduction in the queue and the separate Blocking marker until the Goblin unblocks. Check the outgoing read timestamp against Server evidence.
+- While scrolled up, receive a new Message. Start a draft, leave and return, answer from another Client and check Send as written, Edit and Discard. Replace the question before sending a choice. Check the actual parent and the final-check race on the Server.
+- Create a conversation with an edited subject. Resolve from both Clients, confirm while waiting, reopen from the list and header, and send into a resolved conversation from each side. Confirm what the Server actually reopens.
+- Exercise a refusal, edit, retry and delete. Interrupt contact after a send, restart the app and reconnect. Check for Unconfirmed without retry or replay, including after receipt eviction. Compare with another Host using the same name.
+- Verify waiting outside the app, then add a pending request or a blocking conversation and check that the notice disappears. Stop the disposable Goblin, reuse its name, check retained history and disabled sending, and verify the old draft cannot reach the new session. Check the history warning after retention.
+- For deterministic mock captures run =ConversationStatesTest= with =conversationScreenshots=true= and collect =cache/chat-*.png=. These fixtures use only in-memory Host streams.
+
+* Design review follow-ups
+
+The round 3 API 36 review approved the updated visuals. These follow-ups are non-blocking.
+
+- The pin supplies a Worktree name and path but no branch. A Worktree name cannot identify a branch. The profile fixture demonstrates the chip when branch data is available. A Server change is needed to populate it in production.
+- The follow-up on stopped questions is implemented. All read-only questions now have a neutral appearance.
+- Scale activity and delivery symbols, progress rings and the blocked-send clock with text. Align the Unconfirmed symbol with the first line when the label wraps.
+- Place a 16dp progress ring beside “Opening conversation…” and keep it beside the slow-loading message. Mute the outlines and text of the read-only Message and Subject fields while waiting.
+- Use muted text for Stopped in the header to match Starting and Stopping.
+- Halve the space between an answered question and its reply reference.
+- The Subject field may require scrolling at double text size with the keyboard open. Send remains pinned.

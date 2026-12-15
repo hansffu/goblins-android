@@ -1,0 +1,197 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+package io.github.hansffu.goblins
+
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import io.github.hansffu.goblins.domain.*
+
+internal fun HostOverview.identity(id: ItemId) = goblins[id] ?: live?.inactive?.find { it.id == id }
+
+@Composable
+internal fun MoreMenu(content: @Composable (dismiss: () -> Unit) -> Unit) {
+    var more by remember { mutableStateOf(false) }
+    Box {
+        IconButton({ more = true }) { Icon(Icons.Default.MoreVert, "More") }
+        DropdownMenu(more, { more = false }) { content { more = false } }
+    }
+}
+
+@Composable
+internal fun Confirm(title: String, body: String, action: String, dismiss: () -> Unit, apply: () -> Unit) {
+    AlertDialog(onDismissRequest = dismiss, title = { Text(title) },
+        text = { Text(body, Modifier.verticalScroll(rememberScrollState())) },
+        confirmButton = { TextButton({ dismiss(); apply() }) {
+            Text(action, color = if (action == "Stop") palette.error else lime)
+        } }, dismissButton = { TextButton(dismiss) { Text("Cancel") } })
+}
+
+@Composable
+internal fun ShellUi.GoblinScreen(route: Profile, model: ConversationModel) {
+    val host = state.host(route.entry, route.instance)
+    val g = host?.identity(ItemId(route.entry, route.goblin))
+    if (g == null) return Page("Goblin") { Unavailable() }
+    val running = g.id in host.goblins
+    val threads = Threads(host, g)
+    var confirm by remember { mutableStateOf(false) }
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    if (confirm) Confirm("Stop ${plain(g.agentName)}?",
+        "It runs on ${host.entry.label}. Its conversations stay readable while the Server keeps them.",
+        "Stop", { confirm = false }) { model.change(route) }
+    val scroll = rememberScrollState()
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth().background(palette.background), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
+            Box(Modifier.weight(1f)) {
+                if (scroll.value > with(LocalDensity.current) { 52.dp.roundToPx() })
+                    Label(g.agentName, size = 18, bold = true)
+            }
+            if (running || g.phase == SessionPhase.STOPPING || g.raid != null) MoreMenu { close ->
+                g.raid?.let { raid ->
+                    DropdownMenuItem({ Text("Open Raid") }, { close(); open(RaidPage(route.entry, route.instance, raid.id.remote)) })
+                }
+                if (running || g.phase == SessionPhase.STOPPING) DropdownMenuItem({ Text("Stop", color = palette.error) },
+                    { close(); confirm = true }, enabled = running && route !in model.changing)
+            }
+        }
+        Column(Modifier.fillMaxWidth().weight(1f).clipToBounds().verticalScroll(scroll).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(plain(g.agentName), Modifier.semantics { heading() },
+                style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+            ChatActivity(g)
+            ChatContext(g)
+            Label(listOfNotNull(g.role, g.configuration).joinToString(" · "), muted)
+            model.notices[route]?.let { Text(it, Modifier.align(Alignment.CenterHorizontally), color = muted) }
+            if (threads.outside) OutlinedCard(border = BorderStroke(1.dp, amber)) {
+                Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(Icons.Default.Info, null, tint = amber)
+                    Text("${plain(g.agentName)} reports it's waiting for you, but nothing from it is waiting here. It may be waiting at its Terminal.")
+                }
+            }
+            if (running) Button({ open(NewThread(route.entry, route.instance, route.goblin)) },
+                Modifier.fillMaxWidth().heightIn(min = 52.dp)) { Text("+  New conversation") }
+            if (host.live?.mailbox != MailboxFreshness.CURRENT) Text("Updating conversations…", color = muted)
+            Label("OPEN · ${threads.open.size}", muted, 13, true, Modifier.semantics { heading() })
+            if (threads.open.isEmpty() && host.live?.mailbox == MailboxFreshness.CURRENT) Text("No open conversations", color = muted)
+            Panel {
+                threads.open.forEachIndexed { index, thread ->
+                    if (index > 0) HorizontalDivider()
+                    ThreadRow(thread, g, threads.owes(thread)) { open(route.thread(thread.id.remote)) }
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Label("RESOLVED · ${threads.resolved.size}", muted, 13, true, Modifier.weight(1f).semantics { heading() })
+                if (threads.resolved.isNotEmpty()) TextButton({ expanded = !expanded }) { Text(if (expanded) "Hide" else "Show") }
+            }
+            if (expanded) threads.resolved.forEach { thread ->
+                Panel {
+                    ThreadRow(thread, g, false) { open(route.thread(thread.id.remote)) }
+                    if (running) OutlinedButton({ model.change(route, thread) }, Modifier.align(Alignment.End).padding(end = 12.dp),
+                        enabled = running && route !in model.changing) { Text("Reopen") }
+                }
+            }
+            g.raid?.let {
+                TextButton({ open(ActivityPage(route.entry, route.instance, it.id.remote, route.goblin)) }) {
+                    Text("Messages with other Raid members are under ${plain(it.name)} › Activity")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ThreadRow(thread: Conversation, g: Goblin, owed: Boolean, onClick: () -> Unit) {
+    Link(onClick, if (owed) goldTint else panel) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            val last = thread.latest
+            val large = LocalDensity.current.fontScale > 1.3f
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (thread.status == "resolved") Icon(Icons.Default.Check, "Resolved", tint = muted)
+                Text(plain(thread.subject).ifBlank { "Conversation" }, Modifier.weight(1f),
+                    fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                if (!large && last != null) Label(age(System.currentTimeMillis(), last.createdAt), muted, 12)
+            }
+            if (large && last != null) Label(age(System.currentTimeMillis(), last.createdAt), muted, 12)
+            if (last != null) Row(verticalAlignment = Alignment.CenterVertically) {
+                if (last.fromHuman) Icon(Icons.Default.Person, "You", Modifier.size(18.dp), lime)
+                Label(if (last.fromHuman) "You: ${last.body}" else "${g.agentName}: ${last.body}",
+                    if (last.fromHuman) lime else muted, 14)
+            }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (owed) Tag("! Your reply", amber, goldTint)
+                if (thread.status == "blocking") Tag("Blocking")
+                val unread = thread.messages.count { it.unread && !it.fromHuman }
+                if (unread > 0) Tag("$unread unread")
+                if (thread.status == "resolved") Label("Resolved " + age(System.currentTimeMillis(), thread.changedAt).let {
+                    if (it == "now") it else "$it ago"
+                }, muted, 12)
+            }
+        }
+    }
+}
+
+@Composable
+internal fun TrackedRing() = CircularProgressIndicator(Modifier.size(16.dp),
+    strokeWidth = 2.dp, trackColor = lime.copy(alpha = .24f),
+    strokeCap = androidx.compose.ui.graphics.StrokeCap.Round)
+
+@Composable
+internal fun ChatActivity(g: Goblin) {
+    when (g.phase) {
+        SessionPhase.STARTING, SessionPhase.STOPPING -> {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                TrackedRing()
+                Label(if (g.phase == SessionPhase.STARTING) "Starting…" else "Stopping…", muted, 13)
+            }
+            return
+        }
+        SessionPhase.STOPPED -> return Tag("Stopped")
+        SessionPhase.FAILED -> return Tag("Failed")
+        SessionPhase.RUNNING -> Unit
+    }
+    val word = when (g.activity) {
+        Activity.WAITING -> "◷ waiting for you"
+        Activity.WORKING -> "● working"
+        Activity.IDLE -> "○ idle"
+        Activity.UNKNOWN -> "? unknown"
+        null -> return
+    }
+    Text(word, color = g.activity.tint, fontSize = 13.sp, lineHeight = 17.sp)
+}
+
+@Composable
+internal fun ShellUi.ChatContext(g: Goblin) {
+    @Composable fun chip(value: String, icon: Int, kind: String) {
+        val tint = when (icon) { R.drawable.server -> blue; R.drawable.members -> lime; else -> muted }
+        Row(Modifier.background(tint.copy(alpha = .12f), androidx.compose.foundation.shape.RoundedCornerShape(8.dp))
+            .padding(7.dp, 5.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            Icon(painterResource(icon), kind, Modifier.size(with(LocalDensity.current) { 13.sp.toDp() }), tint)
+            Text(plain(value), color = tint, fontSize = 12.sp, lineHeight = 16.sp,
+                fontFamily = if (icon == R.drawable.chat_branch) FontFamily.Monospace else null,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        chip(state.host(g.id).entry.label, R.drawable.server, "Host")
+        g.project?.let { chip(it.projectName, R.drawable.chat_folder, "Project") }
+        g.branch?.let { chip(it, R.drawable.chat_branch, "Branch") }
+        g.raid?.let { chip(it.name, R.drawable.members, "Raid") }
+    }
+}
