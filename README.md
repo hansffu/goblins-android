@@ -13,7 +13,8 @@ nix develop .#build
 ./gradlew test
 ```
 
-Both development shells provide JDK 21, the Android SDK and a Nix-compatible
+Both development shells provide Python 3 for [Host RPC generation](protocol/README.md),
+JDK 21, the Android SDK and a Nix-compatible
 AAPT2. The Gradle wrapper pins Gradle and checks its distribution checksum.
 Gradle needs network access on the first build.
 

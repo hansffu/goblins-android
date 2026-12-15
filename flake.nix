@@ -24,7 +24,7 @@
           };
           sdk = "${android.androidsdk}/libexec/android-sdk";
         in pkgs.mkShell {
-          packages = [ pkgs.jdk21 android.androidsdk ];
+          packages = [ pkgs.python3 pkgs.jdk21 android.androidsdk ];
           JAVA_HOME = pkgs.jdk21.home;
           ANDROID_HOME = sdk;
           ANDROID_SDK_ROOT = sdk;
