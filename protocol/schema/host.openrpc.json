@@ -1,0 +1,2626 @@
+{
+  "openrpc": "1.3.2",
+  "info": {
+    "title": "Goblins host endpoint",
+    "version": "1"
+  },
+  "methods": [
+    {
+      "$ref": "common.json#/x-methods/Initialize"
+    },
+    {
+      "name": "server.status",
+      "description": "Current live-worker count and history ownership; available during shutdown.",
+      "paramStructure": "either",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "common.json#/definitions/ServerStatusResult"
+        }
+      },
+      "errors": [
+        {
+          "$ref": "common.json#/components/errors/InvalidParameters"
+        }
+      ],
+      "x-params-schema": {
+        "$ref": "common.json#/definitions/EmptyParams"
+      },
+      "x-rust-name": "ServerStatus",
+      "x-positional-schema": {
+        "type": "array",
+        "items": false,
+        "minItems": 0,
+        "maxItems": 0
+      }
+    },
+    {
+      "name": "server.stop",
+      "description": "Accept shutdown, clear the subscription and close after reply; acceptance does not mean cleanup has completed.",
+      "paramStructure": "either",
+      "params": [],
+      "result": {
+        "$ref": "common.json#/components/contentDescriptors/ServerStopResultResultDescriptor"
+      },
+      "errors": [
+        {
+          "$ref": "common.json#/components/errors/InvalidParameters"
+        }
+      ],
+      "x-params-schema": {
+        "$ref": "common.json#/definitions/EmptyParams"
+      },
+      "x-rust-name": "ServerStop",
+      "x-positional-schema": {
+        "type": "array",
+        "items": false,
+        "minItems": 0,
+        "maxItems": 0
+      }
+    },
+    {
+      "name": "sessions.list",
+      "description": "List retained sessions in daemon order. Includes host paths and process identity data; it conveys no runtime capabilities.",
+      "paramStructure": "either",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "common.json#/definitions/HostSessionList"
+        }
+      },
+      "errors": [],
+      "x-params-schema": {
+        "$ref": "common.json#/definitions/EmptyParams"
+      },
+      "x-positional-schema": {
+        "type": "array",
+        "items": false,
+        "minItems": 0,
+        "maxItems": 0
+      },
+      "x-rust-name": "SessionsList",
+      "x-client-result-schema": {
+        "$ref": "common.json#/definitions/HostSessionListReply"
+      }
+    },
+    {
+      "name": "sessions.get",
+      "description": "Read a session by immutable id or live agent name. Includes host paths and process identity data; it conveys no runtime capabilities.",
+      "paramStructure": "either",
+      "params": [
+        {
+          "$ref": "common.json#/components/contentDescriptors/SessionSelectorParamsPropertiesSessionParameter"
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "common.json#/definitions/HostSession"
+        }
+      },
+      "errors": [
+        {
+          "$ref": "common.json#/components/errors/RecordAbsentOrNoLongerRetained"
+        },
+        {
+          "$ref": "common.json#/components/errors/StaleOrUnauthorizedOperation"
+        }
+      ],
+      "x-params-schema": {
+        "$ref": "common.json#/definitions/SessionSelectorParams"
+      },
+      "x-positional-schema": {
+        "$ref": "common.json#/x-positional-schemas/SessionSelectorPositional"
+      },
+      "x-rust-name": "SessionsGet",
+      "x-client-result-schema": {
+        "$ref": "common.json#/definitions/HostSessionReply"
+      }
+    },
+    {
+      "name": "sessions.start",
+      "description": "Accept a host launch or recreate; retry keys return the original acceptance, not current readiness. Typed clients omit an empty host options map; a nonempty map is checked against the manifest named by configuration, and the fixed arguments launch only from the manifest contents they were checked against.",
+      "paramStructure": "either",
+      "params": [
+        {
+          "name": "key",
+          "required": true,
+          "schema": {
+            "$ref": "common.json#/definitions/HostLaunchParams/properties/key"
+          }
+        },
+        {
+          "name": "configuration",
+          "required": true,
+          "schema": {
+            "$ref": "common.json#/definitions/HostLaunchParams/properties/configuration"
+          }
+        },
+        {
+          "name": "name",
+          "required": false,
+          "schema": {
+            "$ref": "common.json#/definitions/HostLaunchParams/properties/name"
+          }
+        },
+        {
+          "name": "agent_name",
+          "required": false,
+          "schema": {
+            "$ref": "common.json#/definitions/HostLaunchParams/properties/agent_name"
+          }
+        },
+        {
+          "name": "cwd",
+          "required": false,
+          "schema": {
+            "$ref": "common.json#/definitions/HostLaunchParams/properties/cwd"
+          }
+        },
+        {
+          "name": "scope",
+          "required": false,
+          "schema": {
+            "$ref": "common.json#/definitions/HostLaunchParams/properties/scope"
+          }
+        },
+        {
+          "name": "dev_shell",
+          "required": false,
+          "schema": {
+            "$ref": "common.json#/definitions/HostLaunchParams/properties/dev_shell"
+          }
+        },
+        {
+          "name": "rows",
+          "required": true,
+          "schema": {
+            "$ref": "common.json#/definitions/HostLaunchParams/properties/rows"
+          }
+        },
+        {
+          "name": "cols",
+          "required": true,
+          "schema": {
+            "$ref": "common.json#/definitions/HostLaunchParams/properties/cols"
+          }
+        },
+        {
+          "name": "detached",
+          "required": false,
+          "schema": {
+            "$ref": "common.json#/definitions/HostLaunchParams/properties/detached"
+          }
+        },
+        {
+          "name": "raid",
+          "required": false,
+          "schema": {
+            "$ref": "common.json#/definitions/HostLaunchParams/properties/raid"
+          }
+        },
+        {
+          "name": "recreate",
+          "required": false,
+          "schema": {
+            "$ref": "common.json#/definitions/HostLaunchParams/properties/recreate"
+          }
+        },
+        {
+          "name": "options",
+          "required": false,
+          "schema": {
+            "$ref": "common.json#/definitions/HostLaunchParams/properties/options"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "common.json#/definitions/HostLaunchResult"
+        }
+      },
+      "errors": [
+        {
+          "$ref": "common.json#/components/errors/InvalidParameters"
+        },
+        {
+          "$ref": "common.json#/components/errors/RecordAbsentOrNoLongerRetained"
+        },
+        {
+          "$ref": "common.json#/components/errors/StaleOrConflictingOperation"
+        },
+        {
+          "$ref": "common.json#/components/errors/ResourceLimitOrUnavailableRuntime"
+        }
+      ],
+      "x-params-schema": {
+        "$ref": "common.json#/definitions/HostLaunchParams"
+      },
+      "x-positional-schema": {
+        "$ref": "common.json#/x-positional-schemas/HostSessionsStartPositional"
+      },
+      "x-rust-name": "SessionsStart",
+      "x-client-result-schema": {
+        "$ref": "common.json#/definitions/HostLaunchReply"
+      },
+      "x-positional-required": [
+        "agent_name"
+      ],
+      "x-client-omit-empty-objects": [
+        "options"
+      ],
+      "x-client-param-presence": {
+        "switch": "recreate",
+        "absent-null-fields": [
+          "agent_name",
+          "scope",
+          "dev_shell"
+        ],
+        "present-empty-strings": [
+          "name"
+        ]
+      }
+    },
+    {
+      "name": "sessions.stop",
+      "description": "Request teardown by immutable id or live agent name; acceptance does not mean cleanup finished.",
+      "paramStructure": "either",
+      "params": [
+        {
+          "$ref": "common.json#/components/contentDescriptors/SessionSelectorParamsPropertiesSessionParameter"
+        }
+      ],
+      "result": {
+        "$ref": "common.json#/components/contentDescriptors/ServerStopResultResultDescriptor"
+      },
+      "errors": [
+        {
+          "$ref": "common.json#/components/errors/RecordAbsentOrNoLongerRetained"
+        },
+        {
+          "$ref": "common.json#/components/errors/StaleOrConflictingOperation"
+        }
+      ],
+      "x-params-schema": {
+        "$ref": "common.json#/definitions/SessionSelectorParams"
+      },
+      "x-positional-schema": {
+        "$ref": "common.json#/x-positional-schemas/HostSessionsStopPositional"
+      },
+      "x-rust-name": "SessionsStop"
+    },
+    {
+      "name": "sessions.detach",
+      "description": "Detach the current terminal consumer, retaining the goblin.",
+      "paramStructure": "either",
+      "params": [
+        {
+          "$ref": "common.json#/components/contentDescriptors/SessionSelectorParamsPropertiesSessionParameter"
+        }
+      ],
+      "result": {
+        "$ref": "common.json#/components/contentDescriptors/ServerStopResultResultDescriptor"
+      },
+      "errors": [
+        {
+          "$ref": "common.json#/components/errors/RecordAbsentOrNoLongerRetained"
+        },
+        {
+          "$ref": "common.json#/components/errors/StaleOrConflictingOperation"
+        },
+        {
+          "$ref": "common.json#/components/errors/ResourceLimitOrUnavailableRuntime"
+        }
+      ],
+      "x-params-schema": {
+        "$ref": "common.json#/definitions/SessionSelectorParams"
+      },
+      "x-positional-schema": {
+        "$ref": "common.json#/x-positional-schemas/HostSessionsDetachPositional"
+      },
+      "x-rust-name": "SessionsDetach"
+    },
+    {
+      "name": "sessions.resize",
+      "description": "Resize by exact session id; dimensions are 1..1000 and a handler client must be attached. Parameter decoding preserves the original Resize record name, session/rows/cols field order and Serde diagnostics before dimension validation or session lookup.",
+      "paramStructure": "either",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "$ref": "common.json#/definitions/SessionResizeParams/properties/session"
+          }
+        },
+        {
+          "name": "rows",
+          "required": true,
+          "schema": {
+            "$ref": "common.json#/definitions/SessionResizeParams/properties/rows"
+          }
+        },
+        {
+          "name": "cols",
+          "required": true,
+          "schema": {
+            "$ref": "common.json#/definitions/SessionResizeParams/properties/cols"
+          }
+        }
+      ],
+      "result": {
+        "$ref": "common.json#/components/contentDescriptors/ServerStopResultResultDescriptor"
+      },
+      "errors": [
+        {
+          "$ref": "common.json#/components/errors/InvalidParameters"
+        },
+        {
+          "$ref": "common.json#/components/errors/RecordAbsentOrNoLongerRetained"
+        },
+        {
+          "$ref": "common.json#/components/errors/StaleOrConflictingOperation"
+        },
+        {
+          "$ref": "common.json#/components/errors/ResourceLimitOrUnavailableRuntime"
+        }
+      ],
+      "x-params-schema": {
+        "$ref": "common.json#/definitions/SessionResizeParams"
+      },
+      "x-positional-schema": {
+        "$ref": "common.json#/x-positional-schemas/HostSessionsResizePositional"
+      },
+      "x-rust-name": "SessionsResize",
+      "x-direct-serde-params": true
+    },
+    {
+      "name": "sessions.exec",
+      "description": "Run a host command with out-of-band stdio descriptors. The reply waits for exit or startup failure; closing this connection cancels its exec. Pin and existing validation/authority order are retained. See exec-descriptors, exec-lifecycle and exec-signal protocol rules.",
+      "paramStructure": "either",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "$ref": "common.json#/definitions/ExecParams/properties/session"
+          }
+        },
+        {
+          "name": "pin",
+          "required": false,
+          "schema": {
+            "$ref": "common.json#/definitions/ExecParams/properties/pin"
+          }
+        },
+        {
+          "name": "argv",
+          "required": false,
+          "schema": {
+            "$ref": "common.json#/definitions/ExecParams/properties/argv"
+          }
+        },
+        {
+          "name": "cwd",
+          "required": false,
+          "schema": {
+            "$ref": "common.json#/definitions/ExecParams/properties/cwd"
+          }
+        },
+        {
+          "name": "env",
+          "required": false,
+          "schema": {
+            "$ref": "common.json#/definitions/ExecParams/properties/env"
+          }
+        },
+        {
+          "name": "tty",
+          "required": false,
+          "schema": {
+            "$ref": "common.json#/definitions/ExecParams/properties/tty"
+          }
+        },
+        {
+          "name": "interactive",
+          "required": false,
+          "schema": {
+            "$ref": "common.json#/definitions/ExecParams/properties/interactive"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "common.json#/definitions/ExecResult"
+        }
+      },
+      "errors": [
+        {
+          "$ref": "common.json#/components/errors/InvalidParameters"
+        },
+        {
+          "$ref": "common.json#/components/errors/RecordAbsent"
+        },
+        {
+          "$ref": "common.json#/components/errors/StaleOrConflictingOperation"
+        },
+        {
+          "$ref": "common.json#/components/errors/ResourceLimitOrInitUnavailable"
+        }
+      ],
+      "x-params-schema": {
+        "$ref": "common.json#/definitions/ExecParams"
+      },
+      "x-rust-name": "SessionsExec",
+      "x-positional-schema": {
+        "$ref": "common.json#/x-positional-schemas/ExecParams"
+      },
+      "x-client-result-schema": {
+        "$ref": "common.json#/definitions/ExecReply"
+      }
+    },
+    {
+      "name": "sessions.kill_execs",
+      "description": "Best-effort cancellation of every exec in the resolved sandbox. Dots in the session selector are replaced with slashes. Acceptance means KillAll was handed to the runtime, not completion.",
+      "paramStructure": "either",
+      "params": [
+        {
+          "$ref": "common.json#/components/contentDescriptors/SessionSelectorParamsPropertiesSessionParameter"
+        }
+      ],
+      "result": {
+        "$ref": "common.json#/components/contentDescriptors/ServerStopResultResultDescriptor"
+      },
+      "errors": [
+        {
+          "$ref": "common.json#/components/errors/InvalidParameters"
+        },
+        {
+          "$ref": "common.json#/components/errors/RecordAbsent"
+        },
+        {
+          "$ref": "common.json#/components/errors/StaleOrConflictingOperation"
+        }
+      ],
+      "x-params-schema": {
+        "$ref": "common.json#/definitions/SessionSelectorParams"
+      },
+      "x-rust-name": "SessionsKillExecs",
+      "x-positional-schema": {
+        "$ref": "common.json#/x-positional-schemas/HostSessionsStopPositional"
+      }
+    },
+    {
+      "name": "terminals.create",
+      "description": "Host create accepts ordered positional parameters session,argv,cwd,env,name,rows,cols,notify or a closed named object; only session is required. Sandbox create/list/close accept a closed named object or null-as-empty, never positional arrays, and may never supply session. The existing sandbox relay derives the session from the connection and preserves policy/refusal ordering. Host notify=true is rejected before command/name/size validation; sandbox notify may request an exit notice. Size defaults independently to 40 rows and 120 columns. Command/name/size, target/policy/init, capacity and uniqueness checks precede canonical init encoding and spawn transfer.",
+      "paramStructure": "either",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "$ref": "common.json#/definitions/HostTerminalCreateParams/properties/session"
+          }
+        },
+        {
+          "name": "argv",
+          "required": false,
+          "schema": {
+            "$ref": "common.json#/definitions/HostTerminalCreateParams/properties/argv"
+          }
+        },
+        {
+          "name": "cwd",
+          "required": false,
+          "schema": {
+            "$ref": "common.json#/definitions/HostTerminalCreateParams/properties/cwd"
+          }
+        },
+        {
+          "name": "env",
+          "required": false,
+          "schema": {
+            "$ref": "common.json#/definitions/HostTerminalCreateParams/properties/env"
+          }
+        },
+        {
+          "name": "name",
+          "required": false,
+          "schema": {
+            "$ref": "common.json#/definitions/HostTerminalCreateParams/properties/name"
+          }
+        },
+        {
+          "name": "rows",
+          "required": false,
+          "schema": {
+            "$ref": "common.json#/definitions/HostTerminalCreateParams/properties/rows"
+          }
+        },
+        {
+          "name": "cols",
+          "required": false,
+          "schema": {
+            "$ref": "common.json#/definitions/HostTerminalCreateParams/properties/cols"
+          }
+        },
+        {
+          "name": "notify",
+          "required": false,
+          "schema": {
+            "$ref": "common.json#/definitions/HostTerminalCreateParams/properties/notify"
+          }
+        }
+      ],
+      "result": {
+        "$ref": "common.json#/components/contentDescriptors/SessionTerminalResultDescriptor"
+      },
+      "errors": [
+        {
+          "$ref": "common.json#/components/errors/InvalidParameters"
+        },
+        {
+          "$ref": "common.json#/components/errors/RecordAbsent"
+        },
+        {
+          "$ref": "common.json#/components/errors/StaleOrConflictingOperation"
+        },
+        {
+          "$ref": "common.json#/components/errors/ResourceLimitOrInitUnavailable"
+        }
+      ],
+      "x-params-schema": {
+        "$ref": "common.json#/definitions/HostTerminalCreateParams"
+      },
+      "x-rust-name": "TerminalsCreate",
+      "x-positional-schema": {
+        "$ref": "common.json#/x-positional-schemas/HostTerminalCreateParams"
+      },
+      "x-client-result-schema": {
+        "$ref": "common.json#/definitions/TerminalCreateReply"
+      },
+      "x-client-omit-default-false": [
+        "notify"
+      ]
+    },
+    {
+      "name": "terminals.list",
+      "description": "Terminal records expose id, nullable name, display label, host/agent origin, Unix-millisecond started_at, rows/cols and attached. IDs increase per session and are never reused; list orders started terminals oldest first, including host and agent origins. Creation answers only after Spawned; pending creates do not appear in lists. Listed records remain until the program ends. Snapshots retain their domain record bridge until C15. An exact retained session ID reads published terminal records even after stop (empty after terminal cleanup). Agent names resolve only while the runtime is live: a released name or unretained ID returns -32004, and a reused name selects the new live session.",
+      "paramStructure": "either",
+      "params": [
+        {
+          "$ref": "common.json#/components/contentDescriptors/SessionSelectorParamsPropertiesSessionParameter"
+        }
+      ],
+      "result": {
+        "$ref": "common.json#/components/contentDescriptors/TerminalListResultResultDescriptor"
+      },
+      "errors": [
+        {
+          "$ref": "common.json#/components/errors/InvalidParameters"
+        },
+        {
+          "$ref": "common.json#/components/errors/RecordAbsent"
+        },
+        {
+          "$ref": "common.json#/components/errors/StaleOrConflictingOperation"
+        }
+      ],
+      "x-params-schema": {
+        "$ref": "common.json#/definitions/SessionSelectorParams"
+      },
+      "x-rust-name": "TerminalsList",
+      "x-positional-schema": {
+        "type": "array",
+        "items": [
+          {
+            "type": "string"
+          }
+        ],
+        "minItems": 1,
+        "maxItems": 1
+      },
+      "x-client-result-schema": {
+        "$ref": "common.json#/definitions/TerminalListReply"
+      }
+    },
+    {
+      "name": "terminals.close",
+      "description": "Close requests cancellation of the terminal process group and returns accepted=true. The entry remains until exit. Sandbox callers can close only agent-created terminals; host-created ones return -32009. An explicit close suppresses exit notices; disconnect while creating does not cancel the already requested terminal. Existing lifecycle/notice ownership stays handwritten.",
+      "paramStructure": "either",
+      "params": [
+        {
+          "$ref": "common.json#/components/contentDescriptors/HostTerminalTargetParamsPropertiesSessionParameter"
+        },
+        {
+          "$ref": "common.json#/components/contentDescriptors/HostTerminalTargetParamsPropertiesTerminalParameter"
+        }
+      ],
+      "result": {
+        "$ref": "common.json#/components/contentDescriptors/ServerStopResultResultDescriptor"
+      },
+      "errors": [
+        {
+          "$ref": "common.json#/components/errors/InvalidParameters"
+        },
+        {
+          "$ref": "common.json#/components/errors/RecordAbsent"
+        },
+        {
+          "$ref": "common.json#/components/errors/StaleOrConflictingOperation"
+        },
+        {
+          "$ref": "common.json#/components/errors/ResourceLimitOrInitUnavailable"
+        }
+      ],
+      "x-params-schema": {
+        "$ref": "common.json#/definitions/HostTerminalTargetParams"
+      },
+      "x-rust-name": "TerminalsClose",
+      "x-positional-schema": {
+        "$ref": "common.json#/x-positional-schemas/HostTerminalTargetParams"
+      },
+      "x-client-result-schema": {
+        "$ref": "common.json#/definitions/TerminalCloseReply"
+      }
+    },
+    {
+      "name": "terminals.read",
+      "description": "Read/send/wait first validate command-specific input, then resolve a live session/terminal; pending waits remain connection-owned, count toward the per-session limit of 16 and are withdrawn on disconnect. A connection serves no other call while waiting. Host detach ends only the frontend and keeps the program alive; the frontend stream remains reserved until it closes. Resize validates 1..500 rows/cols before target resolution and updates the existing screen/PTY through runtime commands. Sandbox attach/detach/resize remain unavailable and never enter its callable allowlist. Host read/send/wait accept named objects or positional arrays in their field order: session,terminal then source,lines for read; text,keys for send; match,regex,exit,timeout,lines for wait. Only session and terminal are required structurally. Sandbox calls omit session and retain object-only/null-as-empty rules. Send needs a string text (even empty) or nonempty keys; empty/null text and keys are distinguished. Wait selects one nonempty match string, Rust regex string, or exit=true; match/regex allow exit absent/null/false. Source, line/timeout/text/key bounds and regex compilation remain existing semantic validators in their original order. Request constraints separately describe cross-field requirements without changing generated record/default decoding. Read returns text,alternate_screen,rows,cols and optional truncated=true. Wait returns matched+line, timeout, or exited+nullable code/signal+text; truncated=true is present only when output is cut. Matching final output precedes exit reporting. Existing 256 KiB text and 4 KiB line limits remain. Legacy CLI readers independently normalize string text/status/line and signed 64-bit code/signal; missing/malformed/non-object values retain their old fallback, with unknown wait status reported as timeout. Send/detach/resize callers ignore successful result bodies. Current producers use generated precise DTOs; private runtime relays stay JSON until their owning migration.",
+      "paramStructure": "either",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "$ref": "common.json#/definitions/HostTerminalReadParams/properties/session"
+          }
+        },
+        {
+          "name": "terminal",
+          "required": true,
+          "schema": {
+            "$ref": "common.json#/definitions/HostTerminalReadParams/properties/terminal"
+          }
+        },
+        {
+          "name": "source",
+          "required": false,
+          "schema": {
+            "$ref": "common.json#/definitions/HostTerminalReadParams/properties/source"
+          }
+        },
+        {
+          "name": "lines",
+          "required": false,
+          "schema": {
+            "$ref": "common.json#/definitions/HostTerminalReadParams/properties/lines"
+          }
+        }
+      ],
+      "result": {
+        "$ref": "common.json#/components/contentDescriptors/TerminalReadResultResultDescriptor"
+      },
+      "errors": [
+        {
+          "$ref": "common.json#/components/errors/InvalidParameters"
+        },
+        {
+          "$ref": "common.json#/components/errors/RecordAbsent"
+        },
+        {
+          "$ref": "common.json#/components/errors/StaleOrConflictingOperation"
+        },
+        {
+          "$ref": "common.json#/components/errors/ResourceLimitOrInitUnavailable"
+        }
+      ],
+      "x-params-schema": {
+        "$ref": "common.json#/definitions/HostTerminalReadParams"
+      },
+      "x-rust-name": "TerminalsRead",
+      "x-positional-schema": {
+        "$ref": "common.json#/x-positional-schemas/HostTerminalReadParams"
+      },
+      "x-client-result-schema": {
+        "$ref": "common.json#/definitions/TerminalReadReply"
+      }
+    },
+    {
+      "name": "terminals.send",
+      "description": "Read/send/wait first validate command-specific input, then resolve a live session/terminal; pending waits remain connection-owned, count toward the per-session limit of 16 and are withdrawn on disconnect. A connection serves no other call while waiting. Host detach ends only the frontend and keeps the program alive; the frontend stream remains reserved until it closes. Resize validates 1..500 rows/cols before target resolution and updates the existing screen/PTY through runtime commands. Sandbox attach/detach/resize remain unavailable and never enter its callable allowlist. Host read/send/wait accept named objects or positional arrays in their field order: session,terminal then source,lines for read; text,keys for send; match,regex,exit,timeout,lines for wait. Only session and terminal are required structurally. Sandbox calls omit session and retain object-only/null-as-empty rules. Send needs a string text (even empty) or nonempty keys; empty/null text and keys are distinguished. Wait selects one nonempty match string, Rust regex string, or exit=true; match/regex allow exit absent/null/false. Source, line/timeout/text/key bounds and regex compilation remain existing semantic validators in their original order. Request constraints separately describe cross-field requirements without changing generated record/default decoding. Read returns text,alternate_screen,rows,cols and optional truncated=true. Wait returns matched+line, timeout, or exited+nullable code/signal+text; truncated=true is present only when output is cut. Matching final output precedes exit reporting. Existing 256 KiB text and 4 KiB line limits remain. Legacy CLI readers independently normalize string text/status/line and signed 64-bit code/signal; missing/malformed/non-object values retain their old fallback, with unknown wait status reported as timeout. Send/detach/resize callers ignore successful result bodies. Current producers use generated precise DTOs; private runtime relays stay JSON until their owning migration.",
+      "paramStructure": "either",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "$ref": "common.json#/definitions/HostTerminalSendParams/properties/session"
+          }
+        },
+        {
+          "name": "terminal",
+          "required": true,
+          "schema": {
+            "$ref": "common.json#/definitions/HostTerminalSendParams/properties/terminal"
+          }
+        },
+        {
+          "name": "text",
+          "required": false,
+          "schema": {
+            "$ref": "common.json#/definitions/HostTerminalSendParams/properties/text"
+          }
+        },
+        {
+          "name": "keys",
+          "required": false,
+          "schema": {
+            "$ref": "common.json#/definitions/HostTerminalSendParams/properties/keys"
+          }
+        }
+      ],
+      "result": {
+        "$ref": "common.json#/components/contentDescriptors/ServerStopResultResultDescriptor"
+      },
+      "errors": [
+        {
+          "$ref": "common.json#/components/errors/InvalidParameters"
+        },
+        {
+          "$ref": "common.json#/components/errors/RecordAbsent"
+        },
+        {
+          "$ref": "common.json#/components/errors/StaleOrConflictingOperation"
+        },
+        {
+          "$ref": "common.json#/components/errors/ResourceLimitOrInitUnavailable"
+        }
+      ],
+      "x-params-schema": {
+        "$ref": "common.json#/definitions/HostTerminalSendParams"
+      },
+      "x-rust-name": "TerminalsSend",
+      "x-positional-schema": {
+        "$ref": "common.json#/x-positional-schemas/HostTerminalSendParams"
+      },
+      "x-client-result-schema": {
+        "$ref": "common.json#/definitions/TerminalCloseReply"
+      },
+      "x-request-constraints": {
+        "$ref": "common.json#/x-request-constraints/HostTerminalSendParams"
+      }
+    },
+    {
+      "name": "terminals.wait",
+      "description": "Read/send/wait first validate command-specific input, then resolve a live session/terminal; pending waits remain connection-owned, count toward the per-session limit of 16 and are withdrawn on disconnect. A connection serves no other call while waiting. Host detach ends only the frontend and keeps the program alive; the frontend stream remains reserved until it closes. Resize validates 1..500 rows/cols before target resolution and updates the existing screen/PTY through runtime commands. Sandbox attach/detach/resize remain unavailable and never enter its callable allowlist. Host read/send/wait accept named objects or positional arrays in their field order: session,terminal then source,lines for read; text,keys for send; match,regex,exit,timeout,lines for wait. Only session and terminal are required structurally. Sandbox calls omit session and retain object-only/null-as-empty rules. Send needs a string text (even empty) or nonempty keys; empty/null text and keys are distinguished. Wait selects one nonempty match string, Rust regex string, or exit=true; match/regex allow exit absent/null/false. Source, line/timeout/text/key bounds and regex compilation remain existing semantic validators in their original order. Request constraints separately describe cross-field requirements without changing generated record/default decoding. Read returns text,alternate_screen,rows,cols and optional truncated=true. Wait returns matched+line, timeout, or exited+nullable code/signal+text; truncated=true is present only when output is cut. Matching final output precedes exit reporting. Existing 256 KiB text and 4 KiB line limits remain. Legacy CLI readers independently normalize string text/status/line and signed 64-bit code/signal; missing/malformed/non-object values retain their old fallback, with unknown wait status reported as timeout. Send/detach/resize callers ignore successful result bodies. Current producers use generated precise DTOs; private runtime relays stay JSON until their owning migration.",
+      "paramStructure": "either",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "$ref": "common.json#/definitions/HostTerminalWaitParams/properties/session"
+          }
+        },
+        {
+          "name": "terminal",
+          "required": true,
+          "schema": {
+            "$ref": "common.json#/definitions/HostTerminalWaitParams/properties/terminal"
+          }
+        },
+        {
+          "name": "match",
+          "required": false,
+          "schema": {
+            "$ref": "common.json#/definitions/HostTerminalWaitParams/properties/match"
+          }
+        },
+        {
+          "name": "regex",
+          "required": false,
+          "schema": {
+            "$ref": "common.json#/definitions/HostTerminalWaitParams/properties/regex"
+          }
+        },
+        {
+          "name": "exit",
+          "required": false,
+          "schema": {
+            "$ref": "common.json#/definitions/HostTerminalWaitParams/properties/exit"
+          }
+        },
+        {
+          "name": "timeout",
+          "required": false,
+          "schema": {
+            "$ref": "common.json#/definitions/HostTerminalWaitParams/properties/timeout"
+          }
+        },
+        {
+          "name": "lines",
+          "required": false,
+          "schema": {
+            "$ref": "common.json#/definitions/HostTerminalWaitParams/properties/lines"
+          }
+        }
+      ],
+      "result": {
+        "$ref": "common.json#/components/contentDescriptors/TerminalWaitResultResultDescriptor"
+      },
+      "errors": [
+        {
+          "$ref": "common.json#/components/errors/InvalidParameters"
+        },
+        {
+          "$ref": "common.json#/components/errors/RecordAbsent"
+        },
+        {
+          "$ref": "common.json#/components/errors/StaleOrConflictingOperation"
+        },
+        {
+          "$ref": "common.json#/components/errors/ResourceLimitOrInitUnavailable"
+        }
+      ],
+      "x-params-schema": {
+        "$ref": "common.json#/definitions/HostTerminalWaitParams"
+      },
+      "x-rust-name": "TerminalsWait",
+      "x-positional-schema": {
+        "$ref": "common.json#/x-positional-schemas/HostTerminalWaitParams"
+      },
+      "x-client-result-schema": {
+        "$ref": "common.json#/definitions/TerminalWaitReply"
+      },
+      "x-request-constraints": {
+        "$ref": "common.json#/x-request-constraints/HostTerminalWaitParams"
+      }
+    },
+    {
+      "name": "terminals.detach",
+      "description": "Read/send/wait first validate command-specific input, then resolve a live session/terminal; pending waits remain connection-owned, count toward the per-session limit of 16 and are withdrawn on disconnect. A connection serves no other call while waiting. Host detach ends only the frontend and keeps the program alive; the frontend stream remains reserved until it closes. Resize validates 1..500 rows/cols before target resolution and updates the existing screen/PTY through runtime commands. Sandbox attach/detach/resize remain unavailable and never enter its callable allowlist. Host read/send/wait accept named objects or positional arrays in their field order: session,terminal then source,lines for read; text,keys for send; match,regex,exit,timeout,lines for wait. Only session and terminal are required structurally. Sandbox calls omit session and retain object-only/null-as-empty rules. Send needs a string text (even empty) or nonempty keys; empty/null text and keys are distinguished. Wait selects one nonempty match string, Rust regex string, or exit=true; match/regex allow exit absent/null/false. Source, line/timeout/text/key bounds and regex compilation remain existing semantic validators in their original order. Request constraints separately describe cross-field requirements without changing generated record/default decoding. Read returns text,alternate_screen,rows,cols and optional truncated=true. Wait returns matched+line, timeout, or exited+nullable code/signal+text; truncated=true is present only when output is cut. Matching final output precedes exit reporting. Existing 256 KiB text and 4 KiB line limits remain. Legacy CLI readers independently normalize string text/status/line and signed 64-bit code/signal; missing/malformed/non-object values retain their old fallback, with unknown wait status reported as timeout. Send/detach/resize callers ignore successful result bodies. Current producers use generated precise DTOs; private runtime relays stay JSON until their owning migration.",
+      "paramStructure": "either",
+      "params": [
+        {
+          "$ref": "common.json#/components/contentDescriptors/HostTerminalTargetParamsPropertiesSessionParameter"
+        },
+        {
+          "$ref": "common.json#/components/contentDescriptors/HostTerminalTargetParamsPropertiesTerminalParameter"
+        }
+      ],
+      "result": {
+        "$ref": "common.json#/components/contentDescriptors/ServerStopResultResultDescriptor"
+      },
+      "errors": [
+        {
+          "$ref": "common.json#/components/errors/InvalidParameters"
+        },
+        {
+          "$ref": "common.json#/components/errors/RecordAbsent"
+        },
+        {
+          "$ref": "common.json#/components/errors/StaleOrConflictingOperation"
+        },
+        {
+          "$ref": "common.json#/components/errors/ResourceLimitOrInitUnavailable"
+        }
+      ],
+      "x-params-schema": {
+        "$ref": "common.json#/definitions/HostTerminalTargetParams"
+      },
+      "x-rust-name": "TerminalsDetach",
+      "x-positional-schema": {
+        "$ref": "common.json#/x-positional-schemas/HostTerminalTargetParams"
+      },
+      "x-client-result-schema": {
+        "$ref": "common.json#/definitions/TerminalCloseReply"
+      }
+    },
+    {
+      "name": "terminals.resize",
+      "description": "Read/send/wait first validate command-specific input, then resolve a live session/terminal; pending waits remain connection-owned, count toward the per-session limit of 16 and are withdrawn on disconnect. A connection serves no other call while waiting. Host detach ends only the frontend and keeps the program alive; the frontend stream remains reserved until it closes. Resize validates 1..500 rows/cols before target resolution and updates the existing screen/PTY through runtime commands. Sandbox attach/detach/resize remain unavailable and never enter its callable allowlist. Host read/send/wait accept named objects or positional arrays in their field order: session,terminal then source,lines for read; text,keys for send; match,regex,exit,timeout,lines for wait. Only session and terminal are required structurally. Sandbox calls omit session and retain object-only/null-as-empty rules. Send needs a string text (even empty) or nonempty keys; empty/null text and keys are distinguished. Wait selects one nonempty match string, Rust regex string, or exit=true; match/regex allow exit absent/null/false. Source, line/timeout/text/key bounds and regex compilation remain existing semantic validators in their original order. Request constraints separately describe cross-field requirements without changing generated record/default decoding. Read returns text,alternate_screen,rows,cols and optional truncated=true. Wait returns matched+line, timeout, or exited+nullable code/signal+text; truncated=true is present only when output is cut. Matching final output precedes exit reporting. Existing 256 KiB text and 4 KiB line limits remain. Legacy CLI readers independently normalize string text/status/line and signed 64-bit code/signal; missing/malformed/non-object values retain their old fallback, with unknown wait status reported as timeout. Send/detach/resize callers ignore successful result bodies. Current producers use generated precise DTOs; private runtime relays stay JSON until their owning migration.",
+      "paramStructure": "either",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "$ref": "common.json#/definitions/HostTerminalResizeParams/properties/session"
+          }
+        },
+        {
+          "name": "terminal",
+          "required": true,
+          "schema": {
+            "$ref": "common.json#/definitions/HostTerminalResizeParams/properties/terminal"
+          }
+        },
+        {
+          "name": "rows",
+          "required": true,
+          "schema": {
+            "$ref": "common.json#/definitions/HostTerminalResizeParams/properties/rows"
+          }
+        },
+        {
+          "name": "cols",
+          "required": true,
+          "schema": {
+            "$ref": "common.json#/definitions/HostTerminalResizeParams/properties/cols"
+          }
+        }
+      ],
+      "result": {
+        "$ref": "common.json#/components/contentDescriptors/ServerStopResultResultDescriptor"
+      },
+      "errors": [
+        {
+          "$ref": "common.json#/components/errors/InvalidParameters"
+        },
+        {
+          "$ref": "common.json#/components/errors/RecordAbsent"
+        },
+        {
+          "$ref": "common.json#/components/errors/StaleOrConflictingOperation"
+        },
+        {
+          "$ref": "common.json#/components/errors/ResourceLimitOrInitUnavailable"
+        }
+      ],
+      "x-params-schema": {
+        "$ref": "common.json#/definitions/HostTerminalResizeParams"
+      },
+      "x-rust-name": "TerminalsResize",
+      "x-positional-schema": {
+        "$ref": "common.json#/x-positional-schemas/HostTerminalResizeParams"
+      },
+      "x-client-result-schema": {
+        "$ref": "common.json#/definitions/TerminalCloseReply"
+      }
+    },
+    {
+      "name": "permissions.decide",
+      "x-rust-name": "PermissionsDecide",
+      "description": "Approve or deny a pending request by immutable session, request and approval identities. All fields are required; named or ordered [session,request,approval,approved] forms are retained, unknown fields/null params are refused. String selectors are not prevalidated as identifiers: existing record lookup and identity/state checks determine absent versus stale errors. A located raid-owner request is refused before stale-identity checks; use raid methods instead. A dev shell approval requires its prepared preview identity; denial can cancel evaluation. Live requester/cancellation and runtime capacity checks retain their order. The result acknowledges the decision, not grant readiness, and echoes request/approved. No RPC parameter selects the deciding actor; the host endpoint supplies it. For a port request, an approval runs the whole forward sequence and answers once the forward is committed; port changes its host side, and an approval in flight makes a second one fail as busy.",
+      "paramStructure": "either",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "$ref": "common.json#/definitions/PermissionDecisionParams/properties/session"
+          }
+        },
+        {
+          "name": "request",
+          "required": true,
+          "schema": {
+            "$ref": "common.json#/definitions/PermissionDecisionParams/properties/request"
+          }
+        },
+        {
+          "name": "approval",
+          "required": true,
+          "schema": {
+            "$ref": "common.json#/definitions/PermissionDecisionParams/properties/approval"
+          }
+        },
+        {
+          "name": "approved",
+          "required": true,
+          "schema": {
+            "$ref": "common.json#/definitions/PermissionDecisionParams/properties/approved"
+          }
+        },
+        {
+          "name": "port",
+          "required": false,
+          "schema": {
+            "$ref": "common.json#/definitions/PermissionDecisionParams/properties/port"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "common.json#/definitions/PermissionDecisionResult"
+        }
+      },
+      "errors": [
+        {
+          "$ref": "common.json#/components/errors/InvalidParametersOrRaidOwnerRequest"
+        },
+        {
+          "$ref": "common.json#/components/errors/RecordAbsent"
+        },
+        {
+          "$ref": "common.json#/components/errors/StaleDecisionWithdrawnRequesterOrUnfinishedDevShellPreview"
+        },
+        {
+          "$ref": "common.json#/components/errors/RuntimeCapacityExceeded"
+        }
+      ],
+      "x-params-schema": {
+        "$ref": "common.json#/definitions/PermissionDecisionParams"
+      },
+      "x-positional-schema": {
+        "$ref": "common.json#/x-positional-schemas/PermissionDecisionParams"
+      },
+      "x-client-result-schema": {
+        "$ref": "common.json#/definitions/PermissionDecisionReply"
+      }
+    },
+    {
+      "name": "permissions.list",
+      "x-rust-name": "PermissionsList",
+      "description": "List retained permission requests in insertion order. Exact optional session-ID/state string filters are conjunctive; they do not resolve names or reject unknown strings. Named filters can be absent/null, while the original positional [session,state] requires both slots, which may be null. No filter returns all retained records. Host-only after initialization. Reads retain finalized records independently of session lifetime and do not mutate approvals or preview state. Required nullable record keys and omitted host-only optionals preserve their current wire presence. Legacy readers retain package as the missing-kind default, open record fields, arbitrary future kind/state strings, opaque preview JSON, and original positional record order; Snapshot consumers use the generated compatible reader through an explicit domain bridge until C15.",
+      "paramStructure": "either",
+      "params": [
+        {
+          "name": "session",
+          "required": false,
+          "schema": {
+            "$ref": "common.json#/definitions/PermissionListParams/properties/session"
+          }
+        },
+        {
+          "name": "state",
+          "required": false,
+          "schema": {
+            "$ref": "common.json#/definitions/PermissionListParams/properties/state"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "common.json#/definitions/PermissionList"
+        }
+      },
+      "errors": [
+        {
+          "$ref": "common.json#/components/errors/InvalidParameters"
+        },
+        {
+          "$ref": "common.json#/components/errors/StaleOrConflictingOperation"
+        }
+      ],
+      "x-params-schema": {
+        "$ref": "common.json#/definitions/PermissionListParams"
+      },
+      "x-positional-schema": {
+        "$ref": "common.json#/x-positional-schemas/PermissionListParams"
+      },
+      "x-positional-required": [
+        "session",
+        "state"
+      ],
+      "x-client-result-schema": {
+        "$ref": "common.json#/definitions/PermissionListReply"
+      }
+    },
+    {
+      "name": "permissions.get",
+      "x-rust-name": "PermissionsGet",
+      "description": "Read the first retained request with exactly matching request string. The selector is structurally a String, not an early identifier check; an absent or evicted record returns -32004. Original [request] positional form is retained. Host-only after initialization. Reads retain finalized records independently of session lifetime and do not mutate approvals or preview state. Required nullable record keys and omitted host-only optionals preserve their current wire presence. Legacy readers retain package as the missing-kind default, open record fields, arbitrary future kind/state strings, opaque preview JSON, and original positional record order; Snapshot consumers use the generated compatible reader through an explicit domain bridge until C15.",
+      "paramStructure": "either",
+      "params": [
+        {
+          "name": "request",
+          "required": true,
+          "schema": {
+            "$ref": "common.json#/definitions/HostJobParams/properties/request"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "common.json#/definitions/PermissionRecord"
+        }
+      },
+      "errors": [
+        {
+          "$ref": "common.json#/components/errors/InvalidParameters"
+        },
+        {
+          "$ref": "common.json#/components/errors/StaleOrConflictingOperation"
+        },
+        {
+          "$ref": "common.json#/components/errors/RequestAbsent"
+        }
+      ],
+      "x-params-schema": {
+        "$ref": "common.json#/definitions/PermissionGetParams"
+      },
+      "x-positional-schema": {
+        "$ref": "common.json#/x-positional-schemas/PermissionGetParams"
+      },
+      "x-positional-required": [],
+      "x-client-result-schema": {
+        "$ref": "common.json#/definitions/PermissionRecordReply"
+      }
+    },
+    {
+      "name": "host.list",
+      "x-rust-name": "HostList",
+      "description": "List retained host-command records in insertion order, including finalized jobs. Host sees all sessions; the host CLI list/cancel commands print the original successful JSON. Both routes require initialization and retain existing shutdown/liveness, capacity and cancellation ordering. Request bodies retain the endpoint 16384-byte limit. Active/no-outcome views always include eight fields, including nullable message/name/started_at; cached terminal views additionally include nullable exit_code/signal/code together. The record state, name and timestamp override cached outcome display fields, while log remains the sandbox path. Client readers preserve legacy independent field fallbacks or ignored bodies.",
+      "paramStructure": "either",
+      "params": [],
+      "result": {
+        "$ref": "common.json#/components/contentDescriptors/HostJobListResultDescriptor"
+      },
+      "errors": [
+        {
+          "$ref": "common.json#/components/errors/InvalidParameters"
+        },
+        {
+          "$ref": "common.json#/components/errors/NoVisibleHostCommand"
+        },
+        {
+          "$ref": "common.json#/components/errors/StaleJobLifecycleConflictOrFinalizedCancellation"
+        }
+      ],
+      "x-params-schema": {
+        "$ref": "common.json#/definitions/EmptyParams"
+      },
+      "x-positional-schema": {
+        "type": "array",
+        "items": false,
+        "minItems": 0,
+        "maxItems": 0
+      },
+      "x-client-result-schema": {
+        "$ref": "common.json#/definitions/IgnoredResult"
+      }
+    },
+    {
+      "name": "host.status",
+      "x-rust-name": "HostStatus",
+      "description": "Read the exact host-command request string; no identifier or session-name normalization is performed. Host sees all sessions; the host CLI list/cancel commands print the original successful JSON. Both routes require initialization and retain existing shutdown/liveness, capacity and cancellation ordering. Request bodies retain the endpoint 16384-byte limit. Active/no-outcome views always include eight fields, including nullable message/name/started_at; cached terminal views additionally include nullable exit_code/signal/code together. The record state, name and timestamp override cached outcome display fields, while log remains the sandbox path. Client readers preserve legacy independent field fallbacks or ignored bodies.",
+      "paramStructure": "either",
+      "params": [
+        {
+          "$ref": "common.json#/components/contentDescriptors/HostJobParamsPropertiesRequestParameter"
+        }
+      ],
+      "result": {
+        "$ref": "common.json#/components/contentDescriptors/HostJobResultDescriptor"
+      },
+      "errors": [
+        {
+          "$ref": "common.json#/components/errors/InvalidParameters"
+        },
+        {
+          "$ref": "common.json#/components/errors/NoVisibleHostCommand"
+        },
+        {
+          "$ref": "common.json#/components/errors/StaleJobLifecycleConflictOrFinalizedCancellation"
+        }
+      ],
+      "x-params-schema": {
+        "$ref": "common.json#/definitions/HostJobParams"
+      },
+      "x-positional-schema": {
+        "type": "array",
+        "items": [
+          {
+            "type": "string"
+          }
+        ],
+        "minItems": 1,
+        "maxItems": 1
+      },
+      "x-client-result-schema": {
+        "$ref": "common.json#/definitions/PermissionRequestReply"
+      }
+    },
+    {
+      "name": "host.cancel",
+      "x-rust-name": "HostCancel",
+      "description": "Withdraw a matching pending request or signal cancellation of an existing running job. Acceptance does not imply completion; stale/finalized jobs without a running handle retain -32009. Host sees all sessions; the host CLI list/cancel commands print the original successful JSON. Both routes require initialization and retain existing shutdown/liveness, capacity and cancellation ordering. Request bodies retain the endpoint 16384-byte limit. Active/no-outcome views always include eight fields, including nullable message/name/started_at; cached terminal views additionally include nullable exit_code/signal/code together. The record state, name and timestamp override cached outcome display fields, while log remains the sandbox path. Client readers preserve legacy independent field fallbacks or ignored bodies.",
+      "paramStructure": "either",
+      "params": [
+        {
+          "$ref": "common.json#/components/contentDescriptors/HostJobParamsPropertiesRequestParameter"
+        }
+      ],
+      "result": {
+        "$ref": "common.json#/components/contentDescriptors/HostJobCancelResultResultDescriptor"
+      },
+      "errors": [
+        {
+          "$ref": "common.json#/components/errors/InvalidParameters"
+        },
+        {
+          "$ref": "common.json#/components/errors/NoVisibleHostCommand"
+        },
+        {
+          "$ref": "common.json#/components/errors/StaleJobLifecycleConflictOrFinalizedCancellation"
+        }
+      ],
+      "x-params-schema": {
+        "$ref": "common.json#/definitions/HostJobParams"
+      },
+      "x-positional-schema": {
+        "type": "array",
+        "items": [
+          {
+            "type": "string"
+          }
+        ],
+        "minItems": 1,
+        "maxItems": 1
+      },
+      "x-client-result-schema": {
+        "$ref": "common.json#/definitions/IgnoredResult"
+      }
+    },
+    {
+      "name": "raids.invite",
+      "x-rust-name": "RaidsInvite",
+      "description": "Checks raid syntax, 1..16 entries and every target resolution/liveness before cloning/committing membership. The first invited member owns a newly created raid; duplicate targets retain existing idempotent behavior. Host-only request shape; both session IDs and live names are resolved where a session selector exists. Requests retain original positional order, closed named fields and optional null id/generation guards. Wire DTO decoding keeps plain strings so existing domain validation/error precedence is unchanged. Event capacity is checked before commits and remains -32010. Raid/member records contain no host paths, terminal endpoints or process identities. Member rows retain join order and omit vanished sessions. Current owner/paused invariants remain enforced by the pure raid domain rules. The host body limit is 16384 bytes. CLI mutations ignore successful bodies and print original JSON; members uses an independent legacy display projection without tightening malformed/additive peer replies.",
+      "paramStructure": "either",
+      "params": [
+        {
+          "name": "raid",
+          "required": true,
+          "schema": {
+            "$ref": "common.json#/definitions/RaidInviteParams/properties/raid"
+          }
+        },
+        {
+          "name": "sessions",
+          "required": true,
+          "schema": {
+            "$ref": "common.json#/definitions/RaidInviteParams/properties/sessions"
+          }
+        }
+      ],
+      "result": {
+        "$ref": "common.json#/components/contentDescriptors/RaidRecordResultDescriptor"
+      },
+      "errors": [
+        {
+          "$ref": "common.json#/components/errors/InvalidParametersRaidNameRoleOrInviteList"
+        },
+        {
+          "$ref": "common.json#/components/errors/RaidOrTargetAbsent"
+        },
+        {
+          "$ref": "common.json#/components/errors/StaleRaidMembershipLivenessOrOwnershipConflict"
+        },
+        {
+          "$ref": "common.json#/components/errors/RaidEventCapacity"
+        }
+      ],
+      "x-params-schema": {
+        "$ref": "common.json#/definitions/RaidInviteParams"
+      },
+      "x-positional-schema": {
+        "$ref": "common.json#/x-positional-schemas/RaidInviteParams"
+      },
+      "x-client-result-schema": {
+        "$ref": "common.json#/definitions/IgnoredResult"
+      },
+      "x-request-constraints": {
+        "$ref": "common.json#/x-request-constraints/RaidInviteParams"
+      }
+    },
+    {
+      "name": "raids.destroy",
+      "x-rust-name": "RaidsDestroy",
+      "description": "Looks up the raid and optional exact id/generation guards before destruction. stop_members defaults false. A real stop list follows existing member-key order and includes members whose live check passed; records and cleanup remain lifecycle-owned. Host-only request shape; both session IDs and live names are resolved where a session selector exists. Requests retain original positional order, closed named fields and optional null id/generation guards. Wire DTO decoding keeps plain strings so existing domain validation/error precedence is unchanged. Event capacity is checked before commits and remains -32010. Raid/member records contain no host paths, terminal endpoints or process identities. Member rows retain join order and omit vanished sessions. Current owner/paused invariants remain enforced by the pure raid domain rules. The host body limit is 16384 bytes. CLI mutations ignore successful bodies and print original JSON; members uses an independent legacy display projection without tightening malformed/additive peer replies.",
+      "paramStructure": "either",
+      "params": [
+        {
+          "name": "raid",
+          "required": true,
+          "schema": {
+            "$ref": "common.json#/definitions/RaidDestroyParams/properties/raid"
+          }
+        },
+        {
+          "name": "id",
+          "required": false,
+          "schema": {
+            "$ref": "common.json#/definitions/RaidDestroyParams/properties/id"
+          }
+        },
+        {
+          "name": "generation",
+          "required": false,
+          "schema": {
+            "$ref": "common.json#/definitions/RaidDestroyParams/properties/generation"
+          }
+        },
+        {
+          "name": "stop_members",
+          "required": false,
+          "schema": {
+            "$ref": "common.json#/definitions/RaidDestroyParams/properties/stop_members"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "common.json#/definitions/RaidDestroyResult"
+        }
+      },
+      "errors": [
+        {
+          "$ref": "common.json#/components/errors/InvalidParametersRaidNameRoleOrInviteList"
+        },
+        {
+          "$ref": "common.json#/components/errors/RaidOrTargetAbsent"
+        },
+        {
+          "$ref": "common.json#/components/errors/StaleRaidMembershipLivenessOrOwnershipConflict"
+        },
+        {
+          "$ref": "common.json#/components/errors/RaidEventCapacity"
+        }
+      ],
+      "x-params-schema": {
+        "$ref": "common.json#/definitions/RaidDestroyParams"
+      },
+      "x-positional-schema": {
+        "$ref": "common.json#/x-positional-schemas/RaidDestroyParams"
+      },
+      "x-client-result-schema": {
+        "$ref": "common.json#/definitions/IgnoredResult"
+      },
+      "x-client-param-profiles": [
+        {
+          "name": "raid-owner-ui",
+          "x-rust-name": "RaidOwnerDestroy",
+          "x-params-schema": {
+            "$ref": "common.json#/definitions/RaidOwnerDestroyWire"
+          },
+          "description": "The existing TUI copies immutable id/generation and selected member id from the shown preview without coercion, including explicit null or malformed legacy values; canonical receiver validation remains authoritative. raid stays a string. Dissolution omits stop_members unless true. This generated outbound profile is bound to the canonical method while preserving those exact legacy wire values."
+        }
+      ]
+    },
+    {
+      "name": "raids.set_owner",
+      "x-rust-name": "RaidsSetOwner",
+      "description": "Checks raid identity/generation, then target resolution, membership and liveness before committing the owner; owner changes resume paused raids. Host-only request shape; both session IDs and live names are resolved where a session selector exists. Requests retain original positional order, closed named fields and optional null id/generation guards. Wire DTO decoding keeps plain strings so existing domain validation/error precedence is unchanged. Event capacity is checked before commits and remains -32010. Raid/member records contain no host paths, terminal endpoints or process identities. Member rows retain join order and omit vanished sessions. Current owner/paused invariants remain enforced by the pure raid domain rules. The host body limit is 16384 bytes. CLI mutations ignore successful bodies and print original JSON; members uses an independent legacy display projection without tightening malformed/additive peer replies.",
+      "paramStructure": "either",
+      "params": [
+        {
+          "name": "raid",
+          "required": true,
+          "schema": {
+            "$ref": "common.json#/definitions/RaidSetOwnerParams/properties/raid"
+          }
+        },
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "$ref": "common.json#/definitions/RaidSetOwnerParams/properties/session"
+          }
+        },
+        {
+          "name": "id",
+          "required": false,
+          "schema": {
+            "$ref": "common.json#/definitions/RaidSetOwnerParams/properties/id"
+          }
+        },
+        {
+          "name": "generation",
+          "required": false,
+          "schema": {
+            "$ref": "common.json#/definitions/RaidSetOwnerParams/properties/generation"
+          }
+        }
+      ],
+      "result": {
+        "$ref": "common.json#/components/contentDescriptors/RaidRecordResultDescriptor"
+      },
+      "errors": [
+        {
+          "$ref": "common.json#/components/errors/InvalidParametersRaidNameRoleOrInviteList"
+        },
+        {
+          "$ref": "common.json#/components/errors/RaidOrTargetAbsent"
+        },
+        {
+          "$ref": "common.json#/components/errors/StaleRaidMembershipLivenessOrOwnershipConflict"
+        },
+        {
+          "$ref": "common.json#/components/errors/RaidEventCapacity"
+        }
+      ],
+      "x-params-schema": {
+        "$ref": "common.json#/definitions/RaidSetOwnerParams"
+      },
+      "x-positional-schema": {
+        "$ref": "common.json#/x-positional-schemas/RaidSetOwnerParams"
+      },
+      "x-client-result-schema": {
+        "$ref": "common.json#/definitions/IgnoredResult"
+      },
+      "x-client-param-profiles": [
+        {
+          "name": "raid-owner-ui",
+          "x-rust-name": "RaidOwnerSetOwner",
+          "x-params-schema": {
+            "$ref": "common.json#/definitions/RaidOwnerSetOwnerWire"
+          },
+          "description": "The existing TUI copies immutable id/generation and selected member id from the shown preview without coercion, including explicit null or malformed legacy values; canonical receiver validation remains authoritative. raid stays a string. Dissolution omits stop_members unless true. This generated outbound profile is bound to the canonical method while preserving those exact legacy wire values."
+        }
+      ]
+    },
+    {
+      "name": "raids.members",
+      "x-rust-name": "RaidsMembers",
+      "description": "Returns the current raid record or -32004; selectors remain unrestricted strings without early identifier validation. Host-only request shape; both session IDs and live names are resolved where a session selector exists. Requests retain original positional order, closed named fields and optional null id/generation guards. Wire DTO decoding keeps plain strings so existing domain validation/error precedence is unchanged. Event capacity is checked before commits and remains -32010. Raid/member records contain no host paths, terminal endpoints or process identities. Member rows retain join order and omit vanished sessions. Current owner/paused invariants remain enforced by the pure raid domain rules. The host body limit is 16384 bytes. CLI mutations ignore successful bodies and print original JSON; members uses an independent legacy display projection without tightening malformed/additive peer replies.",
+      "paramStructure": "either",
+      "params": [
+        {
+          "$ref": "common.json#/components/contentDescriptors/RaidSelectorParamsPropertiesRaidParameter"
+        }
+      ],
+      "result": {
+        "$ref": "common.json#/components/contentDescriptors/RaidRecordResultDescriptor"
+      },
+      "errors": [
+        {
+          "$ref": "common.json#/components/errors/InvalidParametersRaidNameRoleOrInviteList"
+        },
+        {
+          "$ref": "common.json#/components/errors/RaidOrTargetAbsent"
+        },
+        {
+          "$ref": "common.json#/components/errors/StaleRaidMembershipLivenessOrOwnershipConflict"
+        },
+        {
+          "$ref": "common.json#/components/errors/RaidEventCapacity"
+        }
+      ],
+      "x-params-schema": {
+        "$ref": "common.json#/definitions/RaidSelectorParams"
+      },
+      "x-positional-schema": {
+        "$ref": "common.json#/x-positional-schemas/RaidSelectorParams"
+      },
+      "x-client-result-schema": {
+        "$ref": "common.json#/definitions/RaidDisplayReply"
+      }
+    },
+    {
+      "name": "raids.kick",
+      "x-rust-name": "RaidsKick",
+      "description": "Checks raid existence, target resolution and membership before removing it. The result reports whether it dissolved or paused the raid. Host-only request shape; both session IDs and live names are resolved where a session selector exists. Requests retain original positional order, closed named fields and optional null id/generation guards. Wire DTO decoding keeps plain strings so existing domain validation/error precedence is unchanged. Event capacity is checked before commits and remains -32010. Raid/member records contain no host paths, terminal endpoints or process identities. Member rows retain join order and omit vanished sessions. Current owner/paused invariants remain enforced by the pure raid domain rules. The host body limit is 16384 bytes. CLI mutations ignore successful bodies and print original JSON; members uses an independent legacy display projection without tightening malformed/additive peer replies.",
+      "paramStructure": "either",
+      "params": [
+        {
+          "name": "raid",
+          "required": true,
+          "schema": {
+            "$ref": "common.json#/definitions/RaidKickParams/properties/raid"
+          }
+        },
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "$ref": "common.json#/definitions/RaidKickParams/properties/session"
+          }
+        }
+      ],
+      "result": {
+        "$ref": "common.json#/components/contentDescriptors/RaidChangeResultResultDescriptor"
+      },
+      "errors": [
+        {
+          "$ref": "common.json#/components/errors/InvalidParametersRaidNameRoleOrInviteList"
+        },
+        {
+          "$ref": "common.json#/components/errors/RaidOrTargetAbsent"
+        },
+        {
+          "$ref": "common.json#/components/errors/StaleRaidMembershipLivenessOrOwnershipConflict"
+        },
+        {
+          "$ref": "common.json#/components/errors/RaidEventCapacity"
+        }
+      ],
+      "x-params-schema": {
+        "$ref": "common.json#/definitions/RaidKickParams"
+      },
+      "x-positional-schema": {
+        "$ref": "common.json#/x-positional-schemas/RaidKickParams"
+      },
+      "x-client-result-schema": {
+        "$ref": "common.json#/definitions/IgnoredResult"
+      }
+    },
+    {
+      "name": "raids.set_role",
+      "x-rust-name": "RaidsSetRole",
+      "description": "Checks raid existence, target resolution and membership before role syntax. Roles may change but not be cleared; an unchanged role retains idempotent behavior. Host-only request shape; both session IDs and live names are resolved where a session selector exists. Requests retain original positional order, closed named fields and optional null id/generation guards. Wire DTO decoding keeps plain strings so existing domain validation/error precedence is unchanged. Event capacity is checked before commits and remains -32010. Raid/member records contain no host paths, terminal endpoints or process identities. Member rows retain join order and omit vanished sessions. Current owner/paused invariants remain enforced by the pure raid domain rules. The host body limit is 16384 bytes. CLI mutations ignore successful bodies and print original JSON; members uses an independent legacy display projection without tightening malformed/additive peer replies.",
+      "paramStructure": "either",
+      "params": [
+        {
+          "name": "raid",
+          "required": true,
+          "schema": {
+            "$ref": "common.json#/definitions/RaidSetRoleParams/properties/raid"
+          }
+        },
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "$ref": "common.json#/definitions/RaidSetRoleParams/properties/session"
+          }
+        },
+        {
+          "name": "role",
+          "required": true,
+          "schema": {
+            "$ref": "common.json#/definitions/RaidSetRoleParams/properties/role"
+          }
+        }
+      ],
+      "result": {
+        "$ref": "common.json#/components/contentDescriptors/RaidRecordResultDescriptor"
+      },
+      "errors": [
+        {
+          "$ref": "common.json#/components/errors/InvalidParametersRaidNameRoleOrInviteList"
+        },
+        {
+          "$ref": "common.json#/components/errors/RaidOrTargetAbsent"
+        },
+        {
+          "$ref": "common.json#/components/errors/StaleRaidMembershipLivenessOrOwnershipConflict"
+        },
+        {
+          "$ref": "common.json#/components/errors/RaidEventCapacity"
+        }
+      ],
+      "x-params-schema": {
+        "$ref": "common.json#/definitions/RaidSetRoleParams"
+      },
+      "x-positional-schema": {
+        "$ref": "common.json#/x-positional-schemas/RaidSetRoleParams"
+      },
+      "x-client-result-schema": {
+        "$ref": "common.json#/definitions/IgnoredResult"
+      },
+      "x-request-constraints": {
+        "$ref": "common.json#/x-request-constraints/RaidSetRoleParams"
+      }
+    },
+    {
+      "name": "messages.send",
+      "x-rust-name": "MessagesSend",
+      "description": "Authenticated host mailbox mutation. Closed named parameters and original positional forms; null params refused. The caller-chosen key identifies an exact retry, recovered before target/liveness resolution. Caller identity never comes from parameters. Existing semantic validation keeps 1..64 ASCII identifier keys/IDs, positive claim generations, recipient/reason limits of 512 UTF-8 bytes, and bodies (including empty strings) up to 8192 UTF-8 bytes (schema x-max-bytes records these limits; runtime semantic enforcement stays handwritten, including escaped JSON). Each request uses the existing 65536-byte frame limit. Shared unpaused logged raid membership authorizes goblin routes, while host routes remain independent. Audit acceptance precedes publication; stale claims, capacity, audit failures, no-reply notices, name reuse, and deterministic retry behavior stay in the state machine. Successful CLI bodies remain uninterpreted and are printed unchanged, with the local operation key added only by the CLI. Send CLI omits absent conversation; raw API accepts absent/null conversation. Explicit kind host starts or continues a private conversation. The sandbox omits to, the host supplies the goblin. Type is text by default. A question carries structured question metadata.",
+      "paramStructure": "either",
+      "params": [
+        {
+          "$ref": "common.json#/components/contentDescriptors/MailboxSendParamsPropertiesKeyParameter"
+        },
+        {
+          "$ref": "common.json#/components/contentDescriptors/MailboxSendParamsPropertiesToParameter"
+        },
+        {
+          "$ref": "common.json#/components/contentDescriptors/MailboxSendParamsPropertiesBodyParameter"
+        },
+        {
+          "$ref": "common.json#/components/contentDescriptors/MailboxSendParamsPropertiesConversationParameter"
+        },
+        {
+          "$ref": "common.json#/components/contentDescriptors/MailboxSendParamsPropertiesKindParameter"
+        },
+        {
+          "$ref": "common.json#/components/contentDescriptors/MailboxSendParamsPropertiesTypeParameter"
+        },
+        {
+          "$ref": "common.json#/components/contentDescriptors/MailboxSendParamsPropertiesQuestionParameter"
+        },
+        {
+          "$ref": "common.json#/components/contentDescriptors/MailboxSendParamsPropertiesThread_StatusParameter"
+        },
+        {
+          "$ref": "common.json#/components/contentDescriptors/MailboxSendParamsPropertiesSubjectParameter"
+        },
+        {
+          "$ref": "common.json#/components/contentDescriptors/MailboxSendParamsPropertiesIn_Reply_ToParameter"
+        }
+      ],
+      "result": {
+        "$ref": "common.json#/components/contentDescriptors/MailboxMessageResultDescriptor"
+      },
+      "errors": [
+        {
+          "$ref": "common.json#/components/errors/InvalidMutationParametersOrSemanticValues"
+        },
+        {
+          "$ref": "common.json#/components/errors/RecordAbsentOrUnavailable"
+        },
+        {
+          "$ref": "common.json#/components/errors/StaleConflictingClaimRefusedRoutingOrAuditFailure"
+        },
+        {
+          "$ref": "common.json#/components/errors/MailboxAuditCapacityReached"
+        }
+      ],
+      "x-params-schema": {
+        "$ref": "common.json#/definitions/MailboxSendParams"
+      },
+      "x-positional-schema": {
+        "$ref": "common.json#/x-positional-schemas/MailboxSendParams"
+      },
+      "x-request-constraints": {
+        "$ref": "common.json#/x-request-constraints/HostSend"
+      },
+      "x-client-result-schema": {
+        "$ref": "common.json#/definitions/IgnoredResult"
+      },
+      "x-positional-count": 4,
+      "x-positional-required": [
+        "conversation"
+      ]
+    },
+    {
+      "$ref": "common.json#/x-methods/ThreadsList"
+    },
+    {
+      "$ref": "common.json#/x-methods/ThreadsGet"
+    },
+    {
+      "$ref": "common.json#/x-methods/MessagesList"
+    },
+    {
+      "$ref": "common.json#/x-methods/MessagesRead"
+    },
+    {
+      "$ref": "common.json#/x-methods/ThreadsSetStatus"
+    },
+    {
+      "name": "messages.reply",
+      "x-rust-name": "MessagesReply",
+      "description": "Authenticated host mailbox mutation. Closed named parameters and original positional forms; null params refused. The caller-chosen key identifies an exact retry, recovered before target/liveness resolution. Caller identity never comes from parameters. Existing semantic validation keeps 1..64 ASCII identifier keys/IDs, positive claim generations, recipient/reason limits of 512 UTF-8 bytes, and bodies (including empty strings) up to 8192 UTF-8 bytes (schema x-max-bytes records these limits; runtime semantic enforcement stays handwritten, including escaped JSON). Each request uses the existing 65536-byte frame limit. Shared unpaused logged raid membership authorizes goblin routes, while host routes remain independent. Audit acceptance precedes publication; stale claims, capacity, audit failures, no-reply notices, name reuse, and deterministic retry behavior stay in the state machine. Successful CLI bodies remain uninterpreted and are printed unchanged, with the local operation key added only by the CLI. Send CLI omits absent conversation; raw API accepts absent/null conversation.",
+      "paramStructure": "either",
+      "params": [
+        {
+          "$ref": "common.json#/components/contentDescriptors/MailboxReplyParamsPropertiesKeyParameter"
+        },
+        {
+          "$ref": "common.json#/components/contentDescriptors/MailboxReplyParamsPropertiesMessageParameter"
+        },
+        {
+          "$ref": "common.json#/components/contentDescriptors/MailboxReplyParamsPropertiesClaim_GenerationParameter"
+        },
+        {
+          "$ref": "common.json#/components/contentDescriptors/MailboxReplyParamsPropertiesBodyParameter"
+        }
+      ],
+      "result": {
+        "$ref": "common.json#/components/contentDescriptors/MailboxReplyResultResultDescriptor"
+      },
+      "errors": [
+        {
+          "$ref": "common.json#/components/errors/InvalidMutationParametersOrSemanticValues"
+        },
+        {
+          "$ref": "common.json#/components/errors/RecordAbsentOrUnavailable"
+        },
+        {
+          "$ref": "common.json#/components/errors/StaleConflictingClaimRefusedRoutingOrAuditFailure"
+        },
+        {
+          "$ref": "common.json#/components/errors/MailboxAuditCapacityReached"
+        }
+      ],
+      "x-params-schema": {
+        "$ref": "common.json#/definitions/MailboxReplyParams"
+      },
+      "x-positional-schema": {
+        "type": "array",
+        "items": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "string"
+          },
+          {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 18446744073709551615,
+            "format": "uint64",
+            "x-json-integer": true
+          },
+          {
+            "type": "string"
+          }
+        ],
+        "minItems": 4,
+        "maxItems": 4
+      },
+      "x-request-constraints": {
+        "$ref": "common.json#/x-request-constraints/MailboxReplyParams"
+      },
+      "x-client-result-schema": {
+        "$ref": "common.json#/definitions/IgnoredResult"
+      }
+    },
+    {
+      "name": "inbox.next",
+      "x-rust-name": "InboxNext",
+      "description": "Authenticated host mailbox mutation. Closed named parameters and original positional forms; null params refused. The caller-chosen key identifies an exact retry, recovered before target/liveness resolution. Caller identity never comes from parameters. Existing semantic validation keeps 1..64 ASCII identifier keys/IDs, positive claim generations, recipient/reason limits of 512 UTF-8 bytes, and bodies (including empty strings) up to 8192 UTF-8 bytes (schema x-max-bytes records these limits; runtime semantic enforcement stays handwritten, including escaped JSON). Each request uses the existing 65536-byte frame limit. Shared unpaused logged raid membership authorizes goblin routes, while host routes remain independent. Audit acceptance precedes publication; stale claims, capacity, audit failures, no-reply notices, name reuse, and deterministic retry behavior stay in the state machine. Successful CLI bodies remain uninterpreted and are printed unchanged, with the local operation key added only by the CLI. Send CLI omits absent conversation; raw API accepts absent/null conversation.",
+      "paramStructure": "either",
+      "params": [
+        {
+          "$ref": "common.json#/components/contentDescriptors/MailboxNextParamsPropertiesKeyParameter"
+        }
+      ],
+      "result": {
+        "$ref": "common.json#/components/contentDescriptors/MailboxNextResultResultDescriptor"
+      },
+      "errors": [
+        {
+          "$ref": "common.json#/components/errors/InvalidMutationParametersOrSemanticValues"
+        },
+        {
+          "$ref": "common.json#/components/errors/RecordAbsentOrUnavailable"
+        },
+        {
+          "$ref": "common.json#/components/errors/StaleConflictingClaimRefusedRoutingOrAuditFailure"
+        },
+        {
+          "$ref": "common.json#/components/errors/MailboxAuditCapacityReached"
+        }
+      ],
+      "x-params-schema": {
+        "$ref": "common.json#/definitions/MailboxNextParams"
+      },
+      "x-positional-schema": {
+        "type": "array",
+        "items": [
+          {
+            "type": "string"
+          }
+        ],
+        "minItems": 1,
+        "maxItems": 1
+      },
+      "x-request-constraints": {
+        "$ref": "common.json#/x-request-constraints/MailboxNextParams"
+      },
+      "x-client-result-schema": {
+        "$ref": "common.json#/definitions/IgnoredResult"
+      }
+    },
+    {
+      "name": "inbox.complete",
+      "x-rust-name": "InboxComplete",
+      "description": "Authenticated host mailbox mutation. Closed named parameters and original positional forms; null params refused. The caller-chosen key identifies an exact retry, recovered before target/liveness resolution. Caller identity never comes from parameters. Existing semantic validation keeps 1..64 ASCII identifier keys/IDs, positive claim generations, recipient/reason limits of 512 UTF-8 bytes, and bodies (including empty strings) up to 8192 UTF-8 bytes (schema x-max-bytes records these limits; runtime semantic enforcement stays handwritten, including escaped JSON). Each request uses the existing 65536-byte frame limit. Shared unpaused logged raid membership authorizes goblin routes, while host routes remain independent. Audit acceptance precedes publication; stale claims, capacity, audit failures, no-reply notices, name reuse, and deterministic retry behavior stay in the state machine. Successful CLI bodies remain uninterpreted and are printed unchanged, with the local operation key added only by the CLI. Send CLI omits absent conversation; raw API accepts absent/null conversation.",
+      "paramStructure": "either",
+      "params": [
+        {
+          "$ref": "common.json#/components/contentDescriptors/MailboxClaimParamsPropertiesKeyParameter"
+        },
+        {
+          "$ref": "common.json#/components/contentDescriptors/MailboxClaimParamsPropertiesMessageParameter"
+        },
+        {
+          "$ref": "common.json#/components/contentDescriptors/MailboxClaimParamsPropertiesClaim_GenerationParameter"
+        }
+      ],
+      "result": {
+        "$ref": "common.json#/components/contentDescriptors/MailboxCompleteResultResultDescriptor"
+      },
+      "errors": [
+        {
+          "$ref": "common.json#/components/errors/InvalidMutationParametersOrSemanticValues"
+        },
+        {
+          "$ref": "common.json#/components/errors/RecordAbsentOrUnavailable"
+        },
+        {
+          "$ref": "common.json#/components/errors/StaleConflictingClaimRefusedRoutingOrAuditFailure"
+        },
+        {
+          "$ref": "common.json#/components/errors/MailboxAuditCapacityReached"
+        }
+      ],
+      "x-params-schema": {
+        "$ref": "common.json#/definitions/MailboxClaimParams"
+      },
+      "x-positional-schema": {
+        "type": "array",
+        "items": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "string"
+          },
+          {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 18446744073709551615,
+            "format": "uint64",
+            "x-json-integer": true
+          }
+        ],
+        "minItems": 3,
+        "maxItems": 3
+      },
+      "x-request-constraints": {
+        "$ref": "common.json#/x-request-constraints/MailboxClaimParams"
+      },
+      "x-client-result-schema": {
+        "$ref": "common.json#/definitions/IgnoredResult"
+      }
+    },
+    {
+      "name": "inbox.requeue",
+      "x-rust-name": "InboxRequeue",
+      "description": "Authenticated host mailbox mutation. Closed named parameters and original positional forms; null params refused. The caller-chosen key identifies an exact retry, recovered before target/liveness resolution. Caller identity never comes from parameters. Existing semantic validation keeps 1..64 ASCII identifier keys/IDs, positive claim generations, recipient/reason limits of 512 UTF-8 bytes, and bodies (including empty strings) up to 8192 UTF-8 bytes (schema x-max-bytes records these limits; runtime semantic enforcement stays handwritten, including escaped JSON). Each request uses the existing 65536-byte frame limit. Shared unpaused logged raid membership authorizes goblin routes, while host routes remain independent. Audit acceptance precedes publication; stale claims, capacity, audit failures, no-reply notices, name reuse, and deterministic retry behavior stay in the state machine. Successful CLI bodies remain uninterpreted and are printed unchanged, with the local operation key added only by the CLI. Send CLI omits absent conversation; raw API accepts absent/null conversation.",
+      "paramStructure": "either",
+      "params": [
+        {
+          "$ref": "common.json#/components/contentDescriptors/MailboxRequeueParamsPropertiesKeyParameter"
+        },
+        {
+          "$ref": "common.json#/components/contentDescriptors/MailboxRequeueParamsPropertiesMessageParameter"
+        },
+        {
+          "$ref": "common.json#/components/contentDescriptors/MailboxRequeueParamsPropertiesClaim_GenerationParameter"
+        },
+        {
+          "$ref": "common.json#/components/contentDescriptors/MailboxRequeueParamsPropertiesReasonParameter"
+        }
+      ],
+      "result": {
+        "$ref": "common.json#/components/contentDescriptors/MailboxRequeueResultResultDescriptor"
+      },
+      "errors": [
+        {
+          "$ref": "common.json#/components/errors/InvalidMutationParametersOrSemanticValues"
+        },
+        {
+          "$ref": "common.json#/components/errors/RecordAbsentOrUnavailable"
+        },
+        {
+          "$ref": "common.json#/components/errors/StaleConflictingClaimRefusedRoutingOrAuditFailure"
+        },
+        {
+          "$ref": "common.json#/components/errors/MailboxAuditCapacityReached"
+        }
+      ],
+      "x-params-schema": {
+        "$ref": "common.json#/definitions/MailboxRequeueParams"
+      },
+      "x-positional-schema": {
+        "type": "array",
+        "items": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "string"
+          },
+          {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 18446744073709551615,
+            "format": "uint64",
+            "x-json-integer": true
+          },
+          {
+            "type": "string"
+          }
+        ],
+        "minItems": 4,
+        "maxItems": 4
+      },
+      "x-request-constraints": {
+        "$ref": "common.json#/x-request-constraints/MailboxRequeueParams"
+      },
+      "x-client-result-schema": {
+        "$ref": "common.json#/definitions/IgnoredResult"
+      }
+    },
+    {
+      "name": "messages.get",
+      "x-rust-name": "MessagesGet",
+      "description": "Read only as the authenticated host caller. messages.get accepts any string ID structurally, then performs the existing visibility lookup (host sees all; a goblin sees messages it sent or received); malformed IDs remain absent/unavailable rather than becoming an earlier syntax error. inbox.status selects only the caller inbox and unfinished operations. Closed named params, original positional forms and null refusal retain their existing decoding and readiness order. Status remains readable after audit failure and includes the failure flags. Existing frame limit is 64 KiB.",
+      "paramStructure": "either",
+      "params": [
+        {
+          "$ref": "common.json#/components/contentDescriptors/MailboxGetParamsPropertiesMessageParameter"
+        }
+      ],
+      "result": {
+        "$ref": "common.json#/components/contentDescriptors/MailboxMessageResultDescriptor"
+      },
+      "errors": [
+        {
+          "$ref": "common.json#/components/errors/InvalidReadParameters"
+        },
+        {
+          "$ref": "common.json#/components/errors/RecordAbsentOrUnavailable"
+        }
+      ],
+      "x-params-schema": {
+        "$ref": "common.json#/definitions/MailboxGetParams"
+      },
+      "x-positional-schema": {
+        "type": "array",
+        "items": [
+          {
+            "type": "string"
+          }
+        ],
+        "minItems": 1,
+        "maxItems": 1
+      },
+      "x-client-result-schema": {
+        "$ref": "common.json#/definitions/IgnoredResult"
+      }
+    },
+    {
+      "name": "inbox.status",
+      "x-rust-name": "InboxStatus",
+      "description": "Read only as the authenticated host caller. messages.get accepts any string ID structurally, then performs the existing visibility lookup (host sees all; a goblin sees messages it sent or received); malformed IDs remain absent/unavailable rather than becoming an earlier syntax error. inbox.status selects only the caller inbox and unfinished operations. Closed named params, original positional forms and null refusal retain their existing decoding and readiness order. Status remains readable after audit failure and includes the failure flags. Existing frame limit is 64 KiB.",
+      "paramStructure": "either",
+      "params": [],
+      "result": {
+        "$ref": "common.json#/components/contentDescriptors/InboxStatusRecordResultDescriptor"
+      },
+      "errors": [
+        {
+          "$ref": "common.json#/components/errors/InvalidReadParameters"
+        },
+        {
+          "$ref": "common.json#/components/errors/RecordAbsentOrUnavailable"
+        }
+      ],
+      "x-params-schema": {
+        "$ref": "common.json#/definitions/MailboxStatusParams"
+      },
+      "x-positional-schema": {
+        "type": "array",
+        "items": false,
+        "minItems": 0,
+        "maxItems": 0
+      },
+      "x-client-result-schema": {
+        "$ref": "common.json#/definitions/InboxStatusReply"
+      }
+    },
+    {
+      "name": "inbox.list",
+      "x-rust-name": "InboxList",
+      "description": "Read only, the caller's own inbox (the host's here): its queued items in delivery order, each with its ID, sender, kind and the first line of its body, without claiming them. The claimed item is not listed (inbox.status names it). Readable after audit failure, like inbox.status.",
+      "paramStructure": "either",
+      "params": [],
+      "result": {
+        "$ref": "common.json#/components/contentDescriptors/InboxListRecordResultDescriptor"
+      },
+      "errors": [
+        {
+          "$ref": "common.json#/components/errors/InvalidReadParameters"
+        },
+        {
+          "$ref": "common.json#/components/errors/RecordAbsentOrUnavailable"
+        }
+      ],
+      "x-params-schema": {
+        "$ref": "common.json#/definitions/MailboxStatusParams"
+      },
+      "x-positional-schema": {
+        "type": "array",
+        "items": false,
+        "minItems": 0,
+        "maxItems": 0
+      }
+    },
+    {
+      "name": "communications.list",
+      "x-rust-name": "CommunicationsList",
+      "description": "Host-only communications pagination. Closed named params default after=0 and limit=100, with optional nullable session. Original positional [after,limit,session] requires all three slots because session had no Serde sequence default. Decode first, then validate limit1..100 before resolving an exact session ID or a unique running agent name. Filter by actor or sessions, advance cursor through excluded events, and stop before advancing past an included event exceeding 100 rows or 512KiB of summed serialized event bytes. oldest and latest are the first and last retained global sequences, independently of the page/filter, both zero when empty. A positive oldest above after+1 indicates missing history. Preserve offline regular-file, 128MiB, final newline, sequence and instance checks. Body limit64KiB. C13b owns event payload variants.",
+      "paramStructure": "either",
+      "params": [
+        {
+          "name": "after",
+          "required": false,
+          "schema": {
+            "$ref": "common.json#/definitions/CommunicationsListParams/properties/after"
+          }
+        },
+        {
+          "name": "limit",
+          "required": false,
+          "schema": {
+            "$ref": "common.json#/definitions/CommunicationsListParams/properties/limit"
+          }
+        },
+        {
+          "name": "session",
+          "required": false,
+          "schema": {
+            "$ref": "common.json#/definitions/CommunicationsListParams/properties/session"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "common.json#/definitions/CommunicationsPageResult"
+        }
+      },
+      "errors": [
+        {
+          "$ref": "common.json#/components/errors/InvalidParamsOrLimit"
+        },
+        {
+          "$ref": "common.json#/components/errors/SessionAbsent"
+        },
+        {
+          "$ref": "common.json#/components/errors/AmbiguousSessionOrSerializationFailure"
+        }
+      ],
+      "x-params-schema": {
+        "$ref": "common.json#/definitions/CommunicationsListParams"
+      },
+      "x-positional-schema": {
+        "$ref": "common.json#/x-positional-schemas/CommunicationsListParams"
+      },
+      "x-positional-required": [
+        "session"
+      ],
+      "x-request-constraints": {
+        "$ref": "common.json#/x-request-constraints/CommunicationsListParams"
+      },
+      "x-client-result-schema": {
+        "$ref": "common.json#/definitions/CommunicationsPageReply"
+      },
+      "x-client-param-profiles": [
+        {
+          "name": "communications-cli",
+          "x-rust-name": "CommunicationsCli",
+          "x-params-schema": {
+            "$ref": "common.json#/definitions/CommunicationsCliParams"
+          },
+          "description": "The host CLI always emits after and nullable session, and omits limit to use the existing default."
+        }
+      ]
+    },
+    {
+      "name": "history.list",
+      "x-rust-name": "HistoryList",
+      "description": "Host-only read of recreation history, closed empty named/positional params. Decode first, then require an available store. Records sort descending(updated,id), omit deleting rows, and append current live-record running status. Sum each serialized record including running, stop before first record crossing900KiB and set truncated; wrapper bytes excluded. Offline CLI uses original unlocked loader, version normalization and running:null. No history file rewrite. Compatible CLI preserves raw partial/future records and empty fallback; Emacs readers remain permissive. Preserve original direct-Serde named and positional decoding, including excess-array length diagnostics and older_than/before/keep/dry_run field error precedence; do not normalize positional input into an object first.",
+      "paramStructure": "either",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "common.json#/definitions/HistoryListResult"
+        }
+      },
+      "errors": [
+        {
+          "$ref": "common.json#/components/errors/InvalidParams"
+        },
+        {
+          "$ref": "common.json#/components/errors/NoSessionHistory"
+        }
+      ],
+      "x-params-schema": {
+        "$ref": "common.json#/definitions/MailboxStatusParams"
+      },
+      "x-positional-schema": {
+        "type": "array",
+        "items": false,
+        "minItems": 0,
+        "maxItems": 0
+      },
+      "x-client-result-schema": {
+        "$ref": "common.json#/definitions/HistoryListReply"
+      },
+      "x-direct-serde-params": true
+    },
+    {
+      "name": "history.prune",
+      "x-rust-name": "HistoryPrune",
+      "description": "Host-only prune. Closed params and positional[older_than?,before?,keep?,dry_run?], all defaulting to null/null/null/false. Decode before requiring at least one non-null criterion, then require store. Conjoin strict age/before thresholds and keep selection; saturating age subtraction, descending(updated,id) keep order, oldest-first output; exclude live and deleting records. Dry-run or empty selection replies immediately; real deletion waits for ordered durable writer completion and reports partial failures with dry_run:false. Existing receipt/connection lifecycle and store lock remain authoritative. CLI preserves requested dry_run wording; failed collection decoded before removed and malformed individual failed records retain dash fallback. Preserve original direct-Serde named and positional decoding, including excess-array length diagnostics and older_than/before/keep/dry_run field error precedence; do not normalize positional input into an object first.",
+      "paramStructure": "either",
+      "params": [
+        {
+          "name": "older_than",
+          "required": false,
+          "schema": {
+            "$ref": "common.json#/definitions/HistoryPruneParams/properties/older_than"
+          }
+        },
+        {
+          "name": "before",
+          "required": false,
+          "schema": {
+            "$ref": "common.json#/definitions/HistoryPruneParams/properties/before"
+          }
+        },
+        {
+          "name": "keep",
+          "required": false,
+          "schema": {
+            "$ref": "common.json#/definitions/HistoryPruneParams/properties/keep"
+          }
+        },
+        {
+          "name": "dry_run",
+          "required": false,
+          "schema": {
+            "$ref": "common.json#/definitions/HistoryPruneParams/properties/dry_run"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "common.json#/definitions/HistoryPruneResult"
+        }
+      },
+      "errors": [
+        {
+          "$ref": "common.json#/components/errors/InvalidParamsOrNoCriterion"
+        },
+        {
+          "$ref": "common.json#/components/errors/NoSessionHistory"
+        }
+      ],
+      "x-params-schema": {
+        "$ref": "common.json#/definitions/HistoryPruneParams"
+      },
+      "x-positional-schema": {
+        "$ref": "common.json#/x-positional-schemas/HistoryPruneParams"
+      },
+      "x-client-result-schema": {
+        "$ref": "common.json#/definitions/HistoryPruneReply"
+      },
+      "x-request-constraints": {
+        "$ref": "common.json#/x-request-constraints/HistoryPruneParams"
+      },
+      "x-direct-serde-params": true
+    },
+    {
+      "name": "state.subscribe",
+      "x-rust-name": "StateSubscribe",
+      "description": "Host-only subscription. Decode original closed Empty params directly before checking an existing subscription; publish all earlier dirty mutations before assigning a fresh ID and taking the initial full snapshot. Sequence is global u64, including zero before publication. Client consumes its connection, sets nonblocking before validating subscription/sequence/snapshot, and retains original missing-field messages, compatible nested records and initial cross-instance acceptance. Ordinary host calls preserve the subscription; explicit unsubscribe and server.stop cancel it.",
+      "paramStructure": "either",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "common.json#/definitions/StateSubscribeResult"
+        }
+      },
+      "errors": [
+        {
+          "$ref": "common.json#/components/errors/InvalidSubscriptionParams"
+        },
+        {
+          "$ref": "common.json#/components/errors/ConflictingSubscriptionOrStoppingServer"
+        }
+      ],
+      "x-params-schema": {
+        "$ref": "common.json#/definitions/MailboxStatusParams"
+      },
+      "x-positional-schema": {
+        "type": "array",
+        "items": false,
+        "minItems": 0,
+        "maxItems": 0
+      },
+      "x-direct-serde-params": true,
+      "x-client-result-schema": {
+        "$ref": "common.json#/definitions/StateSubscribeReply"
+      }
+    },
+    {
+      "name": "state.unsubscribe",
+      "x-rust-name": "StateUnsubscribe",
+      "description": "Host-only explicit cancellation. Direct original Subscription Serde named/positional decoding precedes exact active-ID check; wrong/stale/repeated IDs return -32009. A successful call clears the subscription and returns accepted:true. Rust dropping a subscription closes its stream without sending this method.",
+      "paramStructure": "either",
+      "params": [
+        {
+          "name": "subscription",
+          "required": true,
+          "schema": {
+            "$ref": "common.json#/definitions/StateUnsubscribeParams/properties/subscription"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "common.json#/definitions/StateUnsubscribeResult"
+        }
+      },
+      "errors": [
+        {
+          "$ref": "common.json#/components/errors/InvalidSubscriptionParams"
+        },
+        {
+          "$ref": "common.json#/components/errors/ConflictingSubscriptionOrStoppingServer"
+        }
+      ],
+      "x-params-schema": {
+        "$ref": "common.json#/definitions/StateUnsubscribeParams"
+      },
+      "x-positional-schema": {
+        "type": "array",
+        "items": [
+          {
+            "type": "string"
+          }
+        ],
+        "minItems": 1,
+        "maxItems": 1
+      },
+      "x-direct-serde-params": true,
+      "x-client-result-schema": {
+        "$ref": "common.json#/definitions/IgnoredResult"
+      }
+    },
+    {
+      "name": "ports.list",
+      "description": "Every port mapping, or those of one goblin (session) or scope, or the forwards at a host endpoint and the reverses to it; with session or scope, also the listening TCP sockets in that network, at most 512, with omitted counting the rest. The whole table fits one response: at most 64 mappings per goblin or scope, and at most 16 goblins with their scopes are live.",
+      "paramStructure": "either",
+      "params": [
+        {
+          "name": "session",
+          "required": false,
+          "schema": {
+            "$ref": "common.json#/definitions/HostPortsListParams/properties/session"
+          }
+        },
+        {
+          "name": "scope",
+          "required": false,
+          "schema": {
+            "$ref": "common.json#/definitions/HostPortsListParams/properties/scope"
+          }
+        },
+        {
+          "name": "endpoint",
+          "required": false,
+          "schema": {
+            "$ref": "common.json#/definitions/HostPortsListParams/properties/endpoint"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "common.json#/definitions/PortsListResult"
+        }
+      },
+      "errors": [
+        {
+          "$ref": "common.json#/components/errors/InvalidParameters"
+        },
+        {
+          "$ref": "common.json#/components/errors/RecordAbsent"
+        },
+        {
+          "$ref": "common.json#/components/errors/StaleOrConflictingOperation"
+        },
+        {
+          "$ref": "common.json#/components/errors/ResourceLimitOrInitUnavailable"
+        }
+      ],
+      "x-params-schema": {
+        "$ref": "common.json#/definitions/HostPortsListParams"
+      },
+      "x-rust-name": "PortsList",
+      "x-positional-schema": {
+        "$ref": "common.json#/x-positional-schemas/HostPortsListParams"
+      },
+      "x-client-result-schema": {
+        "$ref": "common.json#/definitions/PortsListReply"
+      }
+    },
+    {
+      "name": "ports.forward",
+      "description": "Forward host endpoints to ports in a running goblin's network, as one batch: the supervisor binds every spec, the daemon admits them, the supervisor listens on all of them, and only then are they committed and relayed. Answers once relaying, with the endpoints got; a refusal names the spec that failed and nothing is forwarded.",
+      "paramStructure": "either",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "$ref": "common.json#/definitions/HostPortsForwardParams/properties/session"
+          }
+        },
+        {
+          "name": "specs",
+          "required": true,
+          "schema": {
+            "$ref": "common.json#/definitions/HostPortsForwardParams/properties/specs"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "common.json#/definitions/PortsChangeResult"
+        }
+      },
+      "errors": [
+        {
+          "$ref": "common.json#/components/errors/InvalidParameters"
+        },
+        {
+          "$ref": "common.json#/components/errors/RecordAbsent"
+        },
+        {
+          "$ref": "common.json#/components/errors/StaleOrConflictingOperation"
+        },
+        {
+          "$ref": "common.json#/components/errors/ResourceLimitOrInitUnavailable"
+        }
+      ],
+      "x-params-schema": {
+        "$ref": "common.json#/definitions/HostPortsForwardParams"
+      },
+      "x-rust-name": "PortsForward",
+      "x-positional-schema": {
+        "$ref": "common.json#/x-positional-schemas/HostPortsForwardParams"
+      },
+      "x-client-result-schema": {
+        "$ref": "common.json#/definitions/PortsChangeReply"
+      }
+    },
+    {
+      "name": "ports.reverse",
+      "description": "Make reverses in a running goblin's network, as one batch: each listens on the goblin's 127.0.0.1:GOBLIN and [::1]:GOBLIN and connects to the host's 127.0.0.1:HOST. Specs are [HOST:]GOBLIN, with no address and no host port 0. The daemon checks the relay rules first, then the supervisor binds every goblin port, the daemon admits them, the supervisor listens on all of them, and only then are they committed and relayed. Answers once relaying; a refusal names the spec or address that failed and nothing is made.",
+      "paramStructure": "either",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "$ref": "common.json#/definitions/HostPortsReverseParams/properties/session"
+          }
+        },
+        {
+          "name": "specs",
+          "required": true,
+          "schema": {
+            "$ref": "common.json#/definitions/HostPortsReverseParams/properties/specs"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "common.json#/definitions/PortsChangeResult"
+        }
+      },
+      "errors": [
+        {
+          "$ref": "common.json#/components/errors/InvalidParameters"
+        },
+        {
+          "$ref": "common.json#/components/errors/RecordAbsent"
+        },
+        {
+          "$ref": "common.json#/components/errors/StaleOrConflictingOperation"
+        },
+        {
+          "$ref": "common.json#/components/errors/ResourceLimitOrInitUnavailable"
+        }
+      ],
+      "x-params-schema": {
+        "$ref": "common.json#/definitions/HostPortsReverseParams"
+      },
+      "x-rust-name": "PortsReverse",
+      "x-positional-schema": {
+        "$ref": "common.json#/x-positional-schemas/HostPortsReverseParams"
+      },
+      "x-client-result-schema": {
+        "$ref": "common.json#/definitions/PortsChangeReply"
+      }
+    },
+    {
+      "name": "ports.remove",
+      "description": "Remove mappings a goblin's supervisor (session) or a scope's process (scope) holds, as one batch: a forward by host endpoint [ADDR:]PORT, a reverse by its goblin port, or either by the spec it was made with; direction limits the selectors to forwards or reverses. A selector matching nothing, or more than one mapping, removes nothing; the refusal lists the matches, each with a selector that names it alone. Answers once their listeners and connections are closed.",
+      "paramStructure": "either",
+      "params": [
+        {
+          "name": "session",
+          "required": false,
+          "schema": {
+            "$ref": "common.json#/definitions/HostPortsRemoveParams/properties/session"
+          }
+        },
+        {
+          "name": "scope",
+          "required": false,
+          "schema": {
+            "$ref": "common.json#/definitions/HostPortsRemoveParams/properties/scope"
+          }
+        },
+        {
+          "name": "selectors",
+          "required": true,
+          "schema": {
+            "$ref": "common.json#/definitions/HostPortsRemoveParams/properties/selectors"
+          }
+        },
+        {
+          "name": "direction",
+          "required": false,
+          "schema": {
+            "$ref": "common.json#/definitions/HostPortsRemoveParams/properties/direction"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "common.json#/definitions/PortsChangeResult"
+        }
+      },
+      "errors": [
+        {
+          "$ref": "common.json#/components/errors/InvalidParameters"
+        },
+        {
+          "$ref": "common.json#/components/errors/RecordAbsent"
+        },
+        {
+          "$ref": "common.json#/components/errors/StaleOrConflictingOperation"
+        },
+        {
+          "$ref": "common.json#/components/errors/ResourceLimitOrInitUnavailable"
+        }
+      ],
+      "x-params-schema": {
+        "$ref": "common.json#/definitions/HostPortsRemoveParams"
+      },
+      "x-rust-name": "PortsRemove",
+      "x-positional-schema": {
+        "$ref": "common.json#/x-positional-schemas/HostPortsRemoveParams"
+      },
+      "x-client-result-schema": {
+        "$ref": "common.json#/definitions/PortsChangeReply"
+      }
+    },
+    {
+      "name": "ports.free",
+      "description": "Remove the forward holding a host endpoint [ADDR:]PORT, whoever holds it. A bare port held on several addresses removes nothing and lists them. An endpoint no Goblins forward holds is refused: Goblins does not look for or stop host processes.",
+      "paramStructure": "either",
+      "params": [
+        {
+          "name": "endpoint",
+          "required": true,
+          "schema": {
+            "$ref": "common.json#/definitions/HostPortsFreeParams/properties/endpoint"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "common.json#/definitions/PortsChangeResult"
+        }
+      },
+      "errors": [
+        {
+          "$ref": "common.json#/components/errors/InvalidParameters"
+        },
+        {
+          "$ref": "common.json#/components/errors/RecordAbsent"
+        },
+        {
+          "$ref": "common.json#/components/errors/StaleOrConflictingOperation"
+        },
+        {
+          "$ref": "common.json#/components/errors/ResourceLimitOrInitUnavailable"
+        }
+      ],
+      "x-params-schema": {
+        "$ref": "common.json#/definitions/HostPortsFreeParams"
+      },
+      "x-rust-name": "PortsFree",
+      "x-positional-schema": {
+        "$ref": "common.json#/x-positional-schemas/HostPortsFreeParams"
+      },
+      "x-client-result-schema": {
+        "$ref": "common.json#/definitions/PortsChangeReply"
+      }
+    }
+  ],
+  "x-notifications": [
+    {
+      "name": "exec.signal",
+      "x-rust-name": "ExecSignal",
+      "direction": "client-to-server",
+      "sender": "host client",
+      "receiver": "daemon",
+      "connection-state": "active exec only; ignored as no-id notification outside active exec",
+      "description": "exec.signal is a host-client-to-daemon notification, with no id, only during an active exec. Named {signal:I32} or positional [I32] accepts SIGHUP=1, SIGINT=2, SIGTERM=15. Missing, invalid or unsupported signals, an unexpected method, or any id close the active-exec connection; cleanup cancels its exec only. Outside active exec, all no-id client notifications are ignored after envelope parsing; a host request with id and method exec.signal is unknown (-32601). It is never a callable method or sandbox capability.",
+      "paramStructure": "either",
+      "params": [
+        {
+          "name": "signal",
+          "required": true,
+          "schema": {
+            "$ref": "common.json#/definitions/ExecSignalParams/properties/signal"
+          }
+        }
+      ],
+      "x-params-schema": {
+        "$ref": "common.json#/definitions/ExecSignalParams"
+      },
+      "x-positional-schema": {
+        "$ref": "common.json#/x-positional-schemas/ExecSignalParams"
+      }
+    },
+    {
+      "name": "state.changed",
+      "x-rust-name": "StateChanged",
+      "description": "Full replacement snapshot emitted only after a dirty publication, after raid reconciliation and bounded eviction. All subscribers observe the same global next sequence. Keep unevictable active permissions/runtime authority; finalized permissions then oldest evictable runtime-less sessions are discarded until the serialized snapshot fits900KiB or no safe eviction remains. Existing encoded-frame/2MiB connection queue overflow disconnects a slow subscriber. Rust tick reads/consumes at most16384bytes per iteration, buffers partial frames, checks method/subscription/next sequence and instance, and commits each valid replacement before any later frame error. EOF is checked before buffered data. Extra outer fields/IDs remain accepted by the compatible Rust reader. Emacs keeps partial snapshots and its signed arbitrary integer sequence policy; no strict full payload decoder is added there.",
+      "direction": "server-to-client",
+      "sender": "daemon",
+      "receiver": "host subscriber",
+      "connection-state": "active subscription",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "subscription",
+          "required": true,
+          "schema": {
+            "$ref": "common.json#/definitions/StateSubscribeResult/properties/subscription"
+          }
+        },
+        {
+          "name": "sequence",
+          "required": true,
+          "schema": {
+            "$ref": "common.json#/definitions/StateSubscribeResult/properties/sequence"
+          }
+        },
+        {
+          "name": "snapshot",
+          "required": true,
+          "schema": {
+            "$ref": "common.json#/definitions/StateSubscribeResult/properties/snapshot"
+          }
+        }
+      ],
+      "x-params-schema": {
+        "$ref": "common.json#/definitions/StateChangedParams"
+      },
+      "x-positional-schema": {
+        "not": {}
+      }
+    }
+  ],
+  "x-common-errors": [
+    -32700,
+    -32600,
+    -32601,
+    -32602,
+    -32001,
+    -32010
+  ],
+  "x-coverage": "Complete public callable, directional notification and attachment-exchange identity inventory; explicit refused methods remain separate in coverage.json. Private channel migration remains separately planned."
+}
