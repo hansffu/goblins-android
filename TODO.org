@@ -25,12 +25,12 @@ How the UX questions are marked in each spec:
 - /Default (designer, 15 Dec), revisit in the task/ :: the Human asked the designer to settle the rest from the design. These are working answers, not the Human's decisions: revisit them while working on each task.
 - Unmarked :: still open.
 
-* TODO F1 Android and test scaffolding
+* DONE F1 Android and test scaffolding
 Set up the [[./ARCHITECTURE.org::*Code layout and dependencies][modules]], single-Activity Compose shell, manual wiring, build variants and JVM and Compose test harnesses.
-- [ ] Choose the stable application ID and namespace before storing user data. Give the mock app a =.mock= suffix.
-- [ ] Build mockDebug, realDebug and realRelease. Disable mockRelease and exclude fake code from real builds.
-- [ ] Update README build, APK installation and launch commands for both debug variants.
-- [ ] Run a JVM smoke test and a Compose smoke test with no live Server.
+- [X] Choose the stable application ID and namespace before storing user data. Give the mock app a =.mock= suffix.
+- [X] Build mockDebug, realDebug and realRelease. Disable mockRelease and exclude fake code from real builds.
+- [X] Update README build, APK installation and launch commands for both debug variants.
+- [X] Run a JVM smoke test and a Compose smoke test with no live Server.
 
 * TODO F2 Generated Host RPC client
 Implement [[./ARCHITECTURE.org::*Protocol and generation][protocol generation and the stream runtime]] after F1.
@@ -39,6 +39,7 @@ Implement [[./ARCHITECTURE.org::*Protocol and generation][protocol generation an
 
 * TODO F3 Fake Server and synchronization
 Exercise [[./ARCHITECTURE.org::*Connection and state ownership][connection management]] over in-memory streams after F2.
+- [ ] Wire the application-scoped connection manager and its dependencies by hand at app startup. Keep screen state local to the UI.
 - [ ] Initialize and subscribe to two Fake Servers, apply changes and isolate a disconnect and restart.
 - [ ] Test another Client changing an open item. Verify the app refreshes from Server evidence.
 - [ ] Recreate the connection manager with the same in-memory stores. Recover Server entries and outstanding actions, discard stale results and resubscribe.

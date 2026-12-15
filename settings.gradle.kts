@@ -15,4 +15,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "Goblins"
-include(":app")
+include(":app", ":core", ":protocol", ":fake-server")
