@@ -81,7 +81,7 @@ internal fun Intent.item(): Any? {
     val id = field("item") ?: return null
     return when (field("kind")) {
         "conversation" -> profile.thread(id)
-        "request" -> Review(profile.entry, profile.instance, profile.goblin, id)
+        "request" -> Review(profile.entry, profile.instance, profile.goblin, id, field("approval"))
         else -> null
     }
 }
@@ -89,6 +89,8 @@ internal fun Intent.item(): Any? {
 @Composable
 private fun Shell(state: Overview, store: HostsStore, delivery: Intent?, consumed: () -> Unit) {
     var inChat by remember { mutableStateOf(false) }
+    var reviewing by remember { mutableStateOf(false) }
+    val queue = viewModel { InboxModel(store.manager) }
     val chat = viewModel { ConversationModel(store.manager, store.drafts) }
     var inbox by rememberSaveable { mutableStateOf(false) }
     var openRoot by rememberSaveable { mutableStateOf(false) }
@@ -104,6 +106,7 @@ private fun Shell(state: Overview, store: HostsStore, delivery: Intent?, consume
                         val top by nav.currentBackStackEntryAsState()
                         SideEffect {
                             val route = top?.destination?.route?.substringBefore("/")
+                            reviewing = route == Review::class.qualifiedName
                             inChat = route == ThreadPage::class.qualifiedName || route == NewThread::class.qualifiedName
                         }
                         val focus = LocalFocusManager.current
@@ -119,7 +122,7 @@ private fun Shell(state: Overview, store: HostsStore, delivery: Intent?, consume
                         })
                         NavHost(nav, startDestination = Root) {
                             composable<Root> {
-                                if (current) ui(it).InboxScreen(viewModel { InboxModel(store.manager) })
+                                if (current) ui(it).InboxScreen(queue)
                                 else ui(it).HomeScreen { openRoot = true; inbox = true }
                             }
                             composable<Hosts> { entry ->
@@ -146,7 +149,7 @@ private fun Shell(state: Overview, store: HostsStore, delivery: Intent?, consume
                                 }
                             }
                             composable<ThreadPage> { ui(it).ConversationScreen(it.toRoute(), chat) }
-                            composable<Review> { ui(it).RequestScreen(it.toRoute()) }
+                            composable<Review> { ui(it).RequestScreen(it.toRoute(), queue) }
                             composable<RaidPage> { ui(it).RaidScreen(it.toRoute()) }
                             composable<ActivityPage> { ui(it).RaidActivity(it.toRoute()) }
                             composable<Member> { ui(it).MemberSheet(it.toRoute()) }
@@ -164,7 +167,7 @@ private fun Shell(state: Overview, store: HostsStore, delivery: Intent?, consume
                         }
                     }
                 }
-                if (!inChat || WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) == 0)
+                if (!reviewing && (!inChat || WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) == 0))
                     Tabs(current, state.waiting.size) { inbox = it }
             }
         }

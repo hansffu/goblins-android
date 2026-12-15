@@ -40,13 +40,33 @@ data class Goblin(
     val branch: String? = null,
     val hasCheckout: Boolean = false,
     val phase: SessionPhase = SessionPhase.RUNNING,
+    val scope: String? = null,
 )
+// Only context shown in Review or needed to identify the operation belongs here.
+// Activity, Raid size and other incidental session updates must not reset a gesture.
+data class RequestContext(
+    val goblin: ItemId, val name: String, val phase: SessionPhase, val project: ItemId?,
+    val branch: String?, val raid: ItemId?, val raidName: String?, val dockerScope: String?,
+)
+
+fun HostRequest.context(g: Goblin) = RequestContext(g.id, g.agentName, g.phase, g.project,
+    g.branch, g.raid?.id, g.raid?.name, g.scope.takeIf { kind == RequestKind.DOCKER })
+
+data class PortPreview(val source: String, val destination: Int)
+data class CommandPreview(val directory: String, val timeout: String, val environment: List<String>)
+data class CommandResult(val exit: Int?, val signal: Int?)
+
 data class HostRequest(val id: ItemId, val goblin: ItemId, val state: String, val kind: RequestKind,
     val detail: String = "", val createdAt: Long = 0, val approval: String = "",
     val approved: Boolean? = null, val decidedAt: Long? = null,
+    val reason: String = "", val command: CommandPreview? = null, val extra: String = "",
+    val previewIdentity: String? = null, val port: PortPreview? = null,
 ) {
-    val quick get() = kind in setOf(RequestKind.PACKAGE, RequestKind.PORT) &&
-        detail.isNotBlank() && approval.isNotBlank() && state == "pending" && approved == null
+    val decidable get() = state == "pending" && approved == null && approval.isNotBlank() &&
+        id.remote.isNotBlank() && goblin.remote.isNotBlank() && kind != RequestKind.RAID_OWNER &&
+        detail.isNotBlank() && (kind != RequestKind.HOST_COMMAND || command != null)
+    val quick get() = decidable && kind in setOf(RequestKind.PACKAGE, RequestKind.PORT) &&
+        detail.all { it.code in 33..126 || (kind == RequestKind.PORT && it in " →") }
 }
 enum class RequestKind { PACKAGE, DOCKER, DEV_SHELL, HOST_COMMAND, PORT, RAID_OWNER }
 data class Message(val id: ItemId, val body: String, val fromHuman: Boolean,

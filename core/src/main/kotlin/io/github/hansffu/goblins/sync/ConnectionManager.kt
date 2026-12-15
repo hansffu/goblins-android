@@ -184,24 +184,13 @@ class ConnectionManager(
                     return Goblin(id(row.id), row.agentName, row.name, activity,
                         (row.checkout ?: row.cwd)?.let(::id),
                         row.raid?.let { Raid(id(it.id), it.name, it.paused, memberCounts[it.id]) },
-                        row.raid?.role, row.raid?.owner == row.id, hasCheckout = row.checkout != null)
+                        row.raid?.role, row.raid?.owner == row.id, hasCheckout = row.checkout != null, scope = row.scope)
                 }
                 val goblins = running.map { it.asGoblin() }
                 val readOnly = inactive.map { row ->
                     row.asGoblin().copy(activity = null, phase = SessionPhase.valueOf(row.state.name))
                 }
-                val requests = snapshot.permissions.map {
-                    val kind = when (it.kind) {
-                        PermissionRecordKind.PACKAGE -> RequestKind.PACKAGE
-                        PermissionRecordKind.DOCKER -> RequestKind.DOCKER
-                        PermissionRecordKind.DEVSHELL -> RequestKind.DEV_SHELL
-                        PermissionRecordKind.HOST_COMMAND -> RequestKind.HOST_COMMAND
-                        PermissionRecordKind.PORT -> RequestKind.PORT
-                        PermissionRecordKind.RAID_OWNER -> RequestKind.RAID_OWNER
-                    }
-                    HostRequest(id(it.id), id(it.session), it.state, kind, it.detail(),
-                        it.createdAt.toLong() * 1000, it.approval, it.approved)
-                }
+                val requests = snapshot.permissions.map { it.domain(entry.id) }
                 val context = currentCoroutineContext()
                 synchronized(this@ConnectionManager) {
                     context.ensureActive()
@@ -214,7 +203,7 @@ class ConnectionManager(
                         else -> old.mailbox
                     }
                     val dated = requests.map { request ->
-                        val prior = old?.requests?.find { it.id == request.id && it.approval == request.approval }
+                        val prior = old?.requests?.find { it.id == request.id && it.goblin == request.goblin && it.approval == request.approval }
                         if (request.approved == null || prior == null) request
                         else if (prior.approved != null) request.copy(decidedAt = prior.decidedAt)
                         else request.copy(decidedAt = prior.decidedAt ?: System.currentTimeMillis())
@@ -385,14 +374,38 @@ class ConnectionManager(
         }
     }
 
+    // A status lookup has only the request ID. Bind both ends to the retained approval.
+    suspend fun commandResult(instance: String, request: HostRequest): CommandResult? =
+        // Closing Review must not interrupt an in-flight RPC and drop the shared stream.
+        scope.async { readCommandResult(instance, request) }.await()
+
+    private suspend fun readCommandResult(instance: String, request: HostRequest): CommandResult? {
+        if (request.kind != RequestKind.HOST_COMMAND || request.approved != true) return null
+        val entry = request.id.entry
+        val client = clients[entry] ?: return null
+        fun current(): Boolean {
+            val live = states.value[entry] as? Connection.Live ?: return false
+            return clients[entry] === client && live.instance == instance &&
+                live.requests.singleOrNull { it.id == request.id } == request
+        }
+        return try {
+            val job = client.call(Host.HostStatus, HostJobParams(request.id.remote)) { check(current()) }
+            if (job is HostJobCompleted && job.request == request.id.remote && current())
+                CommandResult(job.exitCode, job.signal) else null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) { null }
+    }
+
     // A fresh threads.get narrows the race. The pin has no compare-and-send.
-    suspend fun act(instance: String, item: WaitingItem, body: String = "", approve: Boolean? = null): Outcome =
+    suspend fun act(instance: String, item: WaitingItem, body: String = "", approve: Boolean? = null, reviewed: Boolean = false): Outcome =
         scope.async {
             val entry = item.id.entry
             val thread = item.conversation
             val request = item.request
             val parent = thread?.latest?.id?.remote
-            if (request != null && (!request.quick || approve == null) ||
+            if (request != null && (approve == null || body.isNotEmpty() || request.goblin != item.goblin.id ||
+                    !request.decidable || (!reviewed && !request.quick) || item.goblin.project == null) ||
                 thread != null && (parent == null || body.isBlank() || approve != null)) return@async Outcome.Rejected
             val send = Send(ItemId(entry, java.util.UUID.randomUUID().toString()), item.goblin.id,
                 body, item.id.remote, parent, approve, request?.approval)
@@ -400,11 +413,14 @@ class ConnectionManager(
             fun current(): HostClient? {
                 val active = clients[entry] ?: return null
                 val live = states.value[entry] as? Connection.Live ?: return null
-                if (live.instance != instance || item.goblin !in live.goblins ||
-                    unconfirmed.value.values.any(item::matches)) return null
+                if (live.instance != instance || unconfirmed.value.values.any(item::matches)) return null
+                if (request != null) {
+                    val goblin = live.goblins.singleOrNull { it.id == request.goblin } ?: return null
+                    if (goblin.phase != SessionPhase.RUNNING || request.context(goblin) != request.context(item.goblin) ||
+                        live.requests.singleOrNull { it.id == request.id } != request) return null
+                } else if (item.goblin !in live.goblins) return null
                 if (thread != null && (live.mailbox != MailboxFreshness.CURRENT ||
                         thread.status != "blocking" || thread.latest?.fromHuman != false || thread !in live.conversations)) return null
-                if (request != null && request !in live.requests) return null
                 return active
             }
             val client = current() ?: return@async Outcome.Rejected
@@ -569,17 +585,3 @@ private fun MailboxMessage.domain(entry: String) = Message(ItemId(entry, id), bo
     threadStatus == Field.Present(ThreadStatus.BLOCKING),
     ((question as? Field.Present)?.value?.recommendation as? Field.Present)?.value,
     (question as? Field.Present)?.value?.context.orEmpty(), readAt is Field.Present)
-
-private fun PermissionRecord.detail(): String = try {
-    when (kind) {
-        PermissionRecordKind.PORT -> preview?.let {
-            val port = Codecs.PortApprovalPreviewCodec.read(it)
-            "${port.hostAddress}:${port.hostPort} → :${port.goblinPort}"
-        }.orEmpty()
-        PermissionRecordKind.HOST_COMMAND -> preview?.let { Codecs.HostCommandApprovalPreviewCodec.read(it).command }.orEmpty()
-        else -> `package`
-    }
-} catch (_: RuntimeException) {
-    // An unreadable preview is review-only. Preserve the rest of this snapshot.
-    ""
-}

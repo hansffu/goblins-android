@@ -8,9 +8,9 @@ import kotlinx.serialization.Serializable
 @Serializable internal object AddHost
 @Serializable internal object Search
 @Serializable internal data class Profile(val entry: String, val instance: String, val goblin: String)
-@Serializable internal data class NewThread(val entry: String, val instance: String, val goblin: String)
+@Serializable internal data class NewThread(val entry: String, val instance: String, val goblin: String, val denial: String? = null)
 @Serializable internal data class ThreadPage(val entry: String, val instance: String, val goblin: String, val thread: String)
-@Serializable internal data class Review(val entry: String, val instance: String, val goblin: String, val request: String)
+@Serializable internal data class Review(val entry: String, val instance: String, val goblin: String, val request: String, val approval: String? = null, val history: Boolean = false)
 @Serializable internal data class RaidPage(val entry: String, val instance: String, val raid: String)
 @Serializable internal data class ActivityPage(val entry: String, val instance: String, val raid: String, val member: String? = null)
 @Serializable internal data class Member(val entry: String, val instance: String, val raid: String, val goblin: String)

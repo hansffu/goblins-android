@@ -42,6 +42,14 @@ class FakeServer(private val clock: () -> ULong = { 1uL }) {
         notifyPeers()
     }
 
+    @Synchronized fun refreshActivity(sessionId: String) {
+        val data = checkNotNull(overview)
+        overview = data.copy(sessions = data.sessions.map {
+            if (it.id == sessionId) it.copy(agentState = AgentState.WORKING) else it
+        })
+        notifyPeers()
+    }
+
     @Synchronized fun starting(sessionId: String) {
         val data = checkNotNull(overview)
         overview = data.copy(sessions = data.sessions.map {
@@ -60,7 +68,7 @@ class FakeServer(private val clock: () -> ULong = { 1uL }) {
     }
 
     /** Install before connecting. Separate Hosts deliberately reuse IDs and names. */
-    fun seedOverview(desktop: Boolean) {
+    fun seedOverview(desktop: Boolean, withHistory: Boolean = false) {
         val base = Codecs.StateSnapshotCodec.read(Json.parseToJsonElement(baseSnapshot()))
         val raid = SessionRaid("r1", if (desktop) "release-2-4" else "web-revamp",
             null, if (desktop) "s1" else null, !desktop)
@@ -92,7 +100,10 @@ class FakeServer(private val clock: () -> ULong = { 1uL }) {
                 if (desktop) 540uL else 60uL)
         val requests = if (desktop) listOf(request(3, PermissionRecordKind.PACKAGE))
             else listOf(request(2, PermissionRecordKind.HOST_COMMAND))
-        overview = base.copy(sessions = rows, permissions = requests,
+        val history = if (withHistory) listOf(request(3, PermissionRecordKind.PACKAGE).copy(
+            id = "previous", approval = "previous-approval", `package` = "graphviz", approved = false, state = "denied"
+        )) else emptyList()
+        overview = base.copy(sessions = rows, permissions = requests + history,
             raids = listOf(RaidRecord(raid.id, raid.name, raid.owner, null, raid.paused, 1uL, rows.members())))
         fun thread(n: Int, subject: String, waiting: Boolean = true) {
             val row = rows[n-1]
@@ -163,9 +174,51 @@ class FakeServer(private val clock: () -> ULong = { 1uL }) {
         notifyPeers()
     }
 
+    var decisions = 0
+        private set
+    @Volatile var decisionError: Int? = null
+    private var exitCode: Int? = null
+
+    fun seedRequests(command: String = "systemctl --user restart web", directory: String = "/work/web") {
+        seedOverview(false)
+        val data = checkNotNull(overview)
+        val source = data.permissions.single()
+        fun row(id: String, kind: PermissionRecordKind, preview: JsonElement?, reason: String) =
+            source.copy(id = id, approval = "approval-$id", kind = kind, preview = preview, reason = reason)
+        overview = data.copy(permissions = listOf(
+            source.copy(reason = "The proxy still has the old certificate. Restarting it lets the web app reach the API.",
+                preview = Codecs.HostCommandApprovalPreviewCodec.write(
+                    Codecs.HostCommandApprovalPreviewCodec.read(checkNotNull(source.preview)).copy(command = command, directory = directory))),
+            row("package", PermissionRecordKind.PACKAGE, null, "Build the project guide.").copy(`package` = "pandoc"),
+            row("port", PermissionRecordKind.PORT, Codecs.PortApprovalPreviewCodec.write(
+                PortApprovalPreview("Web preview", "5173", "127.0.0.1", 5173u, 5173u)), "Preview the web app."),
+            row("docker", PermissionRecordKind.DOCKER, Codecs.DockerApprovalPreviewCodec.write(
+                DockerApprovalPreview("Use the Scope’s Docker engine")), "Run integration tests."),
+            row("shell", PermissionRecordKind.DEVSHELL, Json.parseToJsonElement(
+                """{"kind":"devshell","reference":"web","from":1,"to":2,"attention":[],"files":[],
+                    "inputs":[],"packages":[],"env":[],"fetch":0,"build":0,"download":null,"incoming":[],"diff":""}"""
+            ), "Refresh the project tools.")
+        ))
+    }
+
+    @Synchronized fun changeRequest(id: String, state: String = "pending", approved: Boolean? = null,
+        replace: Boolean = false, exit: Int? = null, remove: Boolean = false, reason: String? = null) {
+        val data = checkNotNull(overview)
+        exitCode = exit
+        overview = data.copy(permissions = data.permissions.mapNotNull {
+            when {
+                it.id != id -> it
+                remove -> null
+                replace -> it.copy(approval = it.approval + "-new", reason = "Updated request.")
+                else -> it.copy(state = state, approved = approved, reason = reason ?: it.reason)
+            }
+        })
+        notifyPeers()
+    }
+
     @Synchronized fun malformedPreviews() {
         val state = checkNotNull(overview)
-        val original = state.permissions.single()
+        val original = state.permissions.single { it.kind == PermissionRecordKind.HOST_COMMAND }
         overview = state.copy(permissions = listOf(original.copy(preview = JsonObject(emptyMap())),
             original.copy(id = "port", kind = PermissionRecordKind.PORT, preview = JsonPrimitive("invalid"))))
         notifyPeers()
@@ -340,7 +393,18 @@ class FakeServer(private val clock: () -> ULong = { 1uL }) {
                     }
                     Codecs.MailboxMessageCodec.write(messages[index])
                 }
+                "host.status" -> {
+                    val job = overview?.permissions?.singleOrNull {
+                        it.id == params.text("request") && it.kind == PermissionRecordKind.HOST_COMMAND
+                    } ?: return reject(-32004)
+                    val exit = exitCode
+                    Codecs.HostJobCodec.write(if (exit == null)
+                        HostJobActive(job.id, job.state, null, null, "", job.reason, null, "/run/goblins/host-jobs/p2/output.log")
+                    else HostJobCompleted(job.id, job.state, null, null, "", job.reason, "", "/run/goblins/host-jobs/p2/output.log", exit, null, exit))
+                }
                 "permissions.decide" -> {
+                    decisions++
+                    decisionError?.let { return reject(it) }
                     val change = Codecs.PermissionDecisionParamsCodec.read(params)
                     val snapshot = overview ?: return reject()
                     val target = snapshot.permissions.singleOrNull {

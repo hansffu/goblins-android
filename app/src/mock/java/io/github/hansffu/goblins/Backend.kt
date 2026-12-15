@@ -30,7 +30,7 @@ internal class Backend {
         return hosts.computeIfAbsent(name) {
             FakeServer { System.currentTimeMillis().toULong() }.apply {
                 when (name) {
-                    "hansf-desktop" -> seedOverview(true)
+                    "hansf-desktop" -> seedOverview(true, withHistory = true)
                     "hetzner-1" -> seedOverview(false)
                     "newer" -> api = 2
                     "empty" -> seedEmpty()

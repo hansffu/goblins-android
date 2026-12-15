@@ -89,7 +89,8 @@ private fun ShellUi.Queue(model: InboxModel) {
                 item.conversation != null && thread?.answered == true -> "Already answered"
                 item.conversation != null && thread == null -> "Conversation unavailable"
                 item.conversation != null -> "No longer blocking"
-                request?.approved != null -> "Already decided"
+                request?.approved != null -> if (request.approved == true) "Already decided · Approved" else "Already decided · Denied"
+                request == null && host.live?.requests?.any { it.id == item.id } == true -> "Request changed"
                 request?.state == "withdrawn" -> "Withdrawn"
                 request?.state == "expired" -> "Expired"
                 else -> "Request unavailable"
@@ -181,10 +182,10 @@ private fun ShellUi.show(item: WaitingItem, model: InboxModel) {
     if (thread != null) {
         model.manager.markRead(profile.instance, thread)
         open(profile.thread(thread.id.remote))
-    } else open(Review(profile.entry, profile.instance, profile.goblin, item.id.remote))
+    } else open(Review(profile.entry, profile.instance, profile.goblin, item.id.remote, item.request?.approval, item.request?.approved != null))
 }
 
-private val coral = Color(0xFFFF987B)
+internal val coral = Color(0xFFFF987B)
 
 @Composable
 private fun ShellUi.QueueCard(item: WaitingItem, now: Long, model: InboxModel, pending: Send?, note: String?) {
@@ -236,7 +237,7 @@ private fun ShellUi.QueueCard(item: WaitingItem, now: Long, model: InboxModel, p
             pending != null -> {
                 Tag("◷ Unconfirmed")
                 if (pending.body.isNotEmpty()) Text(plain(pending.body), color = amber)
-                Text("Couldn’t confirm the Server got this. Waiting for evidence from the Server.", color = muted)
+                Text(if (thread == null) "Decision not confirmed. The request still shows as waiting." else "Couldn’t confirm the Server got this. Waiting for evidence from the Server.", color = muted)
             }
             else -> if (thread == null) model.errors[key]?.let { Text(it, color = coral) }
         }
@@ -244,7 +245,7 @@ private fun ShellUi.QueueCard(item: WaitingItem, now: Long, model: InboxModel, p
 }
 
 @Composable
-private fun ShellUi.IdentityLine(item: WaitingItem, time: String) {
+private fun ShellUi.IdentityLine(item: WaitingItem, time: String, done: Boolean = false) {
     val large = LocalDensity.current.fontScale >= 1.5f
     val subject = item.conversation?.subject
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -253,7 +254,7 @@ private fun ShellUi.IdentityLine(item: WaitingItem, time: String) {
             // Allow line breaks in hyphenated names without changing their accessible text.
             val display = if (large) name.replace("-", "-\u200b") else name
             Text(display, Modifier.semantics { text = AnnotatedString(name) },
-                color = amber, fontSize = 13.sp, lineHeight = 17.sp,
+                color = if (done) palette.onSurface else amber, fontSize = 13.sp, lineHeight = 17.sp,
                 fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
             if (!large && !subject.isNullOrBlank()) {
                 Label("›", muted, 13)
@@ -354,7 +355,6 @@ private fun ShellUi.RequestBody(item: WaitingItem, time: String, enabled: Boolea
     }
     val detail = plain(request.detail)
     val quick = request.quick && item.goblin.project != null && detail == request.detail
-    val compact = quick && LocalDensity.current.fontScale < 1.5f && detail.length <= 12
     val inline = request.kind == RequestKind.PACKAGE
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
         Box(Modifier.background(tint.copy(alpha = .12f), RoundedCornerShape(12.dp)).size(40.dp),
@@ -364,7 +364,7 @@ private fun ShellUi.RequestBody(item: WaitingItem, time: String, enabled: Boolea
         }
         Column(Modifier.weight(1f)) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                Label(request.kind.title, bold = true, modifier = Modifier.alignByBaseline())
+                Label(request.kind.title, if (request.kind == RequestKind.HOST_COMMAND) coral else palette.onSurface, bold = true, modifier = Modifier.alignByBaseline())
                 if (inline) Text(detail, Modifier.alignByBaseline(), fontFamily = FontFamily.Monospace,
                     fontSize = 15.sp, lineHeight = 19.sp)
             }
@@ -374,12 +374,12 @@ private fun ShellUi.RequestBody(item: WaitingItem, time: String, enabled: Boolea
                 Label("· $time", muted, 13)
             }
         }
-        if (enabled && compact) Decisions(item, model)
     }
+    request.port?.let { Text("Port ${it.destination} · ${state.host(item.id).entry.label} → Sandbox", color = muted) }
     if (!inline && detail.isNotEmpty()) Text(detail, fontFamily = FontFamily.Monospace, fontSize = 14.sp,
         maxLines = if (quick) Int.MAX_VALUE else 1, overflow = TextOverflow.Ellipsis)
     Origin(item.goblin)
-    if (enabled && !compact) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+    if (enabled) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
         if (quick) Decisions(item, model)
         else Button({ show(item, model) }, colors = ButtonDefaults.buttonColors(
             containerColor = if (request.kind == RequestKind.HOST_COMMAND) coral else lime)) { Text("Review") }
@@ -390,12 +390,16 @@ private fun ShellUi.RequestBody(item: WaitingItem, time: String, enabled: Boolea
 private fun ShellUi.Decisions(item: WaitingItem, model: InboxModel) {
     val request = checkNotNull(item.request)
     val target = "${request.kind.title} ${plain(request.detail)} for ${plain(item.goblin.agentName)}"
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        OutlinedIconButton({ model.submit(state.keyOf(item), item, approve = false) }, Modifier.size(48.dp)) {
-            Icon(Icons.Default.Close, "Deny $target")
-        }
-        FilledIconButton({ model.submit(state.keyOf(item), item, approve = true) }, Modifier.size(48.dp)) {
-            Icon(Icons.Default.Check, "Approve $target")
+    key(request, request.context(item.goblin), state.host(item.id).entry.account) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            OutlinedButton({ model.submit(state.keyOf(item), item, approve = false) },
+                Modifier.heightIn(min = 48.dp).semantics { contentDescription = "Deny $target" }) {
+                Text("✕ Deny")
+            }
+            Button({ model.submit(state.keyOf(item), item, approve = true) },
+                Modifier.heightIn(min = 48.dp).semantics { contentDescription = "Approve $target" }) {
+                Text("✓ Approve")
+            }
         }
     }
 }
@@ -404,8 +408,17 @@ private fun ShellUi.Decisions(item: WaitingItem, model: InboxModel) {
 private fun ShellUi.DoneRow(done: Done, now: Long, model: InboxModel) {
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(panel)
         .clickable { show(done.item, model) }.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-        IdentityLine(done.item, done.time?.let { age(now, it) } ?: "Time unknown")
-        Label(done.item.request?.let { "${it.kind.title} ${done.asked}" } ?: "Asked: ${done.asked}", size = 14)
+        IdentityLine(done.item, done.time?.let { age(now, it) } ?: "Time unknown", done = true)
+        val host = state.host(done.item.id).entry.label
+        val request = done.item.request
+        val ask = when (request?.kind) {
+            RequestKind.DOCKER -> "Docker access · $host"
+            RequestKind.DEV_SHELL -> "Dev shell refresh · ${done.item.goblin.project?.projectName ?: host}"
+            RequestKind.PORT -> "Port ${request.port?.destination ?: "forward"} · $host → Sandbox"
+            null -> "Asked: ${done.asked}"
+            else -> "${request.kind.title} ${done.asked}"
+        }
+        Text(plain(ask), fontSize = 14.sp, lineHeight = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
         if (done.item.request != null) Label(if (done.item.request?.approved == true) "✓ Approved" else "✕ Denied",
             if (done.item.request?.approved == true) lime else coral, 14)
         else Label("You answered: ${done.answer}", lime, 14)

@@ -72,7 +72,7 @@ Exercise [[./ARCHITECTURE.org::*Connection and state ownership][connection manag
 [[./specs/04-goblin-and-conversations.org][specs/04-goblin-and-conversations.org]]
 - UX questions (decided, defaults, open): [[./specs/04-goblin-and-conversations.org::*Open questions][Open questions]]
 
-* DRAFT 05 Host request approval
+* DONE 05 Host request approval
 [[./specs/05-host-request-approval.org][specs/05-host-request-approval.org]]
 - UX questions (decided, defaults, open): [[./specs/05-host-request-approval.org::*Open questions][Open questions]]
 

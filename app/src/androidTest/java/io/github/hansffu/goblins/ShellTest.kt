@@ -127,12 +127,13 @@ class ShellTest {
         text("release-2-4").assertIsDisplayed()
     }
 
-    private fun deliver(kind: String, goblin: String, id: String, instance: String = "i1") {
+    private fun deliver(kind: String, goblin: String, id: String, instance: String = "i1", approval: String? = null) {
         compose.runOnUiThread {
             val activity = compose.activity
             activity.startActivity(Intent(activity, MainActivity::class.java)
                 .setAction("io.github.hansffu.goblins.OPEN_ITEM")
                 .putExtra("entry", "desk").putExtra("instance", instance)
+                .apply { if (approval != null) putExtra("approval", approval) }
                 .putExtra("kind", kind).putExtra("goblin", goblin).putExtra("item", id))
         }
         compose.waitForIdle()
@@ -147,10 +148,38 @@ class ShellTest {
         back()
         text("5 need you").assertIsDisplayed()
         deliver("request", "s3", "p3")
-        compose.waitUntil(5_000) { text("Package").isDisplayed() }
+        compose.waitUntil(5_000) { text("Open this request from Inbox to check its details.").isDisplayed() }
+        text("Approve").assertDoesNotExist()
+        text("Deny").assertDoesNotExist()
+        compose.onNodeWithText("replaced", substring = true).assertDoesNotExist()
+        tap("Back to Inbox")
+        text("BLOCKING ON YOU · 5").assertIsDisplayed()
+        deliver("request", "s3", "p3", approval = "old")
+        compose.waitUntil(5_000) { text("A new request replaced this one. Review it in Inbox.").isDisplayed() }
+        text("Approve").assertDoesNotExist()
+        text("Deny").assertDoesNotExist()
+        tap("Back to Inbox")
+        text("BLOCKING ON YOU · 5").assertIsDisplayed()
+        deliver("request", "s3", "p3", approval = "approval-3")
+        compose.waitUntil(5_000) { text("Approve").isDisplayed() }
+        compose.onNodeWithContentDescription("pandoc").assertIsDisplayed()
+        text("Deny").assertIsEnabled()
         back()
         text("BLOCKING ON YOU · 5").assertIsDisplayed()
         deliver("conversation", "s2", "c1", "old")
         compose.waitUntil(5_000) { compose.onNodeWithText("This item is unavailable", substring = true).isDisplayed() }
+    }
+
+    @Test fun doneReviewReturnsToFilteredInbox() {
+        populated()
+        tap("Inbox")
+        tap("Done")
+        text("Package graphviz").performScrollTo().performClick()
+        text("Denied").assertIsDisplayed()
+        text("Approve").assertDoesNotExist()
+        text("Deny").assertDoesNotExist()
+        back()
+        text("Done").assertIsSelected()
+        text("Package graphviz").assertIsDisplayed()
     }
 }

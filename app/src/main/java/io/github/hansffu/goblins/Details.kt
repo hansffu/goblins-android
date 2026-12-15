@@ -23,20 +23,6 @@ private fun ShellUi.Identity(g: Goblin) {
     Configuration(g.configuration)
 }
 
-@Composable
-internal fun ShellUi.RequestScreen(route: Review) = Page("Host request") {
-    val host = state.host(route.entry, route.instance) ?: return@Page Unavailable()
-    val request = host.live?.requests?.singleOrNull {
-        it.id.remote == route.request && it.goblin.remote == route.goblin
-    } ?: return@Page Unavailable()
-    val g = host.goblins[request.goblin] ?: return@Page Unavailable()
-    Label(request.kind.title, amber, 16, true)
-    Label(g.agentName, size = 24, bold = true)
-    ContextChips(g)
-    Text(if (request.state == "pending") "Review and decisions are unavailable in this build."
-        else "This Host request is no longer pending.", color = muted)
-}
-
 internal fun Overview.raid(entry: String, instance: String, raid: String) =
     host(entry, instance)?.goblins?.values?.firstOrNull { it.raid?.id?.remote == raid }?.raid
 

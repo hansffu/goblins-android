@@ -1,7 +1,7 @@
 #+TITLE: 05 Host request approval
 #+STARTUP: showall
 
-Status: DRAFT. Tracked in [[../TODO.org][TODO.org]].
+Status: DONE. Tracked in [[../TODO.org][TODO.org]].
 
 * Purpose
 
@@ -130,3 +130,42 @@ For the architect:
 3. How the phone learns the outcome of an /Unconfirmed/ decision, and how a decision is kept from being applied twice.
 4. What progress the Server reports after approval, per kind (for example a Host command's exit status).
 5. Whether a denial can carry a reason to the Goblin.
+
+* Implementation decisions and limits at the pinned revision
+
+The Android Client targets =115e51ac2b62fd1bc5258846c105e89bf0cc7b46=. These decisions qualify the design above. The original denial-reason criterion remains open.
+
+** Identity, surfaces and evidence
+
+- Use the shared Human’s queue and the same decision operation for Review and Inbox. Bind Review to Server entry, instance, Goblin ID, request ID and immutable approval identity. Done opens read-only. A notification may open Review with these identifiers. Notification delivery and notification actions belong to task 06. An intent never decides.
+- Only a concrete Package or Port forward with full context qualifies for quick actions. All five kinds use Review. The pin also lists Raid owner, which =permissions.decide= explicitly refuses. Keep it read-only. A missing or unreadable required preview or absent project disables decisions. Use the generated Package, Docker, Port and Host command preview codecs. A Package may have a null preview when its name is present. Dev shell refresh carries opaque JSON. Check the known prepared DevShellPreview envelope and display its reference, generations, change lists, build and fetch counts and diff. Nested changes are forwarded as data. Future shapes may require a pin update.
+- A change cancels the current gesture or accessibility confirmation. A replacement approval requires opening the new card. Immediately before writing, check the active Client, instance, running Goblin, exact retained request including preview and reason, and outstanding operations. The Server checks session, request, approval and pending state. This relies on the Server changing approval identity when the authorized operation changes. No condition covers a context change after the final local check. The account displayed is the saved SSH account, assumed to run the Host endpoint. No additional unlock or SSH permission prompt applies.
+- Record each decision before dispatch. Use the spec 03 rejection rules. Never replay a decision. Pending, missing or disconnected supplies no terminal evidence. Keep the durable guard across recreation and reconnect for the same entry, Goblin, request and approval. The saved entry’s disconnected queue contributes zero. A matching approved Boolean or explicit withdrawal or expiry settles the guard. A correlated successful receipt confirms a local decision. A retained decision alone cannot identify the deciding Client, even if the choice agrees. Show Already decided on open reviews and the retained decision in Done. The limitations on timestamps, running Goblins and retention in spec 03 still apply.
+- Approval is separate from progress. A successful Port approval receipt confirms the forward was committed at that point. It cannot establish continued availability. Send no port override. The permission state is open text. Show readiness or failure only for recognized states and keep unknown progress explicit. For approved Host commands read =host.status= on review and retained record changes. Check the same connection and approval around the lookup. Only the request ID is accepted by that method, so this relies on its uniqueness. Use terminal exit or signal fields when present. No polling or inference from free-form messages.
+
+** Review and accessibility
+
+- Keep the 1.5 second hold for a Host command. A tap gives a hint. The accessibility custom action opens a separate explicit Run once confirmation with the same freshness checks. The other four kinds use ordinary buttons in Review. No standing approval.
+- Show command lines in monospace. A numbered gutter distinguishes real newlines from soft wrapping. Mark tabs, trailing spaces, controls and all non-ASCII code points, including possible look-alikes. The marked tokens use a separate style. Copy command uses the original string without a prompt, line numbers or display substitutions.
+- =PermissionDecisionParams= has no denial reason. Disclose this before deciding. A denial alone sends no Message. Only a confirmed local denial on the open review offers Tell <Goblin> why. This opens a separate New conversation with the same running identity. Keep an existing draft. Otherwise suggest an editable subject with the kind only. The Human must supply a Message and press Send.
+
+** Manual verification on the phone
+
+- Compare Home, Inbox and Hosts with two Servers. Open every kind from Inbox, check project and Raid, decide a Package or Port from the card, then open Done and verify read-only details.
+- With normal and doubled text, inspect a long command, real newlines, a tab, trailing spaces, bidi and look-alike characters. Compare copied text to the source. Check account, directory, timeout and environment. Try a tap, early release, full hold and TalkBack confirmation on disposable test requests.
+- Change, withdraw and decide from another Client during a hold and during confirmation. Check no second decision. Interrupt connectivity after dispatch and reopen after restart. Check counts, Unconfirmed, absent evidence, eventual outcome and no resend.
+- Compare a successful and failed command’s exit status with the Host. Check Package readiness and Port commitment separately. Deny a request and verify that only a separate explicit Send explains it, including with a saved draft.
+
+** Remaining checks and follow-ups
+
+- In the next copy pass, use “1 character marked above” or “N characters marked above” for the command and directory counts. The marks include spaces, controls and all non-ASCII code points, including letters that have no look-alike. Keep the approved round 4 visuals unchanged for now.
+- At double text size the clock and warning glyphs remain small. Review icon scaling alongside the text labels.
+- At double text size the Inbox filter row scrolls horizontally to Done. Keep the chip layout follow-up with task 03.
+- Verify physical hold feedback, TalkBack and the SSH account assumption on the deployment phone. Compose tests exercise the merged accessibility action and cancellation without running TalkBack.
+- An approval replacement requires reopening from Inbox. A change within the same approval cancels the gesture and shows a banner. Missing records and stopped Goblins keep the route read-only. A cancelled hold can report that nothing was sent. A missing record after dispatch preserves the Unconfirmed warning.
+
+** Notification handoff to task 06 and review freshness
+
+- For a request delivered through =io.github.hansffu.goblins.OPEN_ITEM=, include =kind=request=, =entry=, =instance=, =goblin=, =item= (the request ID) and =approval= (the immutable approval identity captured when posting). All are string extras. Missing, blank or oversized approval identity leads to a read-only direction back to Inbox. Never fill it from a newly observed pending record. A stale approval cannot decide its replacement. Back returns to Inbox. A Done review stays read-only and returns to the selected Done filter.
+- Match the exact request and the running Goblin’s identity, name, project, branch, Raid identity and name, and Docker Scope for Docker decisions. A change in activity or Raid member count alone does not change the decision, restart a hold, dismiss an accessibility dialog or trigger another status read. A temporary loss of contact can recover in place for the same instance. A new instance requires reopening the item.
+- Command and directory displays mark leading, repeated and trailing spaces. The accessibility description names marked characters in place, including bidi controls and zero-width characters. Copy command retains the original string.

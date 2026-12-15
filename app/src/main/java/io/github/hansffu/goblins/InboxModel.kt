@@ -15,6 +15,7 @@ internal fun Overview.keyOf(item: WaitingItem) =
 internal data class Pick(val message: ItemId, val body: String, val editing: Boolean = false)
 
 internal class InboxModel(val manager: ConnectionManager) : ViewModel() {
+    val confirmed = mutableStateMapOf<CardKey, Boolean>()
     val picks = mutableStateMapOf<CardKey, Pick>()
     val busy = mutableStateMapOf<CardKey, String>()
     val errors = mutableStateMapOf<CardKey, String>()
@@ -44,21 +45,26 @@ internal class InboxModel(val manager: ConnectionManager) : ViewModel() {
         }
     }
 
-    fun submit(key: CardKey, item: WaitingItem, body: String = "", approve: Boolean? = null) {
+    fun submit(key: CardKey, item: WaitingItem, body: String = "", approve: Boolean? = null, reviewed: Boolean = false) {
         if (busy.containsKey(key)) return
-        busy[key] = if (approve == null) "Sending…" else "Deciding…"
+        busy[key] = if (approve == null) "Sending…" else if (approve) "Sending approval…" else "Sending denial…"
         errors.remove(key)
         val attempt = Attempt(item.conversation?.latest?.id, approve)
         attempts[key] = attempt
         viewModelScope.launch {
             try {
-                val outcome = manager.act(key.instance, item, body, approve)
+                val outcome = manager.act(key.instance, item, body, approve, reviewed)
+                if (approve != null && outcome is Outcome.Accepted) confirmed[key] = approve
                 attempt.result.complete(outcome)
                 if (outcome !is Outcome.Accepted) attempts.remove(key)
                 when (outcome) {
                     Outcome.Rejected, Outcome.DuplicateKey -> {
                         errors[key] = when {
-                            item !in manager.overview().waiting -> "Item changed. Nothing sent."
+                            manager.overview().waiting.none { live ->
+                                val request = item.request
+                                if (request == null) live == item else live.request == request &&
+                                    request.context(live.goblin) == request.context(item.goblin)
+                            } -> "Item changed. Nothing sent."
                             approve == null -> "Not sent. Try again."
                             else -> "Decision not sent. Try again."
                         }

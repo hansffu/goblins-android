@@ -29,7 +29,9 @@ import kotlinx.coroutines.launch
 internal fun ShellUi.NewConversation(route: NewThread, model: ConversationModel, show: (ThreadPage) -> Unit) {
     val profile = Profile(route.entry, route.instance, route.goblin)
     val key = profile.thread("")
-    val draft = model.draft(key)
+    val saved = model.draft(key)
+    val draft = if (saved.body.isEmpty() && saved.subject == null && route.denial != null)
+        saved.copy(subject = "Denied: ${route.denial}") else saved
     val sending = key in model.sending
     val host = state.host(route.entry, route.instance)
     val id = ItemId(route.entry, route.goblin)
@@ -76,8 +78,10 @@ internal fun ShellUi.NewConversation(route: NewThread, model: ConversationModel,
             if (slow) TextButton(back) { Text(g?.let { "Back to ${plain(it.agentName)}" } ?: "Back") }
         } else if (g != null && g.phase != SessionPhase.RUNNING) return@Page ReadOnlyNotice(g)
         if (blocked) DuplicateNotice()
+        val messageFocus = remember { FocusRequester() }
+        LaunchedEffect(route) { if (route.denial != null && !opening && !sending) messageFocus.requestFocus() }
         OutlinedTextField(if (opening) sentBody else draft.body, { model.edit(draft.copy(body = it, failed = false)) },
-            Modifier.fillMaxWidth(), readOnly = opening || sending, minLines = 3, maxLines = 6, label = { Text("Message") })
+            Modifier.fillMaxWidth().focusRequester(messageFocus), readOnly = opening || sending, minLines = 3, maxLines = 6, label = { Text("Message") })
         OutlinedTextField(if (opening) sentTitle else draft.title, { model.edit(draft.copy(subject = it, failed = false)) },
             Modifier.fillMaxWidth(), readOnly = opening || sending, singleLine = true, label = { Text("Subject") })
         if (draft.failed && !blocked) Text("Not sent", color = palette.error)
