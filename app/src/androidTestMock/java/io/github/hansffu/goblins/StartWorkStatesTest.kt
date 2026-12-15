@@ -1,0 +1,172 @@
+package io.github.hansffu.goblins
+
+import android.graphics.Bitmap
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.unit.Density
+import androidx.test.platform.app.InstrumentationRegistry
+import io.github.hansffu.goblins.domain.*
+import io.github.hansffu.goblins.fake.FakeServer
+import io.github.hansffu.goblins.sync.ConnectionManager
+import kotlinx.coroutines.*
+import org.junit.*
+import java.io.File
+
+class StartWorkStatesTest {
+    @get:Rule val compose = createComposeRule()
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val fake = FakeServer().apply { seedOverview(true) }
+    private val entry = ServerEntry("test-desk", "hansf-desktop", "dev")
+    private val manager = ConnectionManager(scope, ServerStore { listOf(entry) }, MemoryActions()) { fake.connect() }
+    private val route = mutableStateOf<Any>(Projects())
+    private var setupModel = SetupModel(manager)
+    private val chat = ConversationModel(manager)
+    private val projects = ProjectsModel(InstrumentationRegistry.getInstrumentation().targetContext, manager)
+    private var scale = "normal"
+
+    @After fun stop() { manager.close(); scope.cancel() }
+
+    private fun mount(double: Boolean) {
+        if (double) scale = "double"
+        compose.setContent {
+            val live by manager.connections.collectAsState()
+            val state = Overview(listOf(entry, ServerEntry("other", "offline", "dev")),
+                live + ("other" to Connection.Offline))
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, if (double) 2f else 1f)) {
+                MaterialTheme(colorScheme = palette) {
+                    Surface(Modifier.fillMaxSize(), color = palette.background) {
+                        Column(Modifier.safeDrawingPadding()) {
+                            Box(Modifier.weight(1f)) {
+                                val ui = ShellUi(state, { route.value = it }, { route.value = Projects() })
+                                key(route.value) {
+                                    when (val p = route.value) {
+                                        is Projects -> ui.ProjectScreen(p, projects)
+                                        is Setup -> ui.SetupScreen(p, setupModel, chat) { route.value = it }
+                                        is ThreadPage -> ui.ConversationScreen(p, chat)
+                                        is Profile -> ui.GoblinScreen(p, chat)
+                                    }
+                                }
+                            }
+                            Tabs(false, state.waiting.size) {}
+                        }
+                    }
+                }
+            }
+        }
+        await("goblins")
+    }
+    private fun text(label: String) = compose.onNodeWithText(label)
+    private fun await(label: String) = compose.waitUntil(8000) {
+        compose.onAllNodesWithText(label).fetchSemanticsNodes().isNotEmpty()
+    }
+    private fun tap(label: String) = text(label).performScrollTo().performClick()
+    private fun capture(name: String) {
+        val captures = InstrumentationRegistry.getArguments().getString("startScreenshots")
+        if (captures == "focused") {
+            if (name !in setOf("paused", "partial", "unconfirmed", "back", "blocked")) return
+        } else if (captures != "true") return
+        compose.waitForIdle()
+        android.os.SystemClock.sleep(250)
+        val runner = InstrumentationRegistry.getInstrumentation()
+        val bitmap = runner.uiAutomation.takeScreenshot()
+        File(runner.targetContext.cacheDir, "start-$scale-$name.png").outputStream().use {
+            bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)
+        }
+        bitmap.recycle()
+    }
+
+    @Test fun normal() = flow(false)
+    @Test fun doubleText() = flow(true)
+
+    private fun flow(double: Boolean) {
+        mount(double)
+        projects.pin(ItemId(entry.id, "/work/goblins"), true)
+        await("PINNED")
+        capture("projects")
+        tap("goblins")
+        await("codex · effort=medium")
+        capture("setup")
+        tap("Change")
+        await("Launch options (1) +")
+        tap("Launch options (1) +")
+        text("+ Add option").performScrollTo()
+        capture("options")
+        text("Use Configuration").performClick()
+        compose.onNode(hasSetTextAction()).performTextReplacement("What changed today?")
+        fake.delayNext = "sessions.start"
+        text("Run").performClick()
+        await("Running…")
+        compose.waitUntil(8000) { fake.starts == 1 }
+        capture("running")
+        fake.releaseReply()
+        await("What changed today?")
+        capture("conversation")
+        compose.runOnIdle { Assert.assertTrue(route.value is ThreadPage) }
+
+        fun setup(raid: String? = null) {
+            compose.runOnIdle {
+                setupModel = SetupModel(manager)
+                route.value = Setup(entry.id, "i1", "/work/goblins", raid)
+            }
+            await("codex · effort=medium")
+        }
+        setup()
+        text("Run").performClick()
+        compose.waitUntil(8000) { route.value is Profile }
+        await("helper-2")
+        capture("details")
+
+        setup("r1")
+        compose.onNode(hasSetTextAction()).performTextReplacement("Keep this task")
+        text("release-2-4").performScrollTo()
+        capture("invite")
+        val roster = manager.overview().connected.single().live!!.rosters.single()
+        runBlocking { manager.changeRaid(roster, RaidAction.Remove(ItemId(entry.id, "s1"))) }
+        await("This Raid is paused. Pick a new owner first.")
+        text("Run").assertIsNotEnabled()
+        capture("paused")
+        text("Open release-2-4").performClick()
+        compose.runOnIdle {
+            Assert.assertEquals(RaidPage(entry.id, "i1", "r1"), route.value)
+            route.value = Setup(entry.id, "i1", "/work/goblins", "r1")
+        }
+        await("Keep this task")
+
+        setup()
+        fake.sendError = -32602
+        compose.onNode(hasSetTextAction()).performTextReplacement("Review this")
+        text("Run").performClick()
+        await("Partly done")
+        capture("partial")
+        text("Review this").assertExists()
+        text("Open helper-3").assertExists()
+        fake.sendError = null
+        tap("Send message")
+        compose.waitUntil(8000) { route.value is ThreadPage }
+        Assert.assertEquals(3, fake.starts)
+        Assert.assertEquals(3, fake.sends)
+        setup()
+        compose.onNode(hasSetTextAction()).performTextReplacement("Confirm this")
+        fake.dropStartReply = true
+        text("Run").performClick()
+        await("Unconfirmed")
+        text("Run").assertDoesNotExist()
+        capture("unconfirmed")
+        compose.onNodeWithContentDescription("Back").performClick()
+        await("goblins")
+        capture("back")
+        compose.runOnIdle { setupModel = SetupModel(manager) }
+        tap("goblins")
+        await("codex · effort=medium")
+        compose.onNode(hasSetTextAction()).performTextReplacement("Confirm this")
+        await("Waiting to confirm the last Run.")
+        text("Run").assertIsNotEnabled()
+        capture("blocked")
+        Assert.assertEquals(4, fake.starts)
+    }
+}

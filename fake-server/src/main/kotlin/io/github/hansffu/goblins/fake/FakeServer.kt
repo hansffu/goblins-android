@@ -16,6 +16,10 @@ class FakeServer(private val clock: () -> ULong = { 1uL }) {
     private val receipts = mutableMapOf<String, Pair<JsonObject, MailboxMessage>>()
     var subscriptions = 0
         private set
+    var starts = 0
+        private set
+    var dropStartReply = false
+    var stopOnStart = false
     var sends = 0
         private set
     val messageCount get() = messages.size
@@ -76,6 +80,7 @@ class FakeServer(private val clock: () -> ULong = { 1uL }) {
         fun member(n: Int, name: String, role: String?, activity: AgentState, project: String,
                    config: String = "codex") = base.sessions.single().copy(
             id = "s$n", name = config, agentName = name, configuration = "/manifest/$config.json",
+            options = if (config == "codex") mapOf("effort" to "medium") else emptyMap(),
             integration = config.takeUnless { it == "bash" }, agentState = activity,
             agentStateSince = 1uL,
             checkout = if (config == "bash") null else "/work/$project",
@@ -517,6 +522,37 @@ class FakeServer(private val clock: () -> ULong = { 1uL }) {
             )
             if (!initialized && method != "initialize") return reject()
             val result = when (method) {
+                "history.list" -> {
+                    val records = overview?.sessions.orEmpty().mapIndexed { index, row ->
+                        val time = (index + 1).toULong()
+                        HistoryRecord(1u, row.id, row.configuration, row.agentName, row.cwd, null, null, false,
+                            HistoryPackages(emptyList(), emptyList(), emptyList()), emptyMap(), listOf(row.id),
+                            emptyList(), row.worktree, time, time, null, true)
+                    }
+                    Codecs.HistoryListResultCodec.write(HistoryListResult("/history", records, false))
+                }
+                "sessions.start" -> {
+                    val data = overview ?: return reject()
+                    val launch = Codecs.HostLaunchParamsCodec.read(params)
+                    val name = (launch.name as? Field.Present)?.value ?: return reject()
+                    val path = (launch.cwd as? Field.Present)?.value ?: return reject()
+                    val raid = (launch.raid as? Field.Present)?.value?.let { selected ->
+                        data.raids.singleOrNull { it.name == selected && !it.paused } ?: return reject()
+                    }
+                    if (launch.configuration == "/missing") return reject()
+                    val n = ++starts
+                    val base = Codecs.StateSnapshotCodec.read(Json.parseToJsonElement(baseSnapshot())).sessions.single()
+                    val row = base.copy(state = if (stopOnStart) SessionState.STOPPED else SessionState.RUNNING,
+                        id = "run$n", agentName = "helper-$n", name = name, configuration = launch.configuration,
+                        cwd = path, options = (launch.options as? Field.Present)?.value.orEmpty(),
+                        raid = raid?.let { SessionRaid(it.id, it.name, null, it.owner, false) })
+                    overview = data.copy(sessions = data.sessions + row, raids = data.raids.map {
+                        if (it == raid) it.copy(members = it.members + listOf(row).members()) else it
+                    })
+                    notifyPeers()
+                    if (dropStartReply) return close()
+                    Codecs.HostLaunchResultCodec.write(HostLaunchResult(row.id, row.agentName, LaunchState.STARTING, "", ""))
+                }
                 "initialize" -> {
                     require(params.toString() == """{"api":1}""")
                     initialized = true

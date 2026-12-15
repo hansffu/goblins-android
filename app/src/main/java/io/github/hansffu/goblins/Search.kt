@@ -63,31 +63,3 @@ private fun ShellUi.ProjectList(items: List<ItemId>, raid: String? = null) {
         }
     }
 }
-
-@Composable
-internal fun ShellUi.ProjectScreen(route: Projects) = Page("Start work") {
-    val projects = state.projects.filter { route.entry == null || it.entry == route.entry }
-    if (route.entry != null) {
-        val raid = state.raid(route.entry, route.instance ?: "", route.raid ?: "")?.takeUnless { it.paused } ?: return@Page Unavailable()
-        RaidChip(raid.name)
-    }
-    Heading("Choose a project")
-    if (projects.isEmpty()) Text("No projects available on connected Hosts.")
-    else ProjectList(projects, route.raid)
-}
-
-@Composable
-internal fun ShellUi.SetupScreen(route: Setup) = Page("Start work") {
-    val host = state.host(route.entry, route.instance) ?: return@Page Unavailable()
-    val project = ItemId(route.entry, route.project)
-    if (project !in state.projects) return@Page Unavailable()
-    Label(project.projectName, size = 25, bold = true)
-    HostChip(host.entry.label)
-    Label(project.remote, muted)
-    route.raid?.let {
-        val raid = state.raid(route.entry, route.instance, it)?.takeUnless { it.paused } ?: return@Page Unavailable()
-        RaidChip(raid.name)
-    }
-    Label("Configuration", bold = true)
-    Text("Configuration selection and Run are unavailable in this build.", color = muted)
-}

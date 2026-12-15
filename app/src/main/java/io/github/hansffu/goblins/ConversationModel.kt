@@ -98,7 +98,8 @@ internal class ConversationModel(val manager: ConnectionManager, private val dao
 
     fun clear(value: Draft) = edit(Draft(value.entry, value.instance, value.goblin, value.thread))
 
-    fun submit(value: Draft, thread: Conversation?, created: (String) -> Unit = {}) {
+    fun submit(value: Draft, thread: Conversation?, guard: () -> Boolean = { true },
+        unconfirmed: () -> Unit = {}, created: (String) -> Unit = {}) {
         val route = value.route
         if (!ready || route in sending || value.body.isBlank() ||
             value.seen != thread?.latest?.id?.remote || route.thread != thread?.id?.remote.orEmpty()) return
@@ -109,12 +110,18 @@ internal class ConversationModel(val manager: ConnectionManager, private val dao
             try {
                 // Finish any earlier draft write before the Room dispatch transaction consumes it.
                 lock.withLock { }
-                val result = manager.write(target, value.body, value.parent, value.title.takeIf { thread == null })
+                val result = manager.write(target, value.body, value.parent, value.title.takeIf { thread == null }, guard)
                 sending.remove(route)
                 when (result) {
-                    Delivery.Blocked -> edit(value.copy(failed = false, suggestion = false))
+                    Delivery.Blocked -> {
+                        edit(value.copy(failed = false, suggestion = false))
+                        unconfirmed()
+                    }
                     Delivery.NotSent -> edit(value.copy(failed = true))
-                    Delivery.Unconfirmed -> clear(value)
+                    Delivery.Unconfirmed -> {
+                        clear(value)
+                        unconfirmed()
+                    }
                     is Delivery.Sent -> {
                         clear(value)
                         if (thread == null) created(result.conversation) else accepted[route] = result

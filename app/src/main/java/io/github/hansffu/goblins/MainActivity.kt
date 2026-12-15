@@ -112,7 +112,7 @@ private fun Shell(state: Overview, store: HostsStore, delivery: Intent?, consume
                         SideEffect {
                             val route = top?.destination?.route?.substringBefore("/")
                             reviewing = route == Review::class.qualifiedName
-                            inChat = route == ThreadPage::class.qualifiedName || route == NewThread::class.qualifiedName
+                            inChat = route == ThreadPage::class.qualifiedName || route == NewThread::class.qualifiedName || route == Setup::class.qualifiedName
                         }
                         val focus = LocalFocusManager.current
                         // An outgoing page or sheet may still dispatch a callback during animation.
@@ -167,8 +167,18 @@ private fun Shell(state: Overview, store: HostsStore, delivery: Intent?, consume
                             composable<ActivityPage> { ui(it).RaidActivity(it.toRoute(), raids) }
                             composable<Member> { ui(it).MemberSheet(it.toRoute(), raids) }
                             composable<Invite> { ui(it).InviteScreen(it.toRoute(), raids) }
-                            composable<Projects> { ui(it).ProjectScreen(it.toRoute()) }
-                            composable<Setup> { ui(it).SetupScreen(it.toRoute()) }
+                            composable<Projects> {
+                                val context = androidx.compose.ui.platform.LocalContext.current
+                                ui(it).ProjectScreen(it.toRoute(), viewModel { ProjectsModel(context, store.manager) })
+                            }
+                            composable<Setup> { entry ->
+                                ui(entry).SetupScreen(entry.toRoute(), viewModel { SetupModel(store.manager) }, chat) { page ->
+                                    if (nav.currentBackStackEntry === entry) {
+                                        nav.popBackStack<Root>(inclusive = false)
+                                        if (page != Root) nav.navigate(page)
+                                    }
+                                }
+                            }
                         }
                         LaunchedEffect(delivery, openRoot) {
                             delivery?.getStringExtra("staleGroup")?.let(store.notifications::clearNote)

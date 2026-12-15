@@ -8,6 +8,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.first
 
 class ConnectionManager(
     parent: CoroutineScope,
@@ -206,7 +207,8 @@ class ConnectionManager(
                         (row.checkout ?: row.cwd)?.let(::id),
                         row.raid?.let { Raid(id(it.id), it.name, it.paused, memberCounts[it.id]) },
                         row.raid?.role, row.raid?.owner == row.id, hasCheckout = row.checkout != null, scope = row.scope,
-                        createdBy = row.createdBy?.id?.let(::id), creatorName = row.createdBy?.agentName)
+                        createdBy = row.createdBy?.id?.let(::id), creatorName = row.createdBy?.agentName,
+                        launch = Configuration(row.name, row.configuration, row.options))
                 }
                 val goblins = running.map { it.asGoblin() }
                 val readOnly = inactive.map { row ->
@@ -268,6 +270,49 @@ class ConnectionManager(
         }
     }
 
+    suspend fun recentProjects(entry: String, instance: String): List<RecentProject> = scope.async {
+        val client = clients[entry] ?: return@async emptyList()
+        if (client.initialization.instance != instance) return@async emptyList()
+        try {
+            val history = client.call(Host.HistoryList, EmptyParams)
+            val live = states.value[entry] as? Connection.Live
+            if (live == null || clients[entry] !== client) return@async emptyList()
+            val sessions = (live.goblins + live.inactive).associateBy { it.id.remote }
+            history.records.mapNotNull { row ->
+                // A managed worktree's own path isn't its project's main checkout.
+                val path = row.sessions.firstNotNullOfOrNull { sessions[it]?.project?.remote }
+                    ?: row.cwd?.takeIf { row.worktree == null } ?: return@mapNotNull null
+                RecentProject(ItemId(entry, path), row.updated)
+            }
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }.await()
+
+    suspend fun startWork(work: RunWork): RunResult = scope.async {
+        val entry = work.project.entry
+        val stale = RunResult.Refused("Host or Raid changed. Nothing was started.")
+        val client = clients[entry] ?: return@async stale
+        fun live() = (states.value[entry] as? Connection.Live)?.takeIf { clients[entry] === client }
+        val run = WorkLauncher(client, actions, work, ::live)
+        run.start({ id ->
+            withTimeoutOrNull(15_000) {
+                fun observed(state: Connection.Live?) = state?.goblins?.singleOrNull { it.id == id }
+                    ?: state?.inactive?.singleOrNull { it.id == id && it.phase != SessionPhase.STARTING }
+                val snapshot = connections.first {
+                    clients[entry] !== client || observed(it[entry] as? Connection.Live) != null
+                }
+                if (clients[entry] === client) observed(snapshot[entry] as? Connection.Live) else null
+            }
+        }, { id ->
+            write(Destination(work.instance, id), work.message, guard = {
+                work.canMessage(live(), id)
+            })
+        })
+    }.await()
+
     private fun resolveIfPending(send: Send) = synchronized(actions) {
         if (unconfirmed.value[send.operation] == send) actions.resolve(send)
     }
@@ -293,7 +338,8 @@ class ConnectionManager(
             fresh.status.wire == thread.status && fresh.statusChangedAt.toLong() == thread.changedAt
     }
 
-    suspend fun write(target: Destination, body: String, parent: String? = null, subject: String? = null): Delivery =
+    suspend fun write(target: Destination, body: String, parent: String? = null, subject: String? = null,
+        guard: () -> Boolean = { true }): Delivery =
         scope.async {
             val thread = target.thread
             val entry = target.goblin.entry
@@ -311,7 +357,7 @@ class ConnectionManager(
                     kind = Field.Present(ThreadKind.HOST),
                     subject = subject?.let { Field.Present(it) } ?: Field.Missing,
                     inReplyTo = parent?.let { Field.Present(it) } ?: Field.Missing)) {
-                    check(current(target) === client)
+                    check(current(target) === client && guard())
                     blocked = unconfirmed.value.values.any { it.blocks(send.goblin, send.target, parent, body) }
                     check(!blocked)
                     actions.record(send)

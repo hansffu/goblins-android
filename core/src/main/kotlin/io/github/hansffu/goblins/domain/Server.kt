@@ -43,6 +43,7 @@ data class Goblin(
     val scope: String? = null,
     val createdBy: ItemId? = null,
     val creatorName: String? = null,
+    val launch: Configuration? = null,
 )
 // Only context shown in Review or needed to identify the operation belongs here.
 // Activity, Raid size and other incidental session updates must not reset a gesture.

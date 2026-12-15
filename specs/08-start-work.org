@@ -1,7 +1,7 @@
 #+TITLE: 08 Start work
 #+STARTUP: showall
 
-Status: DRAFT. Tracked in [[../TODO.org][TODO.org]].
+Status: DONE for the phone MVP. Tracked in [[../TODO.org][TODO.org]].
 
 * Purpose
 
@@ -144,3 +144,22 @@ For the architect:
 5. How a new Raid gets its Raid owner when the Human starts it with one Goblin.
 6. Whether a Goblin can be given read-only access to a Working directory (upstream it is read-write).
 7. What evidence the Server gives for each step of a Run (Goblin started, even if it has stopped since; joined the Raid; first message accepted).
+
+* Phone MVP agreed 15 December 2026
+
+This section narrows the draft above for the first phone build. The pinned Host contract is =115e51ac2b62fd1bc5258846c105e89bf0cc7b46=.
+
+- Start work from Home or Search runs independently. Invite fixes the entry, Server instance and existing Raid ID. Both paths use one optional first message for a task or a question. Show the exact working directory and explain that the Goblin can change files there. No read-only guarantee.
+- Fetch =history.list= on opening the picker for each eligible connected Host. Sort by =updated= and supplement with observed sessions. Prefer the session's =checkout= then =cwd=, as on Home. Skip managed Worktree records without a corresponding session when the main checkout cannot be established. The history result can be truncated or unavailable. Search matches paths including project names. Store pins per saved entry in phone DataStore. No folder browser.
+- The pin has no Configuration catalogue, fixed option lists, defaults or first-message policy. Use observed =name=, absolute runtime manifest =configuration= and =options= from this Host, preferring the project. Snapshot ordering is a fallback and does not prove last use. Other Configuration accepts a name and an absolute manifest path. The Server validates the structured overrides against that manifest. Omit empty options. Show every observed valid Configuration regardless of integration. Acceptance of a message never promises it will be read.
+- Use generated =sessions.start= with a fresh key, detached terminal, displayed directory and optional Raid name. Before dispatch check the instance and live membership target, including a fresh =raids.members= by name and ID comparison. Launch has no conditional Raid ID or generation. A name reused between lookup and launch could target a replacement. Verify the returned session in the subscription and its exact Raid ID before sending any message. Check membership again at the serialized message write. A change after that check remains possible.
+- Keep a durable pending operation keyed by entry, project, Configuration, options, Raid and message before dispatch. Never automatically repeat a Run or message. Invalid parameters or a missing launch target allow correction. Treat ambiguous errors conservatively. Acceptance only reports starting. Wait up to 15 seconds for running evidence. Missing launch evidence keeps the setup blocked, including after process recreation. A reported exit settles the launch even if no running snapshot arrived. After a confirmed launch, an uncertain first message keeps its own pending record and has no retry action. No automatic reconciliation or manual clearing in this version. Confirmed message delivery opens the reported thread once listed. A blank message opens Goblin details. Partial results keep the first message selectable and link to the existing Goblin for messaging or stopping. Only a definite first-message refusal offers Send message. It saves a draft and checks the same membership again before sending to the existing session. Messages over 8 KiB disable Run. Recovery actions never start a second Goblin.
+- Deferred by scope: separate Task and Quick question modes, Resolve and stop, creating or choosing Worktrees, creating a Raid, choosing a Raid from Home, launch-time Roles, and inline recovery of missing Raid membership. The pin includes =raids.invite= for forming a Raid and =raids.set_role= for Roles.
+
+** Focused verification
+
+- =StartWorkTest= uses the generated client over fake streams. Check exact Raid and message targets, refusal, blank message and lost replies across manager recreation.
+- =StartWorkStatesTest= exercises the picker, setup, options, accepted message, no-message details, paused Raid, partial and uncertain results at normal and double text size. Pass =startScreenshots=true= for captures or =startScreenshots=focused= for the paused, partial, uncertain and Back checks.
+- On the phone, use a familiar writable checkout. Compare the path and Host with Home, check option values, ask a question and confirm a single new conversation. From Invite run with an empty message and compare the new Goblin and Raid with the other Client. Check that the first running snapshot for that session already contains the expected Raid ID. A late membership update can produce an early Partly done result. Check that Back does not return to a submitted form.
+
+Independent code review and design review approved round 2. The 16 focused JVM tests passed, as did both API 36 mock device tests. Design checked the options sheet at OS font scale 2.0. The reviewed mock APK hash begins =13ac301173e3= and the real debug APK hash begins =b6e5e8a1c845=. Live SSH remains for the phone check.

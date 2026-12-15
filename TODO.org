@@ -87,9 +87,11 @@ Exercise [[./ARCHITECTURE.org::*Connection and state ownership][connection manag
 - Design follow-up from the 00/01 screenshot review :: Show role and activity in words on member rows. Avoid repeating header context where redundant and check long names beside the Owner badge at double text size.
 - [ ] At double text size, scale the Paused raid banner’s pause icon to about 1.2 em and centre it vertically on the first line so it remains recognisable.
 
-* DRAFT 08 Start work
+* DONE 08 Start work
 [[./specs/08-start-work.org][specs/08-start-work.org]]
 - UX questions (decided, defaults, open): [[./specs/08-start-work.org::*Open questions][Open questions]]
+- Phone MVP :: Prefill familiar projects and Configurations. Allow manual Configuration names and editable key/value options. Show the working path and explain that files can change there. Home defaults to no Raid. Invite presets the existing Raid. Defer new Worktrees, new Raids, the Task or Quick question choice and Role assignment during launch.
+- [ ] Show the Raid name in the Invite setup summary and hide bottom navigation while the keyboard is open.
 
 * DRAFT 09 Sharing a Server with other Clients
 [[./specs/09-sharing-a-server.org][specs/09-sharing-a-server.org]]
