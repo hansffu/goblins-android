@@ -14,6 +14,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
@@ -110,6 +113,7 @@ private fun KeepConnected(store: HostsStore) {
 internal fun ShellUi.HostsScreen(store: HostsStore, empty: () -> Unit) = Page("Hosts", footer = {
     Action("Add Host") { open(AddHost) }
 }) {
+    val large = LocalDensity.current.fontScale > 1.3f
     val rows by store.hosts.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var removing by remember { mutableStateOf<ServerEntry?>(null) }
@@ -128,13 +132,15 @@ internal fun ShellUi.HostsScreen(store: HostsStore, empty: () -> Unit) = Page("H
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                         Dot(if (host.live != null) lime else amber)
                         Column(Modifier.weight(1f)) {
-                            Label(entry.label, bold = true, size = 17)
-                            Label(entry.account, muted, 13)
+                            Text(plain(entry.label), fontWeight = FontWeight.SemiBold, fontSize = 17.sp, lineHeight = 21.sp)
+                            Text(plain(entry.account), color = muted, fontSize = 13.sp, lineHeight = 17.sp)
+                            if (large && host.live != null) Status(entry, host.connection)
                         }
-                        if (host.live != null) Status(entry, host.connection)
+                        if (!large && host.live != null) Status(entry, host.connection)
                     }
                     if (host.live != null) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Tag(count(host.goblins.size))
                             when {
                                 host.live?.mailbox == MailboxFreshness.LOADING -> Tag("Refreshing…")
@@ -154,7 +160,7 @@ internal fun ShellUi.HostsScreen(store: HostsStore, empty: () -> Unit) = Page("H
                             "Last contact ${DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(last.time))}\nLast known · ${count(last.goblins)}" +
                                 (last.waiting?.let { " · $it waiting" } ?: ""), color = muted)
                         Text("This phone can’t see its Goblins. They may still be running.")
-                        if (androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f) {
+                        if (large) {
                             Button({ store.manager.reconnect(entry.id) }, Modifier.fillMaxWidth()) { Text("Retry") }
                             NetworkButton(Modifier.fillMaxWidth())
                         } else {

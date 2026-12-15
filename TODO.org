@@ -85,7 +85,7 @@ Exercise [[./ARCHITECTURE.org::*Connection and state ownership][connection manag
 [[./specs/07-raids.org][specs/07-raids.org]]
 - UX questions (decided, defaults, open): [[./specs/07-raids.org::*Open questions][Open questions]]
 - Design follow-up from the 00/01 screenshot review :: Show role and activity in words on member rows. Avoid repeating header context where redundant and check long names beside the Owner badge at double text size.
-- [ ] At double text size, scale the Paused raid banner’s pause icon to about 1.2 em and centre it vertically on the first line so it remains recognisable.
+- [X] At double text size, scale the Paused raid banner’s pause icon to about 1.2 em and centre it vertically on the first line so it remains recognisable.
 
 * DONE 08 Start work
 [[./specs/08-start-work.org][specs/08-start-work.org]]
@@ -109,14 +109,15 @@ Exercise [[./ARCHITECTURE.org::*Connection and state ownership][connection manag
 - [X] Let the Human choose no Raid, a current Raid or a new named Raid on the selected Host. Keep the existing default of no Raid.
 - [X] Allow an optional Role, including when starting from Invite. Show the Raid name in setup and keep Run usable with the keyboard open.
 - [X] Reuse the generated client and existing launch flow. Check membership before messaging. Show partial outcomes without repeating a launch.
-- [ ] Remove navigation chevrons from selection-only rows in the Raid picker and use the pause icon for paused Raids.
+- [X] Remove navigation chevrons from selection-only rows in the Raid picker and use the pause icon for paused Raids.
 
 * DONE 12 Keep the phone layout stable during refresh
 - [X] Keep routine updates quiet and preserve content, scroll position and composer placement. Keep stale action guards and real connection warnings.
 
-* READY 13 Phone layout and readability
-- [ ] Hide incomplete Inbox counts on first load, use “Searching…” during initial search and check Send answer flicker without weakening stale action guards.
-- [ ] Consolidate remaining Host, Inbox, paused Raid and conversation display fixes from the reviews above. Verify the affected screens at normal and doubled text size.
+* DONE 13 Phone layout and readability
+- [X] Hide incomplete Inbox counts on first load, use “Searching…” during initial search and check Send answer flicker without weakening stale action guards.
+- [X] Consolidate remaining Host, Inbox, paused Raid and conversation display fixes from the reviews above. Verify the affected screens at normal and doubled text size.
+- API 36 verification on combined mock =d4544b88c691= passed =InboxStatesTest#emptyStatesAndHome=. Design approved the combined Hosts layout with Keep connected at double text size. Screenshots and test log are under =app/build/task-13/combined/=.
 
 * DONE 14 Background alerts on the Galaxy
 - [X] Investigate immediate disconnects separately from Android freezing a cached app.

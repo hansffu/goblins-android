@@ -90,7 +90,8 @@ internal fun Dot(color: Color) = Box(Modifier.size(9.dp).background(color, Circl
 internal fun Chevron() = Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(20.dp), tint = muted)
 
 @Composable
-internal fun Tabs(inbox: Boolean, count: Int, select: (Boolean) -> Unit) {
+internal fun Tabs(inbox: Boolean, state: Overview, select: (Boolean) -> Unit) {
+    val count = if (state.loadingMailbox) 0 else state.waiting.size
     HorizontalDivider()
     NavigationBar(containerColor = panel, windowInsets = WindowInsets(0)) {
         for (isInbox in listOf(false, true)) {

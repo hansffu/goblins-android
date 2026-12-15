@@ -13,8 +13,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -106,7 +104,6 @@ private fun ShellUi.Queue(model: InboxModel, notifications: Notifications?) {
         delay(3000)
         leaving.remove(key)
     }
-    val chips = rememberScrollState()
     key(filter) {
         Page {
             Heading("Inbox")
@@ -114,13 +111,12 @@ private fun ShellUi.Queue(model: InboxModel, notifications: Notifications?) {
             if (state.hosts.isEmpty()) return@Page NoHosts()
             if (state.connected.isEmpty()) return@Page NoConnection()
             val questions = state.waiting.count { it.conversation != null }
-            Row(Modifier.drawWithContent {
-                drawContent()
-                if (chips.canScrollForward) drawRect(Brush.horizontalGradient(
-                    listOf(Color.Transparent, palette.background), size.width - 28.dp.toPx(), size.width))
-            }.horizontalScroll(chips), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                for ((type, label) in listOf(Filter.QUESTIONS to "Questions $questions",
-                    Filter.REQUESTS to "Host requests ${state.waiting.size - questions}", Filter.DONE to "Done")) {
+            val questionLabel = if (state.loadingMailbox) "Questions" else "Questions $questions"
+            val requests = state.waiting.size - questions
+            val requestLabel = if (state.loadingMailbox && requests == 0) "Host requests" else "Host requests $requests"
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                for ((type, label) in listOf(Filter.QUESTIONS to questionLabel,
+                    Filter.REQUESTS to requestLabel, Filter.DONE to "Done")) {
                     FilterChip(filter == type, { filter = type.takeUnless { filter == it } },
                         { Label(label, if (filter == type) lime else muted, 13) },
                         colors = FilterChipDefaults.filterChipColors(selectedContainerColor = greenTint))
@@ -134,7 +130,7 @@ private fun ShellUi.Queue(model: InboxModel, notifications: Notifications?) {
                 for (done in state.done) DoneRow(done, now, model)
                 return@Page
             }
-            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            if (!state.loadingMailbox) FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 val total = state.waiting.size
                 val title = when {
                     filter == null -> "BLOCKING ON YOU · $total"
@@ -282,10 +278,10 @@ private fun ShellUi.Origin(goblin: Goblin) {
             Icon(painterResource(R.drawable.server), null, Modifier.size(with(LocalDensity.current) { 13.sp.toDp() }), blue)
             Text(plain(host), color = blue, fontSize = 12.sp, lineHeight = 16.sp)
         }
-        goblin.project?.let { Text("› ${plain(it.projectName)}", color = muted, fontSize = 12.sp, lineHeight = 16.sp) }
-        goblin.branch?.let { Text("› ${plain(it)}", color = muted, fontSize = 12.sp, lineHeight = 16.sp,
-            fontFamily = FontFamily.Monospace) }
         goblin.raid?.let { Text("· ${plain(it.name)}", color = muted, fontSize = 12.sp, lineHeight = 16.sp) }
+        goblin.project?.let { Label("› ${it.projectName}", muted, 12) }
+        goblin.branch?.let { Text("› ${plain(it)}", color = muted, fontSize = 12.sp, lineHeight = 16.sp,
+            maxLines = 1, overflow = TextOverflow.Ellipsis, fontFamily = FontFamily.Monospace) }
     }
 }
 

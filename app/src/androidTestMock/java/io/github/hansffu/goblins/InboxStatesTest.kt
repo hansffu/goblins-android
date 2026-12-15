@@ -34,7 +34,7 @@ class InboxStatesTest {
 
     @After fun stop() { manager.close(); scope.cancel() }
 
-    private fun mount(double: Boolean = false) {
+    private fun mount(double: Boolean = false, initialLabel: String = "Questions 2") {
         compose.setContent {
             val live by manager.connections.collectAsState()
             val state = current.value ?: Overview(listOf(entry), live)
@@ -52,12 +52,12 @@ class InboxStatesTest {
                                 }
                             }
                         }
-                        Tabs(!home.value, state.waiting.size) {}
+                        Tabs(!home.value, state) {}
                     }
                 }
             }
         }
-        await("Questions 2")
+        await(initialLabel)
     }
 
     private fun await(label: String, timeout: Long = 8000) = compose.waitUntil(timeout) {
@@ -264,6 +264,22 @@ class InboxStatesTest {
         capture("read")
     }
 
+    @Test fun coldInboxHidesIncompleteCounts() {
+        compose.waitUntil(8000) { manager.overview().waiting.size == 3 }
+        val live = manager.connections.value.getValue(entry.id) as Connection.Live
+        val cold = live.copy(mailbox = MailboxFreshness.LOADING, conversations = emptyList(), requests = emptyList())
+        current.value = Overview(listOf(entry), mapOf(entry.id to cold))
+        mount(initialLabel = "Questions")
+        compose.onNodeWithText("Host requests").assertExists()
+        compose.onNodeWithText("Updating Inbox…").assertExists()
+        compose.onNodeWithText("BLOCKING ON YOU", substring = true).assertDoesNotExist()
+        compose.onNodeWithTag("inbox-badge", useUnmergedTree = true).assertDoesNotExist()
+        capture("cold")
+        current.value = null
+        await("Questions 2")
+        compose.onNodeWithText("BLOCKING ON YOU · 3").assertExists()
+    }
+
     @Test fun refreshDoesNotInferMissingConversations() {
         mount()
         val live = manager.connections.value.getValue(entry.id) as Connection.Live
@@ -287,8 +303,11 @@ class InboxStatesTest {
             send.assertIsEnabled()
             Assert.assertEquals(positions, listOf(heading, option, send).map { it.getUnclippedBoundsInRoot() })
         }
-        val loading = live.copy(mailbox = MailboxFreshness.LOADING, conversations = emptyList(), requests = emptyList())
+        val loading = live.copy(mailbox = MailboxFreshness.LOADING, conversations = emptyList())
         show(loading)
+        compose.onNodeWithText("Questions").assertExists()
+        compose.onNodeWithText("Host requests 1").assertExists()
+        compose.onNodeWithText("BLOCKING ON YOU", substring = true).assertDoesNotExist()
         capture("loading")
         compose.onNodeWithText("Updating Inbox…").assertExists()
         compose.onNodeWithText("Conversation unavailable").assertDoesNotExist()
@@ -299,7 +318,7 @@ class InboxStatesTest {
         search.value = true
         show(loading)
         compose.onNode(hasSetTextAction()).performTextInput("zznomatch")
-        compose.onNodeWithText("Updating conversations…").assertExists()
+        compose.onNodeWithText("Searching…").assertExists()
         capture("search-loading")
         show(live.copy(mailbox = MailboxFreshness.STALE))
         compose.onNodeWithText("No matches on connected Hosts").assertExists()

@@ -65,7 +65,7 @@ class RequestStatesTest {
                                     }
                                 }
                             }
-                            if (screen !is Review) Tabs(true, state.waiting.size) {}
+                            if (screen !is Review) Tabs(true, state) {}
                         }
                     }
                 }

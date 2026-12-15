@@ -198,7 +198,7 @@ private fun Shell(state: Overview, store: HostsStore, delivery: Intent?, consume
                     }
                 }
                 if (!reviewing && (!inChat || WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) == 0))
-                    Tabs(current, state.waiting.size) { inbox = it }
+                    Tabs(current, state) { inbox = it }
             }
         }
     }

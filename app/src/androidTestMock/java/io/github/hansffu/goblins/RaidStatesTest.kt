@@ -53,7 +53,7 @@ class RaidStatesTest {
                                     }
                                 }
                             }
-                            Tabs(false, state.waiting.size) {}
+                            Tabs(false, state) {}
                         }
                     }
                 }

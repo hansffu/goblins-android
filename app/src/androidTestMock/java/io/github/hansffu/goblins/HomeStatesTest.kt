@@ -44,7 +44,7 @@ class HomeStatesTest {
                 Surface(Modifier.fillMaxSize(), color = palette.background) {
                     Column(Modifier.safeDrawingPadding()) {
                         Box(Modifier.weight(1f)) { ShellUi(state, {}, {}).HomeScreen {} }
-                        Tabs(false, state.waiting.size) {}
+                        Tabs(false, state) {}
                     }
                 }
             }

@@ -8,6 +8,7 @@ import androidx.compose.material3.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.text.style.LineBreak
@@ -118,11 +119,7 @@ internal fun ShellUi.RaidScreen(route: RaidPage, model: RaidModel) = Page("Raid"
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val former = roster.formerOwner?.let(host::identity)?.agentName
             val subject = former?.let { "${plain(it)}, the Raid owner," } ?: "The Raid owner"
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Icon(painterResource(R.drawable.paused), null, Modifier.padding(top = 3.dp), tint = amber)
-                Text("$subject left. Members keep running but can’t message each other until you pick a new owner.",
-                    color = amber)
-            }
+            PausedNotice("$subject left. Members keep running but can’t message each other until you pick a new owner.")
             Button({ ask(PromptKind.PICK) }, Modifier.fillMaxWidth()) { Text("Pick a new owner") }
             Danger("Dissolve") { ask(PromptKind.DISSOLVE) }
             Danger("Stop Members") { ask(PromptKind.STOP) }
@@ -262,4 +259,17 @@ internal fun ShellUi.RaidActivity(route: ActivityPage, model: RaidModel) {
 internal fun RaidActivityLabel(activity: Activity?) {
     if (activity == null || activity == Activity.UNKNOWN) Text("Status unknown", color = muted, fontSize = 13.sp)
     else ActivityLabel(activity)
+}
+
+@Composable
+internal fun PausedNotice(message: String) {
+    val style = MaterialTheme.typography.bodyLarge
+    val density = LocalDensity.current
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Icon(painterResource(R.drawable.paused), null, tint = amber,
+            modifier = Modifier.size(
+                width = with(density) { (style.fontSize * 1.2f).toDp() },
+                height = with(density) { style.lineHeight.toDp() }))
+        Text(message, color = amber, style = style)
+    }
 }

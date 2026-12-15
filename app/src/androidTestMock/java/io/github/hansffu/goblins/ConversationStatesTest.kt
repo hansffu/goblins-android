@@ -62,7 +62,7 @@ class ConversationStatesTest {
                                 }
                             }
                             if (WindowInsets.ime.getBottom(LocalDensity.current) == 0 || screen is Profile)
-                                Tabs(false, overview.waiting.size) {}
+                                Tabs(false, overview) {}
                         }
                     }
                 }
@@ -117,6 +117,26 @@ class ConversationStatesTest {
         compose.waitUntil(5000) { live.conversations.first().status == "open" }
     }
 
+    @Test fun selectedAnswerStaysVisibleButCannotSendWhileStale() {
+        mount()
+        val snapshot = live
+        fixture = snapshot
+        tap("SQLite in-memory")
+        val answer = text("Send answer").performScrollTo().assertIsEnabled()
+        val bounds = answer.getUnclippedBoundsInRoot()
+        capture("selected")
+        fixture = snapshot.copy(mailbox = MailboxFreshness.STALE)
+        answer.assertIsNotEnabled()
+        Assert.assertEquals(bounds, answer.getUnclippedBoundsInRoot())
+        capture("selected-stale")
+        answer.performTouchInput { click() }
+        compose.waitForIdle()
+        Assert.assertEquals(0, fake.sends)
+        fixture = snapshot
+        answer.assertIsEnabled()
+        Assert.assertEquals(bounds, answer.getUnclippedBoundsInRoot())
+    }
+
     @Test fun refreshKeepsDraftAndHistoryInPlace() {
         mount()
         val snapshot = live
@@ -165,6 +185,7 @@ class ConversationStatesTest {
         await("Already answered · Draft kept")
         text("Use the test database").assertExists()
         text("Send answer").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Remove reply link").assertExists()
         val answered = live
         fixture = answered.copy(mailbox = MailboxFreshness.STALE)
         text("Already answered · Draft kept").assertExists()

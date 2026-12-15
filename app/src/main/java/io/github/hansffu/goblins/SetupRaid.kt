@@ -3,6 +3,9 @@
 package io.github.hansffu.goblins
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -103,13 +106,16 @@ private fun RaidSheet(current: RaidChoice, rosters: List<Roster>, project: Strin
     val active = rosters.singleOrNull { it.raid.id == selected?.id }?.raid
     val valid = if (creating) error == null else selected == null || active?.paused == false
     ChoiceSheet("Raid", valid, close, { choose(if (creating) RaidChoice(newName = name) else RaidChoice(active)) }) {
-        @Composable fun option(label: String, checked: Boolean, select: () -> Unit) {
-            Link(select, if (checked) greenTint else raised) {
-                Text(label, Modifier.weight(1f))
-                if (checked) Text("✓", color = lime)
+        @Composable fun option(checked: Boolean, select: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+            Row(Modifier.fillMaxWidth().background(if (checked) greenTint else raised)
+                .selectable(checked, role = Role.RadioButton, onClick = select)
+                .heightIn(min = 56.dp).padding(horizontal = 13.dp, vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f), content = content)
+                RadioButton(checked, onClick = null)
             }
         }
-        option("No Raid", !creating && selected == null) { creating = false; selected = null }
+        option(!creating && selected == null, { creating = false; selected = null }) { Text("No Raid") }
         if (selected != null && active == null && !creating) Text("${plain(selected!!.name)} · No longer available", color = amber)
         for (item in rosters) {
             val raid = item.raid
@@ -118,17 +124,14 @@ private fun RaidSheet(current: RaidChoice, rosters: List<Roster>, project: Strin
             if (raid.paused) {
                 Column(Modifier.fillMaxWidth().background(raised).padding(13.dp)) {
                     Text(plain(raid.name), color = lime)
-                    Text("Ⅱ Paused · Pick a new owner first.", color = amber)
+                    PausedNotice("Paused · Pick a new owner first.")
                 }
-            } else Link({ selected = raid; creating = false }, if (checked) greenTint else raised) {
-                Column(Modifier.weight(1f)) {
-                    Text(plain(raid.name), color = lime, fontWeight = FontWeight.Bold)
-                    Text("● Active · $count " + if (count == 1) "member" else "members", color = muted)
-                }
-                if (checked) Text("✓", color = lime)
+            } else option(checked, { selected = raid; creating = false }) {
+                Text(plain(raid.name), color = lime, fontWeight = FontWeight.Bold)
+                Text("● Active · $count " + if (count == 1) "member" else "members", color = muted)
             }
         }
-        option("New Raid…", creating) { creating = true; selected = null }
+        option(creating, { creating = true; selected = null }) { Text("New Raid…") }
         if (creating) OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), singleLine = true,
             label = { Text("Raid name") }, isError = error != null,
             supportingText = { Text(error ?: "The new Goblin will own this Raid.") })

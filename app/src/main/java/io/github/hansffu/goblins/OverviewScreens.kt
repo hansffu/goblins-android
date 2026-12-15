@@ -82,7 +82,7 @@ private fun ShellUi.HomeContent(showInbox: () -> Unit) = Page {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.weight(1f)) { Heading("Goblins") }
         val count = state.waiting.size
-        if (count > 0) Box(Modifier.heightIn(min = 48.dp).clickable(role = Role.Button, onClick = showInbox),
+        if (!state.loadingMailbox && count > 0) Box(Modifier.heightIn(min = 48.dp).clickable(role = Role.Button, onClick = showInbox),
             contentAlignment = Alignment.Center) {
             Row(Modifier.background(goldTint, CircleShape).padding(12.dp, 7.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {

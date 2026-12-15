@@ -5,7 +5,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.unit.sp
 import io.github.hansffu.goblins.domain.*
 
 @Composable
@@ -24,7 +26,7 @@ internal fun ShellUi.SearchScreen() = Page("Search") {
             for (g in matches.goblins) Link({ open(state.profile(g.id)) }) {
                 Column(Modifier.weight(1f)) {
                     Label(g.agentName, bold = true)
-                    ContextLine(g, state.host(g.id).entry.label)
+                    SearchContext(g, state.host(g.id).entry.label)
                 }
             }
         }
@@ -34,8 +36,9 @@ internal fun ShellUi.SearchScreen() = Page("Search") {
         Label("CONVERSATIONS", muted, 12, true)
         Panel { matches.threads.forEach { ConversationLink(it) } }
     }
-    if (matches.goblins.isEmpty() && matches.projects.isEmpty() && matches.threads.isEmpty())
-        Text(if (state.loadingMailbox) "Updating conversations…" else "No matches on connected Hosts")
+    if (state.loadingMailbox) Text("Searching…", color = muted)
+    else if (matches.goblins.isEmpty() && matches.projects.isEmpty() && matches.threads.isEmpty())
+        Text("No matches on connected Hosts")
 }
 
 @Composable
@@ -46,7 +49,7 @@ internal fun ShellUi.ConversationLink(thread: Conversation) {
         Column(Modifier.weight(1f)) {
             Label(thread.subject.ifBlank { "Conversation" }, bold = true)
             Label(g.agentName, muted, 13)
-            ContextLine(g, host.entry.label)
+            SearchContext(g, host.entry.label)
         }
     }
 }
@@ -58,8 +61,15 @@ private fun ShellUi.ProjectList(items: List<ItemId>, raid: String? = null) {
         for (id in items) Link({ open(Setup(id.entry, state.instance(id), id.remote, raid)) }) {
             Column(Modifier.weight(1f)) {
                 Label(id.projectName, bold = true)
-                Label("${state.host(id).entry.label} · ${id.remote}", muted, 12)
+                Text(plain("${state.host(id).entry.label} · ${id.remote}"), color = muted, fontSize = 12.sp, lineHeight = 16.sp)
             }
         }
     }
+}
+
+@Composable
+private fun SearchContext(goblin: Goblin, host: String) {
+    val full = goblin.context(host)
+    Text(full, Modifier.clearAndSetSemantics { contentDescription = full },
+        color = muted, fontSize = 12.sp, lineHeight = 16.sp)
 }

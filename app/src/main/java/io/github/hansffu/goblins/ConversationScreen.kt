@@ -123,7 +123,8 @@ internal fun ShellUi.ConversationScreen(route: ThreadPage, model: ConversationMo
     val latest = thread.latest?.id?.remote
     val draft = model.draft(route)
     val sending = model.sending[route]
-    val enabled = model.ready && running && current && sending == null && route !in model.accepted
+    val available = model.ready && running && sending == null && route !in model.accepted
+    val enabled = available && current
     val focus = remember { FocusRequester() }
     val list = rememberLazyListState()
     val scope = rememberCoroutineScope()
@@ -274,8 +275,9 @@ internal fun ShellUi.ConversationScreen(route: ThreadPage, model: ConversationMo
                     }
                     if (message.fromHuman) Human(message.body, if (message.read) "Read" else "Sent", message.createdAt, history.getOrNull(parent)?.body)
                     else if (message.question) Question(g, thread, message, running,
-                        enabled && draft.body.isEmpty() && unknown.none { it.parent == message.id.remote },
-                        { reply(message) }) { answer ->
+                        available && draft.body.isEmpty() && unknown.none { it.parent == message.id.remote },
+                        current, host.live?.mailbox == MailboxFreshness.STALE,
+                        words = { reply(message) }) { answer ->
                         submit(draft.copy(body = answer, parent = message.id.remote, seen = seen, suggestion = true))
                     } else Panel {
                         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -373,8 +375,9 @@ private fun Human(body: String, status: String, time: Long? = null, quote: Strin
 }
 
 @Composable
-private fun Question(g: Goblin, thread: Conversation, message: Message, running: Boolean, enabled: Boolean,
-                     words: () -> Unit, send: (String) -> Unit) {
+private fun Question(g: Goblin, thread: Conversation, message: Message, running: Boolean, available: Boolean,
+                     current: Boolean, refreshing: Boolean, words: () -> Unit, send: (String) -> Unit) {
+    val enabled = available && current
     val answer = thread.answerTo(message)
     val active = running && thread.activeQuestion() == message
     var choice by rememberSaveable(message.id.remote, active) { mutableStateOf<String?>(null) }
@@ -430,7 +433,10 @@ private fun Question(g: Goblin, thread: Conversation, message: Message, running:
                     contentPadding = PaddingValues(12.dp)) { Text("Answer in words", color = palette.onSurface) }
                 if (options.isNotEmpty()) Button({ choice?.let(send) }, wide.heightIn(min = 48.dp),
                     contentPadding = PaddingValues(12.dp), enabled = enabled && choice != null,
-                    colors = ButtonDefaults.buttonColors(containerColor = amber, disabledContentColor = muted)) {
+                    colors = if (available && refreshing && choice != null) ButtonDefaults.buttonColors(
+                        containerColor = amber, disabledContainerColor = amber.copy(alpha = .65f),
+                        disabledContentColor = palette.background)
+                    else ButtonDefaults.buttonColors(containerColor = amber, disabledContentColor = muted)) {
                     Text("Send answer")
                 }
             }
