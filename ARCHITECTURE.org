@@ -42,6 +42,8 @@ Use a single Activity, Jetpack Compose, a custom Material 3 theme and type-safe 
 
 * Protocol and generation
 
+Prefer the newest JVM target supported by the pinned Nix JDK and Android build tools. Upgrade early and keep Java and Kotlin targets aligned across modules.
+
 Vendor [[https://github.com/hansffu/goblins/blob/master/libs/api/schema/host.openrpc.json][host.openrpc.json]] and [[https://github.com/hansffu/goblins/blob/master/libs/api/schema/common.json][common.json]] from the same upstream commit in =protocol/schema/= and record its SHA in =upstream-revision=. Update them together in an explicit, reviewable change. Generation reads local inputs only.
 
 Run the project-owned =:protocol:generateGoblinsRpc= task before compilation. Generate deterministic Kotlin into the build directory. Resolve references across files and account for Goblins extensions such as =x-params-schema= and =x-notifications=. Generate typed calls, parameters, results, enums, tagged unions, kotlinx.serialization codecs, notifications and method and error identifiers. Fail generation with the schema location for unsupported constructs. Test omission versus null, unsigned counters and added result fields.
