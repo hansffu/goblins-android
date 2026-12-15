@@ -1,0 +1,166 @@
+#+TITLE: 04 Goblin and conversations
+#+STARTUP: showall
+
+Status: DRAFT. Tracked in [[../TODO.org][TODO.org]].
+
+* Purpose
+
+Two screens: the *Goblin* screen, which lists one Goblin's conversations with the Human, and the *Conversation* screen, where the Human reads, answers questions, asks for progress and resolves.
+
+A conversation here is always between the Human and one Goblin. Messages that Goblins send each other are not conversations with the Human; they are followed under the Raid's Activity (spec 07).
+
+Terms are used as defined in the [[../GLOSSARY.md][Android glossary]] and the [[https://github.com/hansffu/goblins/blob/master/GLOSSARY.md][Goblins glossary]]. Read, Answered and Unblocked are as defined in spec 03, Definitions.
+
+* User stories
+
+1. As the Human, I can see all my conversations with a Goblin, with the ones that need me first, and find an older one again.
+2. As the Human, I can answer a Goblin's question by picking one of its suggested answers or by writing my own.
+3. As the Human, I can ask a Goblin how it's getting on by writing to it in an existing conversation, and tell it to stop reporting the same way.
+4. As the Human, I can start a new conversation with a Goblin.
+5. As the Human, I can tell whether my message reached the Server and whether the Goblin has read it.
+6. As the Human, I can resolve a conversation that's done and reopen it later.
+7. As the Human, I never answer a question I haven't seen.
+8. As the Human, when a Goblin is waiting for me somewhere the app can't help with, such as a prompt in its Terminal, I'm told so instead of left wondering.
+
+* Screens
+
+** Goblin
+
+#+CAPTION: Goblin: three open conversations, five resolved.
+[[./screenshots/goblin.png]]
+
+Opened from a Goblin row on Home (spec 02).
+
+- Header: back, Goblin options: *Stop* and *Open Raid* (Open question 1).
+- Agent name, Goblin activity (agent Goblins only, spec 00).
+- Context chips: Host, project, branch, Raid (spec 00).
+- Role and Configuration ("backend · claude-code").
+- *New conversation*.
+- *Open* conversations: those counted in the Human's queue first, oldest wait first, then the rest by latest message. Each row shows the subject, the time of the last message, a preview of it, and separate markers:
+  - whether the Human owes a reply, that is whether the conversation is counted in the Human's queue under spec 03's removal rule ("Your reply");
+  - the Server's status of the conversation when it is blocking ("Blocking"), shown even after the Human's reply until the Goblin unblocks it;
+  - and the number of unread messages, when above zero.
+- *Resolved* conversations, folded behind *Show*, each with *Reopen*.
+- A link to the Raid's Activity for messages between this Goblin and other Members.
+
+** Conversation
+
+#+CAPTION: Conversation with a structured question awaiting reply.
+[[./screenshots/conversation.png]]
+
+/MISSING ASSET: delivery states, the unseen-message prompt, the waiting outside the app notice and New conversation have no artboards; flagged for UX review./
+
+Opened from the Goblin screen, an Inbox card (spec 03) or a notification (spec 06).
+
+- Header: back, subject, "Goblin · activity", *Resolve*, *More*.
+- Context chips under the header.
+- Messages, oldest at the top, the Human's on one side and the Goblin's on the other. Goblin messages are rendered as described in spec 10.
+- *Structured question* card, when the Goblin asked one:
+  - "Question" and, if it is blocking, "Blocking".
+  - The question.
+  - Suggested answers, each with an optional explanation. The answer the Goblin recommends is marked as the Goblin's recommendation.
+  - *Answer in words* (moves focus to the message field, replying to this question) and *Send answer*.
+- Footer: "Replying to …" when the reply is tied to a message, the message field ("Message api-refactor") and *Send*.
+
+Differs from the canvas:
+- The canvas pre-selects the suggested answer, so *Send answer* sends the Goblin's choice with one tap. In this spec nothing is pre-selected (decided by the Human, 15 Dec; Open question 3).
+- The canvas labels the recommendation "Suggested." It is the Goblin's suggestion, which is untrusted content (spec 10), so this spec labels it "api-refactor suggests".
+- The header's "1 of 3 open" is dropped (Open question 4).
+- On the Goblin artboard the Resolved section shows a row although it is folded behind *Show*; in this spec, folded means no rows until *Show*.
+- The canvas row preview "You: Let's keep thiserror for now." is the Human's own message; spec 10 requires it to carry the Human's sign, not just the word "You".
+- Delivery and read state of the Human's messages, the unseen-message guard and the "waiting outside the app" notice are not on the canvas.
+
+* UX acceptance criteria
+
+Goblin screen:
+- [ ] Shows every conversation between the Human and this Goblin that the Server still keeps: open ones listed, resolved ones folded.
+- [ ] Open conversations counted in the Human's queue (spec 03 removal rule) are listed first, oldest wait first; the rest follow by latest message.
+- [ ] "Your reply" and "Blocking" are separate markers. A conversation can be Blocking on the Server without owing a reply (after the Human's reply was accepted, spec 03), and the row shows exactly that.
+- [ ] Each row shows the subject, a one-line plain-text preview of the last message, its time, and the unread count when above zero.
+- [ ] Resolved conversations can be shown and reopened from the list.
+- [ ] A link leads to the Raid's Activity for this Goblin's messages with other Members, when it is in a Raid.
+
+Reading:
+- [ ] Opening a conversation marks the Goblin's messages in it read, for every Client (spec 09). Reading never counts as answering.
+- [ ] New messages appear in an open conversation without any action. If the Human has scrolled up, a "New messages" marker appears instead of moving the view.
+
+Answering a structured question:
+- [ ] The Human can answer by picking a suggested answer and sending, or by writing their own reply with *Answer in words*.
+- [ ] The Goblin's recommended answer is marked as coming from the Goblin.
+- [ ] No answer is pre-selected, including the Goblin's recommendation, so *Send answer* is disabled until the Human picks one (decided 15 Dec). The recommendation stays visibly labelled as the Goblin's, without being selected.
+- [ ] A sent answer appears in the conversation as the Human's message, tied to the question, showing the answer chosen.
+- [ ] Once answered, the question card shows the answer and no longer offers choices, unless the Goblin asks again.
+
+Messages the Human hasn't seen (same rule as spec 03):
+- [ ] If the Goblin writes after the Human last saw the conversation and before a reply is sent, the new message appears and the app asks whether to send the reply as written, edit it, or discard it.
+- [ ] Suggested answers belong to one question. If a newer question replaces it, the old answers can no longer be sent.
+
+Writing and delivery:
+- [ ] The Human can send a message in any open or blocking conversation.
+- [ ] Each of the Human's messages shows exactly one delivery state:
+
+      | State       | Meaning                                                      | Human can |
+      |-------------+--------------------------------------------------------------+-----------|
+      | Sending     | The phone is sending it                                      | Wait      |
+      | Sent        | The Server accepted it                                       |           |
+      | Read        | There is evidence the Goblin read it                         |           |
+      | Not sent    | The Server refused it, or it never left the phone            | Retry, edit, delete |
+      | Unconfirmed | Sent, with no evidence yet of whether the Server accepted it | Wait      |
+
+- [ ] /Read/ is shown only with evidence from the Server that the Goblin read the message; otherwise the message stays /Sent/. Nothing claims the Goblin acted on a message.
+- [ ] /Unconfirmed/ ([[../GLOSSARY.md][Android glossary]]) ends only on evidence: the Server shows the message (/Sent/) or confirms it refused it (/Not sent/). A reconnection on its own, or a missing receipt, is not evidence of failure, so the message stays /Unconfirmed/ and says so.
+- [ ] An /Unconfirmed/ message never offers *Retry*. (Whether an explicit "Send again" can ever be offered depends on architect question 5.)
+- [ ] Retrying a /Not sent/ message never makes the Goblin receive the same reply twice.
+- [ ] While its Server is not connected, an /Unconfirmed/ reply does not change the needs-you count; the conversation keeps showing it as /Unconfirmed/.
+- [ ] A message that is /Not sent/ or /Unconfirmed/ keeps its text; leaving the screen keeps an unsent draft per conversation.
+- [ ] A reply can be tied to a specific message ("Replying to …"), and the tie can be removed before sending.
+
+Starting a conversation:
+- [ ] *New conversation* (and *Message* on a member sheet, spec 07) is offered for every Goblin the Server lets the Human message, whether or not its Configuration took a first message at Run (spec 08); the two are separate (architect question 7).
+- [ ] *New conversation* asks for the message, and proposes a subject from its first line that the Human can change (Open question 2), and opens the new conversation once the Server has accepted it.
+
+Resolving and reopening:
+- [ ] *Resolve* resolves the conversation for every Client.
+- [ ] For a conversation that is counted in the Human's queue, *Resolve* first says the Goblin is waiting for an answer and asks to confirm (Open question 5).
+- [ ] A resolved conversation can be reopened from the Goblin screen and from its own header.
+- [ ] A new message from either side in a resolved conversation reopens it, and the app shows that it was reopened.
+
+Waiting outside the app (Open question 6; needs architect question 3):
+- [ ] When an agent Goblin's activity is /waiting for you/, the Human's queue holds nothing from it, and none of its conversations is still Blocking after a reply from the Human, the Goblin screen says what the app knows: "api-refactor reports it's waiting for you, but nothing from it is waiting here. It may be waiting at its Terminal."
+- [ ] The notice never says the Human must use a computer, and disappears as soon as any of its conditions stops holding.
+
+Goblin no longer running:
+- [ ] A conversation with a Goblin that has stopped stays readable for as long as the Server keeps its messages. The message field says the Goblin isn't running, and sending is disabled. Its open items leave the Inbox (spec 03).
+- [ ] When the Server no longer keeps older messages of a conversation, the conversation says so at its top instead of looking complete.
+
+* Behaviour alongside other Clients
+
+- Read state, replies, resolving and reopening done in Emacs or the CLI show up on the phone live, the same as the phone's own.
+- If another Client answers while the Human has the conversation open, the answer appears, the question card updates, and anything the Human was writing stays as a draft; sending it later goes through the unseen-message guard.
+- Spec 09 holds the rules common to every screen.
+
+* Out of scope
+
+- Terminal attach and snapshots (deferred in the design doc).
+- Messages between Goblins (spec 07, Raid Activity).
+- How Goblin content is rendered and protected (spec 10).
+- Asking for automatic progress updates: progress is asked for in the conversation, and the design doc rejected "Ask for update" buttons and follow toggles.
+
+* Open questions
+
+For the Human (UX):
+1. /Default (designer, 15 Dec), revisit in the task:/ *Goblin options.* *Stop* (with a confirmation naming the Goblin and its Host, saying its conversations stay readable while the Server keeps them) and *Open Raid*. Resume, moving between Raids and Roles are elsewhere or out of scope.
+2. /Default (designer, 15 Dec), revisit in the task:/ *Subject of a new conversation.* The app proposes one from the first line of the message; the Human can change it before sending.
+3. /Decided 15 Dec: nothing is pre-selected; the Human always picks, then sends. The Human's reason: pre-selection makes no sense on a touch screen./
+4. /Default (designer, 15 Dec), revisit in the task:/ *"1 of 3 open" in the header.* Dropped; the Goblin screen lists the open conversations.
+5. /Default (designer, 15 Dec), revisit in the task:/ *Resolve while a reply is owed.* Allowed after a confirmation: "api-refactor is waiting for your answer. Resolve anyway?"
+6. /Default (designer, 15 Dec), revisit in the task:/ *Waiting outside the app.* Keep the notice, as specified, where the Server makes it possible (architect question 3).
+
+For the architect:
+1. Whether the app can tell the Goblin read a message (for /Read/), separate from the Server accepting it.
+2. Whether a new message in a resolved conversation reopens it on the Server, or only in the app.
+3. Whether the app can tell that a Goblin waiting for the Human has nothing in the Human's queue, for the "waiting outside the app" notice.
+4. How a structured answer is sent, so it is tied to its question and can be shown as the answer chosen.
+5. How the phone learns whether an /Unconfirmed/ message arrived, and how a retry avoids a duplicate reply.
+6. How the app tells that the Server no longer keeps older messages of a conversation (bounded retention).
+7. Whether the Server says which Goblins the Human can message later, separately from whether a Configuration accepts a first message at Run.

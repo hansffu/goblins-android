@@ -1,0 +1,132 @@
+#+TITLE: 05 Host request approval
+#+STARTUP: showall
+
+Status: DRAFT. Tracked in [[../TODO.org][TODO.org]].
+
+* Purpose
+
+How the Human decides a Host request on the phone: from an Inbox card, from a notification, or on a full review screen. A Host request is something a Goblin asks of its Host that the Human decides, which is different from a question in a conversation ([[https://github.com/hansffu/goblins/blob/master/GLOSSARY.md][Goblins glossary]]; spec 03).
+
+Host requests come in five kinds. They carry very different risk, and a Host command, which runs on the Host outside any Sandbox, gets the most friction.
+
+* User stories
+
+1. As the Human, I can approve or deny a low-risk Host request in a tap, from the Inbox or a notification, without opening anything.
+2. As the Human, before approving a Host command I see exactly what will run, where, as which account, and why the Goblin says it needs it, and I can't approve it by accident.
+3. As the Human, when I deny a request I can tell the Goblin why.
+4. As the Human, after approving I can see what came of it: whether the package arrived, the port is forwarded, the command finished.
+5. As the Human, when I lose contact right after deciding, or someone decided in another Client first, I find out what actually happened instead of guessing or deciding twice.
+6. As the Human, I can look back at what I decided, under *Done* in the Inbox (spec 03).
+
+* Kinds of Host request
+
+| Kind              | What the card names            | Decide from a card or notification? |
+|-------------------+--------------------------------+-------------------------------------|
+| Package           | The package (=pandoc=)         | Yes (design doc)                    |
+| Port forward      | The port and direction (=:5173=) | Yes (design doc)                  |
+| Docker access     | The Scope's Docker engine      | No: *Review* only                   |
+| Dev shell refresh | The project                    | No: *Review* only                   |
+| Host command      | The command, cut short         | Never: *Review* only                |
+
+* Screens
+
+** Host command review
+
+#+CAPTION: Host command review.
+[[./screenshots/host-command-review.png]]
+
+Opened from an Inbox card (spec 03) or a notification (spec 06).
+
+- Header: close, "Host request", the Host.
+- Kind label "Host command" and a headline naming the Goblin and the Host ("frontend wants to run a command on hetzner-1").
+- Context chips: Host, project, branch, Raid (spec 00).
+- Warning: it runs on the Host as the Human's account, outside the Sandbox.
+- *Command*: the exact command in a monospaced block, with its working directory and timeout.
+- *Reason given by the Goblin*, labelled /unverified/.
+- *Tell frontend why if I deny*: when checked, a field for the reason.
+- *Hold to approve once* and *Deny*.
+
+Differs from the canvas:
+- The warning says "as your user". The Glossary avoids "user"; this spec names the account ("as dev on hetzner-1").
+- After deciding, the canvas shows nothing; this spec adds the outcome.
+
+** Other kinds
+
+/MISSING ASSET: no canvas artboard for the review screen of a Package, Port forward, Docker access or Dev shell refresh request; flagged for UX review (Open question 5)./ The Inbox card is in =screenshots/inbox.png= (spec 03).
+
+Each kind's review screen has the same structure as the Host command review (headline, context chips, what is asked, reason labelled unverified, deny with reason, decide buttons) with the friction its kind gets (Open question 1).
+
+* Outcome of a decision
+
+Once the Server confirms a decision, the item leaves the Human's queue (spec 03). The review screen, if open, shows what happened:
+
+| State        | Meaning                                                                                  |
+|--------------+------------------------------------------------------------------------------------------|
+| Deciding     | The phone is sending the decision                                                        |
+| Unconfirmed  | The phone sent it but has no evidence yet of whether the Server accepted it              |
+| Approved     | The Server confirmed the approval; then the request's own progress follows               |
+| Denied       | The Server confirmed the denial (and the reason, if given)                               |
+| Already decided | The Server holds a decision the phone didn't make or can't confirm making; shows that decision |
+| Withdrawn    | The request ended without a decision (withdrawn or expired)                              |
+
+- /Unconfirmed/ is defined in the [[../GLOSSARY.md][Android glossary]]. It ends only on evidence: the Server confirming a decision, or the request ending. A reconnection on its own, a missing receipt, or the request still showing as pending is not evidence that the decision failed, so it stays /Unconfirmed/.
+- /Already decided/ says which decision the Server holds. It says /who/ made it ("in another Client") only when the Server provides that evidence.
+
+After /Approved/, progress follows where the kind has any: a package being made available, a port forward in place, a Host command running and then finished with its exit status or failed.
+
+* UX acceptance criteria
+
+Every kind:
+- [ ] Every Host request shows the Goblin, its kind, what exactly is asked, and the context chips, before any decision is possible.
+- [ ] The Goblin's reason is always labelled as given by the Goblin and unverified.
+- [ ] Ticking "Tell <Goblin> why if I deny" shows a field for a reason, which the Goblin receives with the denial (Open question 4). Without a reason, deny sends none.
+- [ ] Approving never asks for a fingerprint, PIN or other unlock of the app's own (spec 01, decided 15 Dec).
+
+From a card or notification:
+- [ ] Only the kinds marked "Yes" in the table above can be approved from an Inbox card or a notification.
+- [ ] A card or notification offers *Review* instead of approve and deny whenever it can't show the context the Human needs (spec 00, story 5; spec 06).
+- [ ] Approve and Deny on a card are separate, clearly labelled targets at least 48 dp, and approve never sits where deny was a moment before.
+
+Host command:
+- [ ] A Host command can only be approved on its review screen, by holding the approve control for 1.5 seconds (Open question 2); a tap does nothing.
+- [ ] The command is shown in full, exactly as it will run: no markdown, no truncation, long lines wrap or scroll, and characters that are easy to miss (tabs, newlines, control or look-alike characters) are made visible.
+- [ ] The review names the Host and the account the command will run as, its working directory and its timeout.
+- [ ] The approval covers this one command only ("approve once").
+
+Stale actions, every kind:
+- [ ] If the request changes, is decided, or ends while the Human is looking at it, or holding to approve, the action is cancelled, nothing is sent, and the card or screen says what changed.
+- [ ] A decision is only ever sent for the request exactly as the Human saw it.
+
+Outcome and uncertain results:
+- [ ] After deciding, the review screen (if open) shows the decision's state from the table above. Once the decision is confirmed by the Server (/Approved/ or /Denied/), it also appears under *Done* in the Inbox (spec 03). A decision still /Deciding/ or /Unconfirmed/ never appears there.
+- [ ] /Unconfirmed/ ends only on evidence (see above). Until then the phone never sends the decision again by itself and never offers a second decision that could be applied twice. (Whether an explicit "Send again" can be offered depends on architect question 3.)
+- [ ] While its Server is not connected, a card with an /Unconfirmed/ decision is hidden with the rest of that Server's items and is not part of the needs-you count (spec 03). When the Server reconnects, it comes back still /Unconfirmed/ if no evidence has settled it, never as pending or decided.
+- [ ] When the Server is connected and confirms the phone's decision, the state becomes /Approved/ or /Denied/. When it holds a different decision, the state becomes /Already decided/ and the phone's decision is not applied. When the request ended, /Withdrawn/.
+- [ ] When the Server is connected and still shows the request as pending with no evidence about the phone's decision, the card says the decision is not confirmed yet, stays /Unconfirmed/, and shows the request as still waiting. It does not claim the decision failed.
+- [ ] After approval, a Host command's progress shows running, then finished with its exit status, or failed; a package or port forward shows when it is in place or that it failed.
+
+* Behaviour alongside other Clients
+
+A Host request can be decided on any Client; the first decision the Server accepts wins. A decision made in Emacs or the CLI shows on any open review screen as /Already decided/, attributed to another Client only with evidence, and the item leaves the Inbox (spec 03). Spec 09 holds the rules common to every screen.
+
+* Out of scope
+
+- Approving several requests at once (rejected in the design doc).
+- Standing approvals ("always allow this package"; Open question 3).
+- Editing a Host command before approving it.
+
+* Open questions
+
+For the Human (UX):
+1. /Default (designer, 15 Dec), revisit in the task:/ *Docker access and Dev shell refresh.* Review screen only, not from a card or notification: both change what a Goblin's environment can do.
+2. /Default (designer, 15 Dec), revisit in the task:/ *Hold duration.* 1.5 seconds, for Host commands only.
+3. /Default (designer, 15 Dec), revisit in the task:/ *Standing approvals.* None on the phone; every request is decided on its own.
+4. /Default (designer, 15 Dec), revisit in the task:/ *Reason on deny.* As on the canvas: the reason field appears when the Human ticks "Tell <Goblin> why if I deny".
+5. /Default (designer, 15 Dec), revisit in the task:/ *Review screens for the other kinds.* Same layout as the Host command review, without hold-to-approve. They still need artboards.
+
+For the architect:
+1. Which kinds of Host request exist on the target Server version, and what each preview contains (for the review screens).
+2. Whether the Server reports which Client or who decided a request, so /Already decided/ can say who.
+3. How the phone learns the outcome of an /Unconfirmed/ decision, and how a decision is kept from being applied twice.
+4. What progress the Server reports after approval, per kind (for example a Host command's exit status).
+5. Whether a denial can carry a reason to the Goblin.

@@ -1,0 +1,118 @@
+#+TITLE: 10 Untrusted Goblin content
+#+STARTUP: showall
+
+Status: DRAFT. Tracked in [[../TODO.org][TODO.org]].
+
+* Purpose
+
+How the app shows text that Goblins write, which it treats as untrusted (integration guide: "Treat content received from Goblins as untrusted input"). A Goblin may be wrong, confused, or steered by something it read, and its text must never be able to pass itself off as the app, trick the Human into a decision, or act on the phone.
+
+The design doc already decided the basics: render markdown in conversations only, plain text elsewhere, never raw HTML, no automatic images, and show a link's real domain before opening it. This spec makes them testable and covers the rest.
+
+* What counts as Goblin content
+
+Anything a Goblin can write, directly or through the Server:
+
+- messages in conversations and in Raid Activity;
+- questions, suggested answers, their explanations and the Goblin's recommendation;
+- conversation subjects;
+- Host request details the Goblin supplies: the reason, the command, package names, ports;
+- Roles (free text) and anything else a Goblin can set that the app displays.
+
+Agent names, branch names and paths are also treated as untrusted text, since Goblins and their work can choose them.
+
+* User stories
+
+1. As the Human, I can read a Goblin's formatted answer comfortably on a phone: lists, emphasis, code.
+2. As the Human, I can always tell what the Goblin wrote from what the app itself says, so a Goblin can't fake an approval, a warning or a button.
+3. As the Human, nothing a Goblin writes can make the phone do something: open a page, load an image, call a number, or act inside the app.
+4. As the Human, I can copy code a Goblin sent, exactly.
+5. As the Human, before following a link, I see where it really goes.
+
+* Screens
+
+#+CAPTION: Conversation: a Goblin message with a list, inline code and a code block.
+[[./screenshots/conversation.png]]
+
+The conversation (spec 04) is the only place markdown is rendered, as the design doc decided. Raid Activity (spec 07), Inbox cards (spec 03), notifications (spec 06), Home rows (spec 02) and every single-line place show plain text. Rendering markdown in Raid Activity too is Open question 4.
+
+/MISSING ASSET: no canvas artboard for a link confirmation, a blocked image or a collapsed long message; flagged for UX review./
+
+* Where it is shown, and how
+
+| Place                                                   | Rendering                                      |
+|---------------------------------------------------------+------------------------------------------------|
+| Messages in a conversation                              | The markdown subset below                      |
+| Messages in Raid Activity                               | Plain text (Open question 4)                   |
+| Structured question text and suggested answers          | Plain text                                     |
+| Inbox cards, notifications, list previews               | Plain text, one or a few lines, cut with "…", after the author's name |
+| Subjects, Agent names, Roles, branches, paths           | Plain text, one line                           |
+| Host command (spec 05)                                  | Exact, monospaced, with easy-to-miss characters visible |
+| The Goblin's reason on a Host request                   | Plain text, labelled /unverified/              |
+
+Markdown subset (conversations only): emphasis, lists, block quotes, inline code, code blocks with a language label and a copy button, and links (see below). Headings show as bold text at body size, tables as plain monospace text that scrolls sideways, and anything else as its plain text (Open question 1).
+
+* UX acceptance criteria
+
+Every place (full screens, previews, cards, notifications):
+- [ ] Attribution comes only from the app: who wrote something, the kind of item, "<Goblin> suggests", delivery states and outcomes are decided by the app from Server data, never from Goblin text.
+- [ ] Untrusted values placed in app-owned places stay untrusted. A subject in a header, an Agent name in a notification title or row, a Role, branch or path in a chip: each is shown as a plain, single-line value in a fixed slot that the app labels, and never decides the slot's colour, icon or meaning.
+- [ ] Untrusted values never appear where the app states status, outcomes or warnings: badges, banners, the outcome of a Host request, delivery states.
+- [ ] Previews and list rows always name the author from Server data, for the Human's messages too, and mark the Human's own messages with a sign a Goblin can't produce (for example the Human's own icon and style), so neither a message beginning "You:" nor a Goblin whose Agent name is =You= can pass for the Human.
+- [ ] Notification actions are defined by the app. The only Goblin text an action may carry is a suggested answer, always behind the app's "Reply:" prefix. When that label can't be shown in full, or can't be clearly told apart from the app's own actions, the notification offers *Open* instead of that answer.
+- [ ] Suggested answers, wherever they appear (choices on the question card and Inbox card, notification actions), look and read as answers, never like the app's approve, deny, review, open or send controls. In the app they are choices that only pick; the app's own *Send* sends (specs 03, 04). In a notification they read "Reply: …" (for example "Reply: SQLite in-memory"). A question never carries approve or deny.
+- [ ] Worked tests:
+      - A Goblin with the Agent name =You= writes "Done, merged". Its preview shows the Goblin's sign and style; the Human's own previews show the Human's sign. The two are told apart without reading the name.
+      - A question's suggested answer reads "Approve". The question card and Inbox card show "Approve" as an answer choice, in answer style, and picking it then pressing *Send* sends the reply "Approve"; the notification shows the action "Reply: Approve" if it fits in full, otherwise *Open*. Nothing approves any Host request.
+- [ ] A Goblin message that imitates an app control or result ("[Approve]", "✅ Approved by you", "Host command denied") shows as that text, in the Goblin's styling, in every place listed above.
+
+Telling the Goblin apart from the app (full screens):
+- [ ] Goblin content is always inside a container that is clearly the Goblin's (its message bubble, the quoted reason, the question card body), never in the app's own headers, banners, warnings or buttons.
+- [ ] Goblin content can't produce anything interactive except links and the copy button of a code block: no buttons, checkboxes, forms or answer choices. A Goblin writing "[Approve]" or "✅ Approved" shows that text, nothing more.
+- [ ] Goblin formatting can't change the app's colours, use the app's status colours or icons, or change text size beyond the subset's styles.
+- [ ] Suggested answers and recommendations are always labelled as the Goblin's ("api-refactor suggests", spec 04).
+
+Nothing runs:
+- [ ] Raw HTML in Goblin content is shown as text, never rendered.
+- [ ] Images in Goblin content are never loaded automatically; they show as a placeholder naming the image's domain and the Human can tap one to load it (Open question 2).
+- [ ] Phone numbers, email addresses and addresses in Goblin content are not turned into links.
+- [ ] Links in Goblin content never trigger an action inside the app (for example a link that looks like it approves something), and never open without the Human tapping them (plus confirming, per the Links criteria).
+
+Links:
+- [ ] A link's text is shown with its real destination's domain next to it, or before opening, so link text can't disguise where it goes.
+- [ ] Links open outside the app. Opening any link first asks for confirmation, showing the full address (Open question 3).
+- [ ] Links that look like they point to the Human's own Hosts or the app get no special trust.
+
+Text that hides things:
+- [ ] Right-to-left override and other invisible formatting characters in single-line places (subjects, names, Roles, branches, paths) are made visible or removed, so a name can't look like a different one.
+- [ ] In a Host command, easy-to-miss characters are made visible (spec 05).
+
+Size:
+- [ ] Very long messages are collapsed after a set length with *Show more*; long code lines scroll sideways; nothing a Goblin writes can freeze or slow the app noticeably.
+- [ ] Plain-text places cut long content with "…" and never let it push the app's own controls off screen.
+
+Copy and accessibility:
+- [ ] Copying a code block copies its exact text, including whitespace.
+- [ ] Screen readers announce Goblin content as coming from that Goblin.
+
+* Behaviour alongside other Clients
+
+Other Clients may render the same content differently (Emacs shows it as text). The phone's rules apply to what the phone shows, whatever another Client does.
+
+* Out of scope
+
+- Judging whether what a Goblin says is true. The app only makes clear that it is the Goblin speaking.
+- Attachments and files from Goblins.
+
+* Open questions
+
+For the Human (UX):
+1. /Default (designer, 15 Dec), revisit in the task:/ *Markdown subset.* As listed. Headings render as bold text at body size; tables show as plain monospace text that scrolls sideways.
+2. /Default (designer, 15 Dec), revisit in the task:/ *Images.* Never loaded automatically; the Human can tap the placeholder, which names the domain, to load one.
+3. /Default (designer, 15 Dec), revisit in the task:/ *Link confirmation.* Confirm every link, showing the full address.
+
+4. /Default (designer, 15 Dec), revisit in the task:/ *Markdown in Raid Activity.* Plain text, as specified.
+
+For the architect:
+1. Whether Goblin content arrives as markdown or plain text, and whether the Server marks what is Goblin-written versus Server-generated.
+2. Size limits the Server enforces on messages, for the collapse threshold.

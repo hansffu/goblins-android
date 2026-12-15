@@ -1,0 +1,219 @@
+#+TITLE: 03 Inbox
+#+STARTUP: showall
+
+Status: DRAFT. Tracked in [[../TODO.org][TODO.org]].
+
+* Purpose
+
+The second tab shows the [[../GLOSSARY.md][Human's queue]]: everything that has a Goblin stuck until the Human acts, across all connected Servers. Questions from Goblins and Host requests are different things in Goblins and stay different on screen, but they share one list and one count, because both mean "a Goblin is waiting for you".
+
+The tab is labelled *Inbox* (decided by the Human, 15 Dec). In this spec, "the Inbox" means the tab; where the difference matters it says /Human's queue/, which is never a Goblin's own Inbox of Messages and Notices ([[../GLOSSARY.md][Android glossary]]; spec 00, Terminology).
+
+* Definitions
+
+Terms from the [[../GLOSSARY.md][Android glossary]] (Human's queue, Needs-you count) and the [[https://github.com/hansffu/goblins/blob/master/GLOSSARY.md][Goblins glossary]] are used as defined there.
+
+** Counting unit
+
+What one item is. This does not depend on any open question.
+
+- *Item*: one entry in the Human's queue. There are two kinds:
+  - a *blocking conversation*: a conversation between the Human and a Goblin that the Goblin has marked as blocking;
+  - a *pending Host request*: a Host request waiting for the Human's decision.
+- A conversation is one item however many questions it holds.
+- Each conversation is its own item: a Goblin with two distinct blocking conversations and one pending Host request has three items.
+- A conversation that isn't blocking is never an item, even with unread messages or a question in it.
+- *Needs-you count*: the number of items currently counted. It is the number on the tab badge and on Home's "need you" badge (spec 00).
+
+** Removal rule
+
+When an item stops counting. Decided by the Human, 15 Dec (Open question 2: option (a)): a conversation stops counting as soon as the Server accepts the Human's reply, and its card moves to /Answered/.
+
+A pending Host request stops counting when it is decided (on any Client), withdrawn or expires.
+
+A blocking conversation stops counting at the /first/ of these:
+
+| Event                                                     | Stops counting?                                       |
+|-----------------------------------------------------------+-------------------------------------------------------|
+| The Goblin unblocks it (sets it back to open)             | Yes                                                   |
+| The conversation is resolved, on any Client               | Yes                                                   |
+| The Server accepts a reply from the Human, on any Client  | Yes                                                   |
+| The Human reads it, on any Client                         | No                                                    |
+
+- An item stops counting at most once. Once a conversation has stopped counting, a later event in the table (for example the Goblin unblocking it after the Human's reply was already discounted) never lowers the count again.
+- If the Goblin writes again while the conversation is still blocking, it counts again, as one item.
+- Any reply counts as an answer, including a counter-question such as "What do you mean?".
+
+Three things that happen to a blocking conversation, kept apart:
+
+| Term      | What happened                                              | Who does it |
+|-----------+------------------------------------------------------------+-------------|
+| Read      | The Human opened it, on any Client                         | Human       |
+| Answered  | The Server accepted a reply from the Human, on any Client  | Human       |
+| Unblocked | The Goblin set the conversation back to open               | Goblin      |
+
+- /Read/ is shared across Clients. Reading never answers anything.
+- /Answered/ means the Server accepted the reply. It doesn't mean the Goblin has read it, let alone acted on it.
+- /Answered/ is defined in the [[../GLOSSARY.md][Android glossary]]. /Unblocked/ remains a proposed term.
+
+** Worked scenarios
+
+Scenario 1, a reply before the Goblin unblocks. =api-refactor= has one blocking conversation containing two questions, and one pending Host request (Docker access).
+
+| Step                                                       | Count              | Conversation card |
+|------------------------------------------------------------+--------------------+-------------------|
+| Start                                                      |                  2 | Waiting           |
+| Human reads the conversation in Emacs                      |                  2 | Waiting, read     |
+| Human replies on the phone; Server accepts; still blocking |                  1 | /Answered/        |
+| Goblin unblocks the conversation                           | 1 (no second drop) | Leaves            |
+| Human approves the request in the CLI                      |                  0 | (none)            |
+
+Scenario 2, the Goblin unblocks before any reply. =docs-writer= has one blocking conversation and nothing else.
+
+| Step                                          | Count |
+|-----------------------------------------------+-------|
+| Start                                         |     1 |
+| Goblin unblocks it (it decided on its own)    |     0 |
+| Human replies later in the same conversation  |     0 |
+
+* User stories
+
+1. As the Human, I see in one list everything that has a Goblin stuck on me, oldest first, across all my Hosts.
+2. As the Human, I can tell a question from a Host request at a glance, and among Host requests, a Host command from the rest.
+3. As the Human, I can answer a simple question or decide a low-risk Host request straight from the list, and open anything else in full.
+4. As the Human, I know where each item comes from (Goblin, conversation, Host, project, branch) before I act on it.
+5. As the Human, once I've answered, the item stops counting as waiting on me, even before the Goblin has picked up my answer, and I can still see that it's on its way.
+6. As the Human, when I handle an item in Emacs or the CLI, it leaves the queue on the phone too.
+7. As the Human, when some Hosts aren't connected, the queue shows only items it can confirm, and the Hosts pill on Home tells me something needs attention.
+8. As the Human, I can look back at what I've answered and decided, under *Done*.
+
+* Screens
+
+** Inbox
+
+#+CAPTION: The queue with two questions and three Host requests.
+[[./screenshots/inbox.png]]
+
+/MISSING ASSET: the Answered section, the Unconfirmed marking and the "Already answered" note have no artboards; flagged for UX review./
+
+- Title (the tab's name) and filter chips. The canvas has All, Questions, Approvals, History; this spec has *Questions*, *Host requests* and *Done* (decided by the Human, 15 Dec; Open question 1).
+- Section header "Blocking on you · 5", sorted "longest wait first".
+- *Question card* (blocking conversation):
+  - Goblin › conversation subject, and the wait time.
+  - Context line: Host › project › branch (spec 00).
+  - The question, in plain text (spec 10).
+  - Suggested answers as buttons, when the Goblin offered them.
+  - Tapping the card outside the buttons opens the conversation (spec 04).
+- *Host request card*:
+  - Kind with its own icon: Package, Port forward, Docker access, Dev shell refresh, Host command.
+  - What is asked (=pandoc=, =:5173=, the command), the Goblin and wait time, the context line.
+  - Approve and Deny for kinds that can be decided from the list; *Review* for the rest (which kinds: spec 05). A Host command always shows *Review*.
+  - Tapping the card outside the buttons opens the Host request review (spec 05).
+
+Differs from the canvas:
+- The chips read "All 7" while the section reads "Blocking on you · 5". This spec has one count and no *All* chip: with no chip selected the Inbox shows everything waiting. *Approvals* is *Host requests*, and *History* is *Done*, because in Goblins History means records of Goblins kept for Resume.
+- On the canvas a suggested answer is a button that answers at once. In this spec it only picks; *Send* on the card sends.
+- No /Answered/ state (story 5) on the canvas. Like the canvas, the Inbox shows nothing about Hosts that aren't connected (story 7; the Hosts pill is on Home).
+- The canvas card shows Host › project › branch but not the Raid (spec 00, Open question 4).
+
+* Life of an item
+
+How the card looks through the removal rule above.
+
+| Event                                                   | Card                                                          |
+|---------------------------------------------------------+---------------------------------------------------------------|
+| Goblin marks a conversation blocking / makes a request  | New card, counted                                             |
+| Human reads it, on any Client                           | Stays, marked read                                            |
+| Human's reply accepted, on any Client                   | Moves to /Answered/, no longer counted                        |
+| Host request decided, on any Client                     | Leaves                                                        |
+| Goblin unblocks the conversation                        | Leaves (from the waiting list or /Answered/)                  |
+| Conversation resolved, on any Client                    | Leaves                                                        |
+| Goblin writes again while still blocking                | Back as waiting, counted                                      |
+| Request withdrawn or expires                            | Leaves                                                        |
+| Its Server loses contact                                | Hidden and not counted; on reconnect, back only if still current |
+| Its Goblin stops                                        | Leaves with a "Goblin stopped" note; never counted again         |
+
+The /Answered/ section sits below the waiting items, with copy like "Sent · waiting for api-refactor to pick it up".
+
+* UX acceptance criteria
+
+Content and counts:
+- [ ] The queue holds exactly the items defined above, from every connected Server, ordered longest wait first.
+- [ ] The tab badge, Home's "need you" badge and the section header show the same number: the needs-you count.
+- [ ] A conversation with several questions is one item; the card shows the latest question and how many earlier ones are unanswered.
+- [ ] A Goblin with several items (for example two distinct blocking conversations and one Host request) has one card per item, three here, and its Home row marker shows the number and kinds ("2 questions · 1 Host request").
+- [ ] The Home row markers of running Goblins add up to the number of items belonging to running Goblins. Items of a Goblin that has stopped leave the queue (Open question 5), so the markers add up to the needs-you count.
+
+Cards:
+- [ ] Every card names the Goblin, the context line and the wait time.
+- [ ] Question cards and Host request cards look different, and each kind of Host request has its own icon and name.
+- [ ] A Host command card never offers approve from the list.
+- [ ] Answering from a card works as in the conversation (spec 04): nothing is pre-selected, tapping a suggested answer only picks it, and *Send* on the card sends the picked answer as a reply in the conversation (decided by the Human, 15 Dec; Open question 3). *Send* is disabled until an answer is picked, and a stray tap while scrolling sends nothing.
+- [ ] Suggested answers belong to one question. When the Goblin writes again in that conversation, the card shows the new message and the old answers go away, along with any pick; a *Send* that lands during that change sends nothing and the card says why.
+- [ ] Tapping a card outside its buttons opens the conversation or Host request review.
+
+Chips and Done:
+- [ ] The chips are *Questions*, *Host requests* and *Done*. With none selected, the Inbox shows every waiting item and the /Answered/ section. Selecting a chip filters to it; tapping it again clears the filter.
+- [ ] *Questions* shows blocking conversations, including /Answered/ ones; *Host requests* shows pending Host requests. If they show counts, those count only items in the needs-you count, and together they equal it.
+- [ ] *Done* lists the Human's past answers and Host request decisions, newest first, each with the Goblin, context line, what was asked, what was answered or decided, and when. It has no count and never adds to any badge.
+- [ ] Tapping a *Done* entry opens its conversation, or the Host request review in read-only form.
+- [ ] A *Done* entry is a record of one past answer or decision, separate from the conversation's current card. An answer appears in *Done* once the Server has accepted it, at the same moment its card moves to /Answered/. If the Goblin then writes again and the conversation counts again, its card goes back to waiting, but the earlier answer stays in *Done*. Answering again adds a second entry.
+- [ ] Nothing /Sending/ or /Unconfirmed/ appears in *Done*.
+- [ ] Whether *Done* includes answers and decisions made in other Clients depends on where it is kept (spec 09, architect question 6); it never claims to be complete when it can't be.
+
+Answering:
+- [ ] After the Server accepts the Human's answer, the card stops counting at once and moves to /Answered/, showing that the answer was sent and is waiting for the Goblin.
+- [ ] After a Host request's decision is accepted, its card leaves the queue and the decision appears under *Done*.
+
+Messages the Human hasn't seen:
+- [ ] If the Goblin writes in a conversation after the Human opened its card or the conversation, and before the Human sends, the new message appears before sending completes, and the app asks whether to send the reply as written, edit it, or discard it.
+- [ ] A reply the Human composed before seeing the Goblin's newer message is never sent without that confirmation, so a question the Human hasn't seen is never silently counted as answered.
+- [ ] If sending fails, the card stays waiting, says so, and keeps what the Human chose or typed.
+
+Unconfirmed actions:
+- [ ] A reply or decision the phone sent without evidence of whether the Server accepted it is /Unconfirmed/ ([[../GLOSSARY.md][Android glossary]]; specs 04 and 05). While its Server is connected, its card stays visible, marked /Unconfirmed/.
+- [ ] While its Server is not connected, an /Unconfirmed/ card is hidden with the rest of that Server's items and is not part of the needs-you count (Coverage below). When the Server reconnects, it comes back still /Unconfirmed/ until evidence settles it.
+- [ ] An /Unconfirmed/ card never offers an action that could apply the same reply or decision twice, and leaves that state only on evidence.
+
+Handled elsewhere:
+- [ ] When an item stops counting because of something done outside the phone (per the removal rule), its card updates or leaves as in Life of an item, and every count drops by one, without any action on the phone.
+- [ ] No sequence of events lowers the count by more than one for one item.
+- [ ] If the Human is looking at the queue when that happens, the card shows a short note before it leaves ("Already answered", "Already decided", "Withdrawn"), instead of vanishing silently. It says "in another Client" only when the Server gives evidence of that.
+- [ ] If the Human acts on a card that was already handled elsewhere, the app says so and doesn't apply the action a second time.
+- [ ] The Goblin's Home row marker updates at the same moment as the queue.
+
+Coverage and empty states:
+- [ ] With no Server entries, the queue shows the empty state from spec 01.
+- [ ] With entries but none connected, the queue says either that it is still connecting (while any entry is /Connecting/) or "No Servers connected" with a link to Hosts for the reasons (when every entry needs attention, spec 01), and in neither case claims that nothing is waiting.
+- [ ] With no items, the queue says nothing is waiting on the connected Hosts, naming them.
+- [ ] Items of an entry that isn't connected are left out of the queue entirely, with no card or notice. The Hosts pill on Home is the only sign (spec 01, Losing contact; decided by the Human, 15 Dec).
+- [ ] "Connecting" and "No Servers connected" are the whole queue's empty states, shown only when no entry is connected; they are not per-entry notices. The Inbox notice about notifications Android won't show (spec 06) is separate and says nothing about connections.
+
+* Behaviour alongside other Clients
+
+Covered under "Handled elsewhere" above. Read state is shared across Clients, so opening a conversation on the phone also marks it read in Emacs, and the other way round. Spec 09 holds the rules common to every screen.
+
+* Out of scope
+
+- The Host request review itself and which kinds can be approved from a card (spec 05).
+- The full conversation (spec 04).
+- Notifications for these items (spec 06).
+- Approving several items at once (rejected in the design doc: it makes it easy to approve something you shouldn't).
+
+* Open questions
+
+For the Human (UX):
+1. /Decided 15 Dec: chips Questions · Host requests · Done, with no All. The past list is called Done./
+2. /Decided 15 Dec: (a). After the Human's reply is accepted, the card moves to an Answered section and stops counting, until the Goblin unblocks the conversation or writes again./
+3. /Decided 15 Dec: as in the conversation. Tapping a suggested answer picks it, then Send on the card sends it./
+4. /Default (designer, 15 Dec), revisit in the task:/ *Wait time.* Since the conversation became blocking (or the Host request was made): how long the Goblin has actually been stuck on the Human, which is what the sort is for.
+
+5. /Default (designer, 15 Dec), revisit in the task:/ *Items outliving their Goblin.* When a Goblin stops, its conversations and Host requests leave the queue with a short "Goblin stopped" note, like other items that leave (spec 09). Nothing can unblock them, so they never count.
+6. /Default (designer, 15 Dec), revisit in the task:/ *Unread conversations that aren't blocking.* Not in the Inbox. They show as unread on the Goblin screen, and the Home row shows that a Goblin has unread messages.
+
+For the architect:
+1. How the app knows a blocking conversation has been answered by the Human but not yet unblocked by the Goblin, for the /Answered/ state and the count.
+2. Whether a withdrawn or expired Host request can be told apart from one decided in another Client, for the note on the card.
+3. Whether a conversation can hold several unanswered questions, and how to count them for the card.
+4. What happens on the Server to a blocking conversation and a pending Host request when their Goblin stops (UX question 5).
+5. How the app knows the Goblin wrote after the Human's view was last updated, so a reply never lands on a question the Human hasn't seen.

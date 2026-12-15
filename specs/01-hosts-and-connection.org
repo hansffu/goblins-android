@@ -1,0 +1,157 @@
+#+TITLE: 01 Hosts and connection
+#+STARTUP: showall
+
+Status: DRAFT. Tracked in [[../TODO.org][TODO.org]].
+
+* Purpose
+
+How the Human connects the phone to the Servers that run their Goblins, sees which ones are reachable, and understands what the phone is trusted to do.
+
+Goblins run on several Hosts. The app shows all of them in one view (Home and the Inbox merge every connected Server), while each Server stays the authority on its own Goblins, Raids and conversations.
+
+This spec covers what the Human sees and decides. How the phone reaches a Server (transport, authentication mechanism, network) is for the architect. Where the canvas shows a specific mechanism, it is quoted as the current design intent, not a decision.
+
+Unit: the app keeps a list of *Server entries*. Each entry is one Server on one Host, signed in as one account. The first version of the app saves at most one Server entry per Host and labels it "Host" (decided by the Human, 15 Dec; Open question 4).
+
+* User stories
+
+1. As the Human, I can add a Host I already use from my computer in about a minute, without typing a password every time I open the app.
+2. As the Human, I can see which Hosts are connected and which aren't, and how many Goblins and waiting items each one has.
+3. As the Human, when the phone loses contact with a Host, I can see that the phone no longer knows what its Goblins are doing, when it last heard from the Host, and whether the problem is likely on the phone's side, so I know what to fix. Losing contact doesn't stop Goblins, but the phone can't tell me they're still running either.
+4. As the Human, before I add a Host I understand what the phone will be able to do there, so I can decide to trust this phone with it.
+5. As the Human, I can remove a Host from the phone, and know how to cut off a lost phone from my Hosts.
+6. /Deferred (Open question 4):/ as the Human, when one Host runs more than one Server, I can tell them apart everywhere the app names where something comes from.
+7. As the Human, when the phone has no Hosts yet, or I've removed the last one, the app leads me straight to adding one.
+
+* Screens
+
+Screenshots come from the design canvas, page "v2 · saved 14 Dec, evening". They show the design as it is now; notes under each say where this spec differs.
+
+** Hosts
+
+#+CAPTION: Hosts: two connected Hosts and one unreachable.
+[[./screenshots/hosts.png]]
+
+/MISSING ASSET: the Connecting, Sign-in failed, No Server and Incompatible states, removing a Host, and the trust statement on Add Host have no artboards; flagged for UX review./
+
+Opened from the Hosts pill on Home (spec 00).
+
+- An intro line saying each Host runs its own Goblins Server.
+- One card per Server entry:
+  - Host name and the account the app signs in as (=hansf@hansf-desktop=).
+  - Connection state (see Connection states).
+  - Number of Goblins and number of items waiting on the Human. While not connected these are labelled /last known/, or left out if the entry has never connected.
+  - How the phone signs in (canvas: "Tailscale SSH", "SSH key").
+- An entry that has lost contact says the phone can't see its Goblins right now, when it last had contact (or that it never connected), and offers *Retry* and a shortcut to the app that provides the phone's network connection to the Hosts (canvas: *Open Tailscale*).
+- *Add host* at the bottom.
+
+Differs from the canvas: the canvas card says "Its goblins keep running; you'll see them again when it's back." The phone can't know that. Proposed copy: "Can't reach build-box since 18:40. Its Goblins may still be running; you'll see them again when the phone reconnects."
+
+** Add Host
+
+#+CAPTION: Add host, after a successful connection test.
+[[./screenshots/add-host.png]]
+
+- *Host*: name or address.
+- *User*: the account on the Host.
+- *Sign in with*: two choices on the canvas, "Tailscale SSH" and "SSH key from this phone". Which methods exist is the architect's decision; they are presented as on the canvas (Open question 5).
+- *Advanced*: the command that starts the Server's API on the Host. /Conditional on the architect's connection decision:/ this field only exists if the chosen way of connecting needs it.
+- *Connection test*, with its result in words.
+- *Test again* and *Add host*.
+
+Not on the canvas yet: what adding the Host lets the phone do (story 4), removing a Host (story 5), and the empty state (story 7).
+
+** No Hosts yet
+
+/MISSING ASSET: no canvas artboard yet./
+
+Home and the Inbox tab, when the phone has no Server entries: a short line saying the app shows Goblins from the Hosts the Human adds, and an *Add host* button that opens Add Host.
+
+* Connection states
+
+Every Server entry is in exactly one of these states. Hosts, the Hosts pill on Home (spec 00) and any other screen use the same words and the same grouping.
+
+| State          | Group           | What the Human sees                                                           | What the Human can do              |
+|----------------+-----------------+-------------------------------------------------------------------------------+------------------------------------|
+| Connecting     | in progress     | "Connecting…"                                                                 | Wait                               |
+| Connected      | connected       | "Connected", Goblin and waiting counts                                        | Everything                         |
+| Unreachable    | needs attention | "Can't reach", last contact time or "never connected", last known counts      | Retry; open the network app        |
+| Sign-in failed | needs attention | "Couldn't sign in as hansf", and which side to fix                            | Fix on the Host, then Retry; edit  |
+| No Server      | needs attention | "Reached build-box, but no Goblins Server answered"                           | Start it on the Host; edit         |
+| Incompatible   | needs attention | "This Server is too old/new for this app", with both versions                 | Update one side                    |
+
+The Hosts pill counts entries in the /needs attention/ group. An entry that is still /Connecting/ is not counted until it has been connecting for 30 seconds; then it counts, and Hosts says it is taking long (Open question 6).
+
+* UX acceptance criteria
+
+Hosts list:
+- [ ] Hosts lists every Server entry on the phone, each with its Host, account, connection state, and Goblin and waiting counts.
+- [ ] The Hosts pill on Home shows the number of entries in the /needs attention/ group, and reads "All hosts" with no count when that number is zero.
+- [ ] An entry that has been /Connecting/ for more than 30 seconds counts in the pill, and Hosts says it is taking longer than usual (Open question 6).
+- [ ] An entry that is not connected shows its state from the table and what the Human can do about it, in words, not an error code.
+- [ ] An entry that has lost contact shows when the phone last had contact, or "never connected".
+- [ ] While an entry is not connected, any counts it shows are labelled /last known/; an entry that never connected shows no counts.
+- [ ] Retry shows Connecting, then the new state, without leaving the screen.
+- [ ] The app tries again on its own when the phone's network comes back or the app returns to the foreground; the Human never has to retry by hand after a network change.
+
+Losing contact:
+- [ ] No screen shows a Goblin on an entry that has lost contact as running, working, idle or stopped. Its status is shown as unknown, with the time of last contact.
+- [ ] While an entry is not connected, Home and the Inbox leave out its Goblins and waiting items entirely, with no row, card or notice for them (decided by the Human, 15 Dec; Open question 3). Only the Hosts screen shows the entry. The Hosts pill on Home stays an aggregate: it counts the entry only while its state is in the /needs attention/ group, so an entry that is still /Connecting/ is counted only once it has been connecting for more than 30 seconds (Open question 6), and it never names the entry or lists its Goblins.
+- [ ] When the entry reconnects, its Goblins and items come back as the Server now reports them; nothing is restored from before the loss without the Server confirming it.
+
+Empty state:
+- [ ] With no Server entries, Home and the Inbox tab show the empty state with an *Add host* button, and nothing else that implies Goblins exist.
+- [ ] Removing the last entry returns the Human to Home showing that empty state.
+
+Adding a Host:
+- [ ] The Human can add a Host with its name, the account and a sign-in choice. Anything else is pre-filled or hidden by default.
+- [ ] *Add host* is enabled only after a successful connection test with the current values; changing any value clears the test result.
+- [ ] A failed test says which state it reached (table above) and what to change, and keeps everything the Human typed.
+- [ ] A successful test shows the Host and account it reached and how many Goblins the Server runs. (A count alone doesn't identify a Server; /conditional on the architect's answer to their question 2/, it also shows the Server's own name.)
+- [ ] Before the Host is added, the screen says what the phone will be able to do there (see Trust).
+- [ ] Adding an entry that duplicates one already on the phone is refused with a message naming the existing entry. A second entry for the same Host is a duplicate even if it points to a different Server (Open question 4).
+
+Removing a Host:
+- [ ] The Human can remove an entry. Removing asks for confirmation, says that removing it from the phone doesn't stop its Goblins, and removes its Goblins and waiting items from every screen.
+- [ ] Removing an entry also removes anything the phone stored to sign in to it, and tells the Human what, if anything, they must undo on the Host.
+
+Merged view:
+- [ ] Home and the Inbox show items from every connected entry together; every item names its Host (spec 00, context line).
+
+* Trust
+
+The phone can do everything the Human can do from their computer on that Server, including approving Host commands (decided by the Human, 15 Dec; Open question 1). What the Human is told about that is part of this spec; how the access is granted and enforced is for the architect.
+
+- [ ] Add Host states, before the Host is added, what the phone will actually be able to do on that Server, in one or two sentences naming the Host and the account. The copy matches the access the phone really gets.
+- [ ] Hosts shows, for each entry, how the phone signs in.
+- [ ] The phone is never offered as having less access than it has: no screen suggests that something, such as Host commands, is limited to the computer.
+- [ ] The app tells the Human how to cut a lost phone off from each Host, without needing the phone.
+- [ ] The app has no unlock or permission gate of its own: no action, in the app or from a notification, asks for a fingerprint, PIN, password or extra confirmation of identity, Host commands included (decided 15 Dec, Open question 2). Review and hold-to-approve for Host commands (spec 05) are friction, not authentication, and stay. Any unlock Android itself requires is outside the app's control.
+
+Example copy: "This phone will act as you on build-box: it can see and message every Goblin, run and stop Goblins, and approve Host commands, which run on build-box as hansf outside any Sandbox."
+
+* Behaviour alongside other Clients
+
+The phone is one of several Clients on each Server: Emacs, the CLI and others are often connected at the same time. Adding or removing a Host on the phone changes nothing for other Clients and nothing on the Server. Spec 09 covers items that change because another Client acted.
+
+* Out of scope
+
+- Setting up the Host itself (installing Goblins, starting the Server).
+- Choosing or configuring the phone's network connection; the app only links to the app that provides it.
+- Syncing the list of Hosts between phones or with other Clients.
+- Several Servers on one Host (story 6). The Human needs it only when debugging a new Goblins version; it may be added later, when the app would also name the Server wherever it names a Host.
+
+* Open questions
+
+For the Human (UX):
+1. /Decided 15 Dec: full access. The phone can do everything the Human can do from their computer, including approving Host commands (with review and hold-to-approve, spec 05; never from a notification). This answers the design doc's open comment on trust./
+2. /Decided 15 Dec: no. The app never asks for a fingerprint, PIN or any other unlock or permission gate of its own before an action, Host commands included. The friction Host commands get comes from review and hold-to-approve (spec 05), not from unlocking./
+3. /Decided 15 Dec: hide everything from that Host on Home and in the Inbox; only the Hosts screen shows it. The Human's reason: while it is disconnected there is nothing they can do with its requests or messages./
+4. /Decided 15 Dec: not in the first version. The Human runs a second Server on a Host only when debugging a new Goblins version; the app may add it if and when it's needed./
+5. /Default (designer, 15 Dec), revisit in the task:/ *Sign-in choices.* As on the canvas: the methods the architect keeps, each with a one-line explanation, the recommended one first and selected ("Tailscale SSH", then "SSH key from this phone").
+6. /Default (designer, 15 Dec), revisit in the task:/ *Slow connections.* An entry still /Connecting/ after 30 seconds counts as needing attention in the Hosts pill, and Hosts says it is taking long.
+
+For the architect:
+1. How the phone reaches a Server and signs in (the canvas assumes SSH over a private network, running the Server's API command on the Host), and whether the Advanced command field is needed.
+2. How the app recognises the same Host across different names, addresses or Servers to prevent duplicate entries (Open question 4).
+3. How to grant the phone the Human's full access on each Server and let the Human revoke a lost phone's access from another device (UX question 1).

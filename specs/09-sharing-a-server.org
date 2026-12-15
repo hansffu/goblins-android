@@ -1,0 +1,130 @@
+#+TITLE: 09 Sharing a Server with other Clients
+#+STARTUP: showall
+
+Status: DRAFT. Tracked in [[../TODO.org][TODO.org]].
+
+* Purpose
+
+The rules every screen follows because the phone is rarely the only Client. The main use case is to start work on a computer and keep it going from the phone, so Emacs, the CLI or another phone are usually connected to the same Server at the same time, and Goblins change things too.
+
+Each Server is the authority on its own Goblins, Raids, conversations and Host requests. The phone shows what the Server holds, acts through it, and keeps very little of its own. The other specs apply these rules to their screens; this spec states them once.
+
+* User stories
+
+1. As the Human, whatever I do in Emacs or the CLI shows up on the phone by itself, and the other way round.
+2. As the Human, when something changes under my eyes on the phone, I see what changed instead of it vanishing or my action silently failing.
+3. As the Human, I can never apply an action twice, or apply it to something that has already changed, because two Clients raced.
+4. As the Human, the app only tells me who did something, or what happened, when it actually knows; otherwise it says what it can see.
+5. As the Human, a Server restart, a lost connection or old messages being dropped don't make the app show a false picture.
+
+* What is shared and what stays on the phone
+
+| Shared through the Server (every Client sees it)                    | Kept on the phone only                                  |
+|---------------------------------------------------------------------+---------------------------------------------------------|
+| Goblins, their activity, Raids, Members, Roles, Raid owners          | Server entries and how the phone signs in (spec 01)     |
+| Conversations, messages, read state, conversation status            | Drafts of unsent messages                               |
+| Host requests and their decisions                                   | /Unconfirmed/ markers until evidence resolves them      |
+| History of Goblins                                                  | Notification state and settings (spec 06)               |
+|                                                                     | View state: scroll position, collapsed sections, filters |
+|                                                                     | Pinned Projects (spec 08) |
+
+*Done* (the Human's past answers and decisions, spec 03) exists; where it lives, on the Server or on the phone, is architect question 6. It is in neither column until that is resolved.
+
+* Screens
+
+These rules have no screens of their own; they change how the other screens behave. Two shared screenshots illustrate them.
+
+#+CAPTION: Inbox. When the Server accepts the Human's reply to docs-writer in Emacs, the card shows "Already answered" and moves to Answered while the conversation remains blocking. Both badges drop by one (R1, R2).
+[[./screenshots/inbox.png]]
+
+#+CAPTION: Conversation. If api-refactor's question is answered in Emacs while the Human is choosing an answer here, the answer appears, the choices go away, and anything typed stays as a draft for the Human to review (R2, R3; spec 04).
+[[./screenshots/conversation.png]]
+
+/MISSING ASSET: no canvas artboard shows a changed state ("Already answered", "Already decided", a kept draft after a change, a retention notice); flagged for UX review./
+
+* Rules
+
+** R1. Live
+
+Changes made by any Client, by Goblins, or by the Server itself appear on every open screen without the Human refreshing. Each screen's spec says how (for example Home in spec 02, the Inbox in spec 03).
+
+** R2. Changes under the Human's eyes
+
+When something the Human is looking at changes:
+- an item that leaves a list shows a short note first ("Already answered", "Already decided", "Withdrawn", "Removed from Raid") instead of vanishing;
+- text the Human is writing is never lost: it stays as a draft;
+- new content doesn't move what is under the Human's finger.
+
+** R3. Stale actions
+
+Every action is meant for the state the Human saw. If that state has changed by the time the action would be applied (answered, decided, withdrawn, removed, dissolved, paused, or a newer message arrived), the action is not applied, and the app says what changed. This covers confirm dialogs, hold-to-approve, unlocking the phone when Android requires it (the app adds no unlock of its own, spec 01), inline notification replies and suggested answers.
+
+** R4. First one wins, for decisions that exclude each other
+
+Some actions exclude each other: deciding one Host request, picking a Raid's new owner, dissolving a Raid. When two Clients make such a decision, the first the Server accepts wins. The phone shows "Already decided" (or the like) only when the other decision won; it is not an error.
+
+Other actions don't exclude each other: two messages in one conversation from two Clients are both accepted and both shown. A reply the Human began on the phone before a newer reply arrived from another Client, or finished after it, goes through the unseen-message guard of spec 04, so the Human reviews it with the new message in view before it is sent.
+
+** R5. Evidence
+
+- The app states what happened only with evidence from the Server.
+- It names who did something ("in Emacs", "in another Client", "by lead") only when the Server reports that; otherwise it says what happened without a who ("Already decided: Denied").
+- The absence of something is never evidence that it was handled, failed, or never existed: a missing receipt, a Goblin missing from Home, a request still showing as pending, or a lost connection prove nothing on their own.
+- An action without evidence either way is /Unconfirmed/ ([[../GLOSSARY.md][Android glossary]]) and is never sent again automatically or offered in a way that could apply twice.
+
+** R6. Losing contact and Server restarts
+
+- Losing contact with a Server is not a change to its state: nothing is shown as handled, stopped or finished because of it (spec 01).
+- Leaving a lost Server's Goblins and items out of Home and the Inbox (spec 01, decided 15 Dec) proves nothing about them: not that work ended, nor that anything was handled. On reconnect, only what the Server then reports as current comes back; items that ended meanwhile don't reappear.
+- After reconnecting, including after a Server restart, every screen shows the Server's current state; items already alerted aren't alerted again (spec 06); /Unconfirmed/ actions stay so until evidence arrives.
+
+** R7. Retention
+
+The Server keeps messages, Host requests and History for a limited time. The app distinguishes two cases:
+- the Server confirms that older content is no longer kept: the app says so ("Older messages are no longer kept");
+- the app can't tell whether what it has is complete: it says that instead ("Earlier messages may not be shown"). It never presents content as complete unless it knows it is.
+
+** R8. Identity
+
+A Goblin is told apart by its identity on its Server, not by its Agent name: names can be reused. A new Goblin that gets the name of a stopped one is a different Goblin, with its own conversations, and the app never merges them. Anything that belongs to the old Goblin (a draft, a notification, an /Unconfirmed/ action, a conversation) stays with it and never targets the new one.
+
+** R9. Servers are independent
+
+Nothing on one Server changes what the app shows for another, and every item names its Host (spec 00). A Server being unreachable only affects that Server's items (spec 01). Goblins, Raids and Projects with identical names on two Servers are always separate. (The first version of the app saves at most one Server entry per Host, spec 01.)
+
+* UX acceptance criteria
+
+These criteria are the rules above in testable form; each screen's spec has its own instances.
+
+- [ ] R1: For each screen in the screen map (spec 00), a change made in another Client appears without any action on the phone.
+- [ ] R2: With an item open or visible, handling it in another Client shows the note, keeps any draft until the Human sends or discards it (the note offers *Discard*, Open question 2), and doesn't move the view under the finger.
+- [ ] R3: For each action in specs 03–08, if the target changed first in another Client, the phone's action is not applied and the app says what changed.
+- [ ] R4: Two Clients deciding the same Host request: when the other Client's decision won, the phone shows "Already decided" with that decision, not an error, and doesn't apply its own.
+- [ ] R4: Two Clients sending messages in the same conversation: both messages are accepted and shown; a draft begun on the phone before the other Client's newer reply arrived is reviewed per spec 04, with that reply in view, before it is sent.
+- [ ] R5: No screen names another Client or Goblin as the cause of a change unless the Server reports it.
+- [ ] R5: When the Server reports which Client handled something, the note names it ("Answered in Emacs"). With evidence only that another Client did it, it says "elsewhere". With no evidence of who, it shows the outcome without attribution ("Already answered") (Open question 1).
+- [ ] R5: No screen infers "done", "failed" or "never happened" from something missing.
+- [ ] R6: Restarting the Server while the phone is connected leads to the same screens as before (if the state is the same), without duplicate alerts, with /Unconfirmed/ actions still marked.
+- [ ] R7: A conversation whose older messages the Server confirms are no longer kept says so at the top; one whose completeness the app can't tell says that instead; neither looks complete.
+- [ ] R8: After a Goblin stops and a new one gets its Agent name, a draft, notification or /Unconfirmed/ action made for the old Goblin never goes to the new one: sending the draft, acting on the notification, or resolving the action applies to the old Goblin or is refused with a reason. (This holds whether or not the old Goblin still shows on Home.)
+- [ ] R9: Disconnecting one Server leaves every other Server's items exactly as they were.
+- [ ] R9: A Goblin named =lead= on each of two Servers shows as two Goblins, each naming its Host, with separate conversations and Inbox items.
+
+* Out of scope
+
+- Syncing phone-only state (drafts, Server entries, settings) between devices.
+- Showing other Clients that are connected.
+
+* Open questions
+
+For the Human (UX):
+1. /Default (designer, 15 Dec), revisit in the task:/ *Naming the other Client.* Name it when the Server reports which Client it was ("Answered in Emacs"); say "elsewhere" only with evidence that another Client did it; otherwise show the outcome without attribution ("Already answered").
+2. /Default (designer, 15 Dec), revisit in the task:/ *Drafts.* Keep the draft until the Human sends or discards it, with *Discard* offered next to the note.
+
+For the architect:
+1. Whether the Server can refuse an action made against an out-of-date state (R3), or whether the app has to check just before sending, and what the race window is then.
+2. What the Server reports about who or which Client made a change (R5).
+3. How the phone detects a Server restart and what state survives it (R6).
+4. The Server's retention limits for messages, Host requests and History (R7).
+5. Which stable identity the app should use for Goblins across a restart and name reuse (R8).
+6. Whether the Server keeps the Human's past decisions and answers, or the phone would have to (*Done*, spec 03).

@@ -1,0 +1,69 @@
+#+TITLE: Goblins for Android: functional specs
+#+TODO: TODO DRAFT UX-REVIEW ARCHITECT READY | DONE
+
+Functional UX specs for the Goblins Android app. Each spec says what the Human sees and does, not how it is built: an architect reworks each spec for technical decisions before implementation.
+
+States:
+- TODO :: not started.
+- DRAFT :: the designer is writing it.
+- UX-REVIEW :: the Human reviews it with the designer.
+- ARCHITECT :: handed to the architect for technical decisions.
+- READY :: cleared for implementation.
+- DONE :: implemented and accepted.
+
+Sources:
+- [[./GLOSSARY.md][Android glossary]] extends the Goblins glossary with terms specific to the phone.
+- Design canvas "Goblins Android app concepts": https://claude.ai/artifact/1QTGAQrxRnGwNEqdnYYX48 (page "v2 · saved 14 Dec, evening" is the reference).
+- Doc "Goblins Android app: design decisions": https://claude.ai/artifact/9QDeufkosntDqwZVqnGdsq
+- [[https://github.com/hansffu/goblins/blob/master/docs/GOBLINS-INTEGRATION.md][GOBLINS-INTEGRATION.md]] and the [[https://github.com/hansffu/goblins/blob/master/GLOSSARY.md][Glossary]]: the specs use its words.
+
+Open questions live in each spec. This tracker only links to them, so each decision is recorded in one place.
+
+How the UX questions are marked in each spec:
+- /Decided/ :: the Human decided it.
+- /Default (designer, 15 Dec), revisit in the task/ :: the Human asked the designer to settle the rest from the design. These are working answers, not the Human's decisions: revisit them while working on each task.
+- Unmarked :: still open.
+
+* DRAFT 00 Navigation and terminology
+[[./specs/00-navigation-and-terminology.org][specs/00-navigation-and-terminology.org]]
+- UX questions (decided, defaults, open): [[./specs/00-navigation-and-terminology.org::*Open questions][Open questions]]
+
+* DRAFT 01 Hosts and connection
+[[./specs/01-hosts-and-connection.org][specs/01-hosts-and-connection.org]]
+- UX questions (decided, defaults, open): [[./specs/01-hosts-and-connection.org::*Open questions][Open questions]]
+
+* DRAFT 02 Home: Goblins overview
+[[./specs/02-home.org][specs/02-home.org]]
+- UX questions (decided, defaults, open): [[./specs/02-home.org::*Open questions][Open questions]]
+
+* DRAFT 03 Inbox
+[[./specs/03-inbox.org][specs/03-inbox.org]]
+- UX questions (decided, defaults, open): [[./specs/03-inbox.org::*Open questions][Open questions]]
+
+* DRAFT 04 Goblin and conversations
+[[./specs/04-goblin-and-conversations.org][specs/04-goblin-and-conversations.org]]
+- UX questions (decided, defaults, open): [[./specs/04-goblin-and-conversations.org::*Open questions][Open questions]]
+
+* DRAFT 05 Host request approval
+[[./specs/05-host-request-approval.org][specs/05-host-request-approval.org]]
+- UX questions (decided, defaults, open): [[./specs/05-host-request-approval.org::*Open questions][Open questions]]
+
+* DRAFT 06 Android notifications
+[[./specs/06-notifications.org][specs/06-notifications.org]]
+- UX questions (decided, defaults, open): [[./specs/06-notifications.org::*Open questions][Open questions]]
+
+* DRAFT 07 Raids
+[[./specs/07-raids.org][specs/07-raids.org]]
+- UX questions (decided, defaults, open): [[./specs/07-raids.org::*Open questions][Open questions]]
+
+* DRAFT 08 Start work
+[[./specs/08-start-work.org][specs/08-start-work.org]]
+- UX questions (decided, defaults, open): [[./specs/08-start-work.org::*Open questions][Open questions]]
+
+* DRAFT 09 Sharing a Server with other Clients
+[[./specs/09-sharing-a-server.org][specs/09-sharing-a-server.org]]
+- UX questions (decided, defaults, open): [[./specs/09-sharing-a-server.org::*Open questions][Open questions]]
+
+* DRAFT 10 Untrusted Goblin content
+[[./specs/10-untrusted-goblin-content.org][specs/10-untrusted-goblin-content.org]]
+- UX questions (decided, defaults, open): [[./specs/10-untrusted-goblin-content.org::*Open questions][Open questions]]

@@ -1,0 +1,128 @@
+#+TITLE: 06 Android notifications
+#+STARTUP: showall
+
+Status: DRAFT. Tracked in [[../TODO.org][TODO.org]].
+
+* Purpose
+
+How the phone tells the Human that a Goblin is waiting on them, and what the Human can do straight from the notification. The app stays quiet by default: it notifies about items in the [[../GLOSSARY.md][Human's queue]] (spec 03) and nothing else unless an open question below adds it. Progress is asked for in a conversation, never pushed (design doc).
+
+* User stories
+
+1. As the Human, I'm notified when a Goblin starts waiting on me, and not for anything else, so notifications stay worth reading.
+2. As the Human, I can answer a simple question or decide a low-risk Host request from the notification, when the notification shows enough to decide on.
+3. As the Human, tapping a notification takes me to the exact item.
+4. As the Human, a notification goes away once the item no longer waits on me, wherever it was handled, and never lets me act on something that changed.
+5. As the Human, I can tell when the phone may not be receiving notifications, so silence doesn't fool me into thinking nothing is waiting.
+6. As the Human, I can choose how loud each kind of notification is, using Android's own settings.
+
+* Screens
+
+** Notification shade
+
+#+CAPTION: Notifications: two questions, a port forward, a Host command and a silent summary.
+[[./screenshots/notifications.png]]
+
+/MISSING ASSET: a notification marked Unconfirmed, a stale action note, the lock-screen version and the Inbox notice about notifications Android won't show have no artboards; flagged for UX review./
+
+The canvas shows five notifications:
+
+- *Question*: "api-refactor is waiting on you", the context line (=hansf-desktop › goblins · now=), the question, its suggested answers as actions, and *Reply*.
+- *Question, replying inline*: a text field in the notification ("Reply to docs-writer") with *Send*.
+- *Host request that can be decided here* (port forward): what is asked, context line, *Approve* and *Deny*.
+- *Host command*: "frontend wants to run a command on the host", "Open the app to review. Host commands can't be approved from here.", *Review*.
+- A *silent summary*: "test-runner and 1 other finished".
+
+Differs from the canvas:
+- The silent "finished" summary is not an item in the Human's queue, so it conflicts with "notifications only for blocking items" in the design doc. It is dropped (Open question 1).
+- The context line leaves out the branch and the Raid (spec 00 deferred this here): see "Context and deciding from the shade".
+- Unconfirmed, stale and coverage states are not on the canvas.
+
+* Context and deciding from the shade
+
+Spec 00, story 5: the Human knows the Host, project, branch and Raid of a decision before making it. A collapsed notification has room for one line.
+
+Proposed rule: a notification may offer a decision (answer, approve, deny) only in its expanded form, and the expanded form shows the full context: =Host › project › branch · Raid=. A collapsed notification offers only opening the item. Where the full context can't be shown (for example on a lock screen that hides content), the notification offers *Review* instead. This rule is used (Open question 2).
+
+* UX acceptance criteria
+
+Three things are kept apart here: /alerting/ (the phone makes a notification appear, with sound or vibration as the Human set it), /clearing/ (a notification is removed), and /counting/ (the needs-you count, spec 03). They are related but none follows automatically from another.
+
+Alerting:
+- [ ] An item alerts once when it starts counting in the Human's queue (spec 03, removal rule) and the phone is connected to its Server.
+- [ ] An item that stops counting and later counts again (for example the Goblin writes again while blocking, spec 03) alerts again.
+- [ ] An item the phone has already alerted for never alerts again for the same counting stretch, however often the phone disconnects and reconnects.
+- [ ] Pending items the phone learns of for the first time on (re)connecting alert as newly discovered. They alert as one summary per Server ("3 things waiting on build-box"), and their own notifications are added silently (Open question 6).
+- [ ] An item that was handled before the phone heard of it never alerts.
+- [ ] Nothing else alerts; finished Goblins don't notify (Open question 1). The notices under Coverage (below) never make a sound.
+- [ ] There is one notification per item; when there are several, Android groups them per Server (Open question 5).
+
+Content (when the notification's content is visible):
+- [ ] Every item notification names the Goblin and what it wants, and shows the context line.
+- [ ] Questions show the question as plain text (spec 10), never rendered markdown, links or images.
+- [ ] Host command notifications never show approve; they offer *Review*.
+- [ ] Notifications follow Android's lock-screen setting for sensitive content (Open question 4). Where the lock screen hides content, the notification shows only that a Goblin is waiting on the Human and offers no decision, only opening the item after unlock.
+
+Acting from a notification:
+- [ ] Decisions are offered only where the notification shows the full context (see "Context and deciding from the shade"); otherwise *Review*.
+- [ ] Suggested answers appear as actions only when they fit in Android's action limit and each label can be shown in full as "Reply: …" (spec 10); otherwise the notification offers *Reply* and *Open*.
+- [ ] Approve and deny are offered only for the kinds spec 05 allows from a card or notification.
+- [ ] The app adds no fingerprint or PIN step of its own to a notification action (spec 01, decided 15 Dec). Whether Android itself requires the phone to be unlocked first is architect question 2.
+- [ ] Tapping the body of a notification opens the exact item (spec 00).
+
+Stale actions:
+- [ ] If the item changed, stopped counting or ended between the notification appearing and the Human acting (including while unlocking), the action is not sent, and the notification says what happened ("Already answered", "Already decided", "Withdrawn"), attributing it to another Client only with evidence.
+- [ ] An inline reply composed against one question is not sent if the Goblin has written again since; the notification says so and offers to open the conversation, keeping the text as a draft (spec 04 unseen-message guard).
+
+Losing and regaining contact:
+- [ ] When the phone loses contact with a Server, it removes all of that Server's item notifications, /Unconfirmed/ ones included (decided by the Human, 15 Dec, following spec 01: while it is disconnected there is nothing the Human can do with them). Removing them never counts as the item being handled, and never sounds.
+- [ ] An inline reply the app has received (the Human pressed Send) but couldn't send before the notification was removed is kept as a draft in its conversation (spec 04). It never overwrites a draft already there; both are kept for the Human to choose.
+- [ ] /Conditional on architect question 3:/ text still being typed in the notification, not yet sent, is kept the same way.
+- [ ] On reconnecting, the phone silently puts back only the notifications it removed because of the disconnect, for items the Server reports as still waiting on the Human in the same counting stretch, with their actions. A notification the Human had already dismissed stays dismissed for that same wait. Tapping it opens the item. Items handled, unblocked, resolved or ended meanwhile are not put back.
+- [ ] Putting a notification back never alerts again (see the alerting rule above). Items the phone never alerted for get the per-Server summary alert above.
+- [ ] An /Unconfirmed/ reply or decision ([[../GLOSSARY.md][Android glossary]]) whose notification was removed is put back on reconnect still marked /Unconfirmed/ if no evidence has settled it, and never with an action that could apply it twice.
+
+After acting:
+- [ ] After sending a reply or decision from a notification, it shows /Sending/, then is cleared once the Server confirms.
+- [ ] If there is no evidence either way, it stays, marked /Unconfirmed/, while its Server is connected. While disconnected it is removed with the rest and put back on reconnect (Losing and regaining contact).
+- [ ] If the Server refuses it, the notification says so and offers *Open*, keeping what the Human typed or chose.
+
+Clearing:
+- [ ] A notification is cleared when its item stops counting because it was handled, unblocked, resolved or ended, on any Client. Losing the connection to its Server is not one of these: the notification is removed then, but put back on reconnect if the item still waits ("Losing and regaining contact" above).
+- [ ] Reading the conversation in another Client doesn't clear it. Opening the item on the phone does, while the item keeps counting in the Inbox until it is handled (Open question 3).
+- [ ] Clearing never changes the needs-you count; the count follows spec 03.
+
+Coverage:
+- [ ] Whether the phone can currently receive updates from each Server is shown only on Hosts (spec 01), never as a notice on Home or the Inbox (spec 01, decided 15 Dec).
+- [ ] Whether Android lets the app show notifications at all, or a category is turned off, is a separate notice on the Inbox. It says which notifications the Human won't get and says nothing about connections.
+- [ ] /Where Android allows it/, a low-priority, silent ongoing notice also says when notifications from a Server may be missing. It is a separate category from item notifications and contains no item content.
+- [ ] With notifications denied, or a category turned off, the Inbox and every action in the app work as before.
+
+Loudness:
+- [ ] Item notifications come in separate Android categories, at least: questions, Host requests, Host commands, so the Human can set sound and importance per category in Android settings.
+- [ ] The app respects Do Not Disturb and the Human's category settings.
+
+* Behaviour alongside other Clients
+
+Notifications follow the Human's queue, which every Client changes. Answering or deciding in Emacs or the CLI removes the phone's notification; the phone never alerts for an item that was already handled before the phone heard of it. Spec 09 holds the rules common to every screen.
+
+* Out of scope
+
+- Progress notifications and follow toggles (rejected in the design doc).
+- Notifications on other devices (watch, desktop) beyond what Android does by itself.
+- Terminal prompts: a Goblin waiting at its Terminal produces no notification (spec 04, waiting outside the app).
+
+* Open questions
+
+For the Human (UX):
+1. /Default (designer, 15 Dec), revisit in the task:/ *Finished Goblins.* Dropped: notifications are only for things waiting on the Human (design doc: quiet by default).
+2. /Default (designer, 15 Dec), revisit in the task:/ *Context in the shade.* The proposed rule stands, with the Raid in the context when the Goblin is in one.
+3. /Default (designer, 15 Dec), revisit in the task:/ *Clearing on read.* Yes: opening the item on the phone clears its notification, though the item keeps counting in the Inbox until it is handled.
+4. /Default (designer, 15 Dec), revisit in the task:/ *Lock screen.* Follow Android's own lock-screen setting for sensitive content; where it hides content, the rule in the criteria applies.
+5. /Default (designer, 15 Dec), revisit in the task:/ *Grouping.* One notification per item; Android groups them per Server when there are several.
+6. /Default (designer, 15 Dec), revisit in the task:/ *Catching up after reconnecting.* One alert per Server summarising what was found ("3 things waiting on build-box"), with the items' own notifications added silently.
+
+For the architect:
+1. How the phone hears about new items while the app is in the background, and how it knows when it can't (for Hosts and the silent ongoing notice).
+2. Whether actions from a notification can run while the phone is locked, or Android requires unlocking first. The app adds no gate of its own (spec 01, decided 15 Dec).
+3. Whether Android makes text still being typed in an inline reply available to the app when the notification is removed, so it can be kept as a draft.

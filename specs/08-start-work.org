@@ -1,0 +1,146 @@
+#+TITLE: 08 Start work
+#+STARTUP: showall
+
+Status: DRAFT. Tracked in [[../TODO.org][TODO.org]].
+
+* Purpose
+
+How the Human Runs a Goblin from the phone. This is the secondary use case: mostly a quick change or a question about the code, from a project the Human already works on. The flow begins with the project, because the project decides the Host and Server, then asks what to do and how.
+
+Terms are as defined in the [[https://github.com/hansffu/goblins/blob/master/GLOSSARY.md][Goblins glossary]] (Run, Configuration, Launch option, Working directory, Worktree, Disposable copy, Raid, History) and the [[../GLOSSARY.md][Android glossary]] (Project: a repository on one Server with all its Worktrees, or a Working directory outside a repository; Unconfirmed).
+
+* User stories
+
+1. As the Human, I can pick a project I've worked on recently, on any Host, in one tap, without typing a path.
+2. As the Human, I can give a Goblin a task and have it work on its own branch, so it doesn't disturb my checkout.
+3. As the Human, I can ask a quick question about a project without setting up a branch or a Raid.
+4. As the Human, I can choose which Configuration to Run and its Launch options, with sensible defaults.
+5. As the Human, I can Run the Goblin into a new Raid or an existing one.
+6. As the Human, after tapping Run, I end up in the conversation with the new Goblin (or on its Goblin screen, when no first message was sent), and if anything went wrong I know exactly what exists and what doesn't, without getting a second Goblin by accident.
+
+* Screens
+
+** Step 1: where
+
+#+CAPTION: Start work, step 1: pinned and recent projects.
+[[./screenshots/start-work-project.png]]
+
+Opened from + on Home, from *Start work* on an empty Home (spec 02), or from
+*Start a new goblin in this raid* on Invite (spec 07), which presets the
+Raid.
+
+- Search projects and paths.
+- *Pinned* projects, each with its Host and path.
+- *Recent* projects, taken from the Goblins the Server has run (its History), each with its Host.
+- *Browse host folders*, "for somewhere you haven't worked yet": not in the first version unless the Server can list folders (Open question 3).
+
+** Step 2: setup
+
+#+CAPTION: Start work, step 2: a task on a new Worktree in a new Raid.
+[[./screenshots/start-work-setup.png]]
+
+/MISSING ASSET: Launch options, setup for a Configuration that takes no first message, and the Partly done and Unconfirmed outcomes have no artboards; flagged for UX review./
+
+- Header: "Start work in goblins", "Step 2 of 2 · hansf-desktop · ~/src/goblins".
+- *Task* or *Quick question*.
+- *What should it do?*: the first message to the Goblin.
+- *Agent*: claude-code, codex, shell. In this spec: *Configuration*, with its Launch options (for example model and effort) under it.
+- *Worktree*: a new branch proposed from the task ("feat/host-retry · new"), *Change*.
+- *Raid*: "New raid host-retry", *Change*.
+- A note on Quick question: it skips the Worktree and Raid, the Goblin reads the main checkout, and the conversation is resolved when the Human is done.
+- *Start goblin*: in this spec, *Run*.
+
+Differs from the canvas:
+- "Agent" is "Configuration" and "Start goblin" is "Run" (spec 00).
+- Launch options are not on the canvas.
+- A Raid that changes during setup, and the outcome after Run, are not on the canvas.
+
+* Task and Quick question
+
+| | Task | Quick question |
+|-+------+----------------|
+| Where it works | A new or chosen Worktree | The main checkout, which is read-write upstream (Open question 4) |
+| Raid | New or existing | None |
+| Its first message | The task | The question |
+| When done | The Human decides (stop, keep) | *Resolve* or *Resolve and stop* (Open question 5) |
+
+* UX acceptance criteria
+
+Choosing a project:
+- [ ] Projects follow the Android glossary: a repository's Worktrees are one Project, and the same path on two Servers is two Projects, each labelled with its Host, matching Home's grouping (spec 02).
+- [ ] Recent Projects come from Goblins the Server has run, newest first. Only connected Servers' Projects are offered; a notice says when some Servers aren't connected.
+- [ ] Search matches Project names and paths across connected Servers.
+- [ ] The Human pins or unpins a Project with its star; pins are kept on this phone (Open question 1).
+- [ ] Choosing a Project fixes the Server for the rest of the flow; step 2 shows it.
+- [ ] Entered from Invite (spec 07), only Projects on that Raid's Server are offered, and the Raid is preset.
+
+Setup:
+- [ ] The Human picks Task or Quick question; the fields shown follow that choice.
+- [ ] Entered from Invite, Quick question is not offered, because it would leave the Raid out; the Raid stays preset and visible.
+- [ ] The Configuration picker lists the Configurations the Server offers. The last one used for the project is selected, otherwise the last used anywhere, otherwise the first offered (Open question 2).
+- [ ] Entered from Invite, the picker offers the same eligible Configurations as Start work from Home (all of them, Open question 8), even when no current Member uses that Configuration, since adding a Goblin with different permissions means choosing a different Configuration here (spec 07, decided 15 Dec). Setup names the chosen Configuration next to the Raid it will join.
+- [ ] Each Launch option of the chosen Configuration shows its fixed set of values with the Configuration's default preselected.
+- [ ] For a Task in a repository, a new Worktree is proposed with a branch name the Human can change; the Human can instead pick an existing Worktree or the main checkout.
+- [ ] For a Task, the Raid is "new" by default with a proposed name; the Human can pick an existing Raid on the same Server instead. Raids on other Servers are not offered.
+- [ ] When the Goblin will join an existing Raid (including from Invite), setup offers an optional Role: one already used in that Raid, or new text (Open question 6).
+- [ ] The app offers every Configuration the Server offers, including ones from an Agent integration the app doesn't know (spec 00), agent or not, and doesn't filter or warn about non-agent ones such as =shell= (decided by the Human, 15 Dec; Open question 8: useful for debugging).
+- [ ] Setup follows whether the chosen Configuration accepts a first message, as the Server reports it (architect question 2), never whether it is an agent: if it accepts none, there is no *What should it do?* and no Task or Quick question; if a first message is optional, the field is optional and Task or Quick question is offered; if it is required, *Run* needs it.
+- [ ] After Run, the app opens the conversation when a first message was sent, and the Goblin screen otherwise.
+- [ ] *Run* is enabled only when everything it needs is filled in (a first message, when the Configuration requires one), the Server is connected, and the chosen Raid, if any, is known to accept the Goblin.
+
+Before Run is tapped:
+- [ ] If the chosen Raid is known to be paused, dissolved or not accepting new Members, *Run* is disabled and setup says what happened, keeping everything else the Human entered. The Human can pick another Raid or a new one.
+- [ ] If the Server stops being connected, *Run* is disabled and setup keeps everything the Human entered.
+
+After Run is tapped:
+- [ ] Run is one action for the Human, even if it involves several steps: Run the Goblin, join or form the Raid (when one was chosen), send the first message (when there is one). The app tracks only the steps that apply, each separately as /done/, /not done/ or /Unconfirmed/, and claims a step's result only with evidence from the Server.
+- [ ] The app never leaves the Goblin outside the Raid the Human chose without saying so. If the Raid changes after Run is tapped, the outcome can be /Partly done/ (below), never a silent Goblin on its own.
+- [ ] The outcome shown is one of:
+
+      | Outcome     | When                                              | The app shows                                                                                      |
+      |-------------+---------------------------------------------------+----------------------------------------------------------------------------------------------------|
+      | Done        | Every step done, with evidence                    | The conversation with the Goblin (or its Goblin screen, when no first message was sent); a first message shows /Sent/ only once the Server accepted it     |
+      | Nothing Run | Evidence that no Goblin was Run                   | Setup again, everything kept, and why                                                              |
+      | Partly done | Some steps done, others not done, with evidence   | What exists and what doesn't ("api-review is running but isn't in host-retry"; "the task wasn't delivered"), and next steps to finish or undo |
+      | Unconfirmed | Any step without evidence either way              | What is known so far, and that the rest isn't confirmed yet                                         |
+
+- [ ] /Nothing Run/ needs positive evidence. A Goblin missing from Home after reconnecting is not evidence: it may have started and stopped since.
+- [ ] While the Run is /Unconfirmed/ ([[../GLOSSARY.md][Android glossary]]), *Run* is not offered again for the same setup, so the Human never gets a second Goblin by accident.
+- [ ] An /Unconfirmed/ first message is never sent again automatically, and is shown in the conversation as /Unconfirmed/ (spec 04).
+- [ ] /Partly done/ offers only the missing steps: add the Goblin to the Raid, keep it on its own, deliver the task, or stop the Goblin. Finishing never Runs a second Goblin.
+
+Quick question:
+- [ ] A Quick question never creates a Worktree or a Raid.
+- [ ] Resolving a Quick question's conversation offers *Resolve and stop* next to *Resolve*; the Goblin is never stopped without the Human choosing it (Open question 5).
+- [ ] Setup says plainly where the Goblin will read the code and whether it can change it, per Open question 4: by default, that it works in the main checkout and can change files there.
+
+* Behaviour alongside other Clients
+
+Recent projects and Raids reflect what any Client has done on the Server. A Raid paused or dissolved from Emacs or by a Goblin during setup is handled by the criteria above. Spec 09 holds the rules common to every screen.
+
+* Out of scope
+
+- Resuming a Goblin from History (spec 02, Open question 2).
+- Creating a Configuration.
+- Setting up a project or a Host (spec 01).
+
+* Open questions
+
+For the Human (UX):
+1. /Default (designer, 15 Dec), revisit in the task:/ *Pinned projects.* The Human pins and unpins a project with its star; pins are kept on the phone.
+2. /Default (designer, 15 Dec), revisit in the task:/ *Configuration defaults.* The last Configuration used for the project is selected; otherwise the last used anywhere; otherwise the first the Server offers.
+3. /Default (designer, 15 Dec), revisit in the task:/ *Browse host folders.* Not in the first version, unless the architect finds the Server can list folders (architect question 1).
+4. /Default (designer, 15 Dec), revisit in the task:/ *Quick question: where it reads.* The main checkout, as on the canvas. Setup says it works in the main checkout and can change files there, unless the architect finds read-only access (architect question 6).
+5. /Default (designer, 15 Dec), revisit in the task:/ *Quick question: when done.* Resolving the conversation offers *Resolve and stop*, next to *Resolve*.
+6. /Default (designer, 15 Dec), revisit in the task:/ *Run into an existing Raid.* Yes: setup has an optional Role, as Invite does.
+7. /Decided 15 Dec (spec 07, Open question 1): "different permissions" means a different Configuration, chosen in this flow./
+8. /Decided 15 Dec: the app doesn't care whether a Configuration is an agent; it offers every Configuration the Server offers (useful for debugging)./
+
+For the architect:
+1. Whether the Server can list folders on the Host for *Browse host folders*.
+2. Which Configurations and Launch options the Server offers, per project defaults, and whether a Configuration accepts a first message.
+3. Whether Run, joining the Raid and the first message can be made one action, and how a retry avoids a second Goblin.
+4. How the phone finds out whether an /Unconfirmed/ Run created a Goblin.
+5. How a new Raid gets its Raid owner when the Human starts it with one Goblin.
+6. Whether a Goblin can be given read-only access to a Working directory (upstream it is read-write).
+7. What evidence the Server gives for each step of a Run (Goblin started, even if it has stopped since; joined the Raid; first message accepted).

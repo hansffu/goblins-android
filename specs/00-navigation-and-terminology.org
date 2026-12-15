@@ -1,0 +1,163 @@
+#+TITLE: 00 Navigation and terminology
+#+STARTUP: showall
+
+Status: DRAFT. Tracked in [[../TODO.org][TODO.org]].
+
+* Purpose
+
+The app shell: how the Human moves between screens, where each screen is reached from, and the words the app uses. Every other spec builds on this one.
+
+The app is a companion for keeping long-running Goblin work moving from a phone. The Human usually starts work on a computer and uses the phone to answer questions, decide Host requests and check progress. Starting small pieces of work from the phone is secondary.
+
+* User stories
+
+1. As the Human, I can see at a glance whether anything is waiting on me, from any top-level screen, so I know whether to act now.
+2. As the Human, I can get from any notification to the exact item it is about in one tap.
+3. As the Human, I can reach any Goblin, conversation, Raid or Host within a few taps from the two tabs, without a menu hunt.
+4. As the Human, I see the same words in the app as in the Glossary, Emacs and the CLI, so I don't have to translate between Clients.
+5. As the Human, I always know which Host, project, branch and Raid a decision belongs to before I make it, wherever I make it: in the app or from a notification.
+
+* Screens
+
+Screenshots come from the design canvas, page "v2 · saved 14 Dec, evening". They show the design as it is now; where this spec differs, the note under the image says so.
+
+** App shell: top bar and tabs
+
+#+CAPTION: Home with the top bar and bottom tabs.
+[[./screenshots/home.png]]
+
+- *Top bar* on Home:
+  - *Hosts pill* ("All hosts · 1 offline"): opens Hosts (spec 01). Counts Server entries that need attention, as defined in spec 01 (Connection states). With no Server entries at all, Home shows the empty state from spec 01 instead.
+  - *Start work* (+): opens Start work (spec 08).
+  - *Search*: finds Goblins, Projects and conversation subjects (Open question 2).
+  - *Needs-you badge* ("5 need you"): opens the Inbox tab (spec 03).
+- *Bottom tabs*: *Goblins* (Home) and *Inbox*, which carries a count badge.
+
+Decided (Human, 15 Dec): the second tab is called *Inbox*, as on the canvas.
+
+** Screen map
+
+| Screen                  | Spec | Reached from                                       |
+|-------------------------+------+----------------------------------------------------|
+| Goblins (Home)          |   02 | Bottom tab; app start                              |
+| Inbox                   |   03 | Bottom tab; needs-you badge on Home                |
+| Goblin                  |   04 | A Goblin row on Home; Goblin result in Search; Start work after Run, when no first message was sent (spec 08) |
+| Conversation            |   04 | Goblin screen; conversation subject in Search; Inbox item; notification; *Message* on the member sheet; Start work after Run, when a first message was sent (spec 08) |
+| Host request review     |   05 | Inbox item; notification                           |
+| Raid                    |   07 | Raid header on Home                                |
+| Raid Activity           |   07 | Activity tab on Raid; link on the Goblin screen; *View messages with Members* on the member sheet |
+| Member sheet            |   07 | A Member on the Raid screen                        |
+| Invite to Raid          |   07 | Raid screen                                        |
+| Start work: project     |   08 | + on Home; *Start work* on Home when no Goblins run (spec 02); *Start a new goblin in this raid* on Invite (Raid preset) |
+| Start work: setup       |   08 | Start work: project; Project result in Search       |
+| Hosts                   |   01 | Hosts pill on Home                                 |
+| Add Host                |   01 | Hosts; empty state on Home and the Inbox tab   |
+| Android notifications   |   06 | Android notification shade                         |
+| Search                  |   00 | Search on Home |
+
+** Context line and chips
+
+Every item that asks for a decision says where it comes from:
+
+- *Detail screens* (Conversation, Host request review, Goblin) show chips under the header: Host, project, branch, Raid. Host and Raid chips have their own colours (Host blue, Raid green on the canvas).
+- *Lists* show one line: =Host › project › branch=, for example =hansf-desktop › goblins › feat/pg-pool=. The line ends with the Raid when the Goblin is in one (=… › feat/pg-pool · release-2.4=). The canvas leaves the Raid out.
+- *Notifications* have less room. A notification offers a decision only in its expanded form, which shows the full context including the Raid; otherwise it offers *Review* (spec 06, Context and deciding from the shade). So story 5 holds in the shade too.
+
+* Terminology
+
+The UI uses the words of the [[https://github.com/hansffu/goblins/blob/master/GLOSSARY.md][Goblins glossary]] and the [[../GLOSSARY.md][Android glossary]]. Where the canvas uses another word, the spec's word wins.
+
+| Concept                      | Say in the UI                  | Avoid in the UI                   | Canvas today              |
+|------------------------------+--------------------------------+-----------------------------------+---------------------------|
+| A running agent or program   | Goblin                         | session, sandbox, instance        | Goblin                    |
+| Machine running Goblins      | Host                           | machine, box                      | Host                      |
+| Kind of Goblin to start      | Configuration (or its name)    | agent, profile, template, permissions | "Agent" picker            |
+| Starting a Goblin            | Run                            | spawn, launch, start              | "Start goblin"            |
+| Something a Goblin asks of the Host | Host request            | permission request, approval      | Approval                  |
+| Command run outside the Sandbox | Host command                | host exec                         | Host command              |
+| Group of Goblins             | Raid                           | team, swarm                       | Raid                      |
+| Raid's lead Goblin           | Raid owner (badge: Owner)      | leader, parent, coordinator       | Owner                     |
+| Ending a Raid                | Dissolve                       | disband                           | "Disband"                 |
+| Raid without its owner       | Paused raid (badge: Paused)    |                                   | Paused, plus a "Pause raid" button |
+| What a Member does           | Role                           |                                   | Role                      |
+| What an agent Goblin is doing | Goblin activity: working, waiting for you, idle, unknown | status, busy | working, waiting, approval, idle |
+| A conversation               | Conversation                   | mail, task, ticket                | Conversation              |
+| The Human's queue of items waiting on them | Inbox (tab)      | queue, approvals                  | Inbox                     |
+| Action with no evidence of acceptance yet | Unconfirmed      | failed, not sent, denied          | (not shown)               |
+| A decision the Server already holds | Already decided / answered | error, conflict             | (not shown)               |
+| Taking a Member out of a Raid | Remove from Raid (spec 07) | kick           | "Kick from raid"          |
+| Past answers and decisions   | Done (Inbox chip, spec 03) | History (means Goblin records), decision history | "History" chip |
+
+Notes:
+- "Pause raid" has no counterpart in Goblins: a Raid pauses when its owner leaves, and the Human resolves it. Spec 07 removes the button.
+- Goblin activity is what the Server reports for an agent Goblin. The app shows it as reported and never works it out from other signals: a pending Host request or open question does not by itself make a Goblin "waiting for you".
+- "approval" is not a Goblin activity. That a Goblin has a pending Host request or question is shown separately, as a needs-you marker on its row, next to whatever activity the Server reports.
+- /unknown/ is an activity value the Server reports for an agent Goblin; the canvas does not show it yet.
+- A Goblin that is not an agent (for example a =shell= Goblin) has no Goblin activity at all. The app shows no activity for it, which looks different from /unknown/. The canvas's "idle 2h" on the =shell= row is wrong on that count; it can still show whether it is running and since when.
+- "Owner" alone as a badge is fine; in sentences say "Raid owner".
+- *Inbox* in this app is the Human's queue. In Goblins an Inbox is a Goblin's own (its Messages and Notices); the app never shows a Goblin's own Inbox, so in the UI the word only ever means the tab. Specs should say "the Inbox tab" where the difference matters.
+- The API uses other words (=sessions=, =permissions=, =kind: "host"=). They never appear in the UI.
+
+* UX acceptance criteria
+
+Navigation:
+- [ ] The app has exactly two bottom tabs: Goblins and Inbox.
+- [ ] The Inbox tab shows a count badge whenever at least one item waits on the Human, and no badge at zero.
+- [ ] The needs-you count on Home's top bar and on the tab are always the same number.
+- [ ] Launched from the Android launcher, the app opens on Goblins (Home), whether or not anything is waiting.
+- [ ] Opened from a notification, the app shows the exact item the notification is about (that conversation, that Host request), not Home or a list.
+- [ ] The screen map is the complete list of entry points: each screen opens from every entry point listed for it, and from no other.
+- [ ] Android system back from a screen opened inside the app returns to the screen it was opened from.
+- [ ] Back from an item opened from a notification goes to the screen the item belongs under, then on up, never straight out of the app: a conversation to its Goblin, then Home; a Host request to the Inbox (Open question 3).
+- [ ] Each tab keeps its own place: switching tabs and back returns to the screen and scroll position the Human left.
+
+Context:
+- [ ] Every screen where the Human decides something shows the Host, and the project, branch and Raid when they exist.
+- [ ] Every list row about a decision shows the one-line context =Host › project › branch=, leaving out parts that don't exist.
+- [ ] The line ends with =· Raid= when the Goblin is in a Raid (Open question 4).
+
+Goblin activity:
+- [ ] An agent Goblin shows the activity the Server reports: working, waiting for you, idle or unknown.
+- [ ] A Goblin that isn't an agent shows no activity, and doesn't look like an agent Goblin whose activity is unknown.
+- [ ] A pending question or Host request is shown as its own marker and never changes the activity shown.
+- [ ] Host and Raid chips look the same on every screen.
+
+New Agent integrations and Configurations:
+- [ ] The Human always chooses a Configuration to Run a Goblin; an Agent integration is never offered as a choice by itself. A Configuration that uses an Agent integration the app doesn't know works in every screen without an app update: it is listed, can be Run with the Launch options the Server provides, and its Goblins, activity and conversations show as the Server reports them (decided by the Human, 15 Dec).
+- [ ] Artwork for known Agent integrations is optional. Anything without artwork gets a neutral generic icon and its name, never an error or a hidden row.
+- [ ] Worked test: a Host starts offering a Configuration =review-bot= built on an Agent integration the app has never seen, with a Launch option =depth= (=quick=, =thorough=). Start work lists =review-bot= with the generic icon, shows =depth= with the Server's default, and Runs it; the new Goblin appears on Home and in its Raid like any other.
+
+Hosts pill:
+- [ ] The Hosts pill counts Server entries in the "needs attention" group defined in spec 01, using the same count as the Hosts screen.
+
+Words:
+- [ ] Every label, button and message uses the "Say in the UI" column above.
+- [ ] No API identifier (=sessions=, =permissions=, ...) appears in the UI.
+
+Touch and accessibility:
+- [ ] Tappable rows span the full width, are at least 56 dp tall and show a chevron when they open another screen.
+- [ ] Every other touch target is at least 48 × 48 dp.
+- [ ] Every icon-only button has a spoken label for TalkBack.
+- [ ] Text meets 4.5:1 contrast; status is never told by colour alone.
+
+* Behaviour alongside other Clients
+
+Navigation itself does not depend on other Clients. Counts and badges reflect what the Server knows, so an item handled in Emacs or the CLI drops out of the counts on the phone too. What the phone shows when the screen the Human is looking at changes underneath them is in spec 09.
+
+* Out of scope
+
+- Terminal attach and snapshots. A Goblin waiting on a Terminal prompt shows a notice instead (spec 04).
+- Tablet, foldable and landscape layouts.
+- Searching message text.
+- A light theme.
+
+* Open questions
+
+For the Human (UX):
+1. /Decided 15 Dec: the tab stays "Inbox"./
+2. /Default (designer, 15 Dec), revisit in the task:/ *Search.* Finds Goblins (by Agent name), Projects and conversation subjects across connected Servers. Message text is not searched in the first version.
+3. /Default (designer, 15 Dec), revisit in the task:/ *Back from a notification.* Back goes to the screen the item belongs under: a conversation to its Goblin, then Home; a Host request to the Inbox. It never leaves the app halfway.
+4. /Default (designer, 15 Dec), revisit in the task:/ *Raid in list context lines.* Yes, as proposed: the line ends with =· Raid= when the Goblin is in one, so the Raid is known before deciding (story 5).
+5. /Default (designer, 15 Dec), revisit in the task:/ *Light theme.* Dark only in the first version, as on the canvas.
+
+For the architect: none yet.

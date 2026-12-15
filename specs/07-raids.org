@@ -1,0 +1,162 @@
+#+TITLE: 07 Raids
+#+STARTUP: showall
+
+Status: DRAFT. Tracked in [[../TODO.org][TODO.org]].
+
+* Purpose
+
+How the Human looks after a Raid from the phone: who is in it, what its Members are saying to each other, changing Roles and ownership, adding and removing Members, and resolving a Paused raid.
+
+Terms are as defined in the [[https://github.com/hansffu/goblins/blob/master/GLOSSARY.md][Goblins glossary]], and the distinctions matter here:
+
+- A *Raid* only lets its Members find and message each other. It grants nothing else, apart from what its Raid owner may do to Created members.
+- The *Raid owner* is always one of the Raid's Goblins, never the Human.
+- A *Created member* was run into the Raid by its Raid owner, and can't leave on its own. An *Invited member* was added by the Human, and the Raid owner can't stop it.
+- A *Role* is a free-text description of what a Member does. It grants nothing: no permissions, no access. What a Goblin may do comes from its Configuration and its Scope, and from the Host requests the Human decides.
+- Not every Member is Created or Invited. The Goblin that formed a Raid is its original Raid owner and was neither run into it nor added by the Human. How a Member joined is a separate fact from whether it is the Raid owner now.
+- A Goblin is a Member of at most one Raid, and a Raid lives on one Server.
+
+* User stories
+
+1. As the Human, I can see a Raid's Members, which one is the Raid owner, their Roles, and, where it applies, which ones I added and which a Raid owner created.
+2. As the Human, I can follow what Members say to each other, to understand how the work is going without interrupting them.
+3. As the Human, I can change a Member's Role, so the Raid's description of who does what stays accurate.
+4. As the Human, I can make another Member the Raid owner.
+5. As the Human, I can add running Goblins to a Raid, or Run a new Goblin into it.
+6. As the Human, I can remove a Member from a Raid, knowing what that does to the Goblin and to the Raid.
+7. As the Human, when a Raid is paused, I understand why and can resolve it.
+8. As the Human, I can dissolve a Raid, and choose whether its Members keep running.
+
+* Screens
+
+** Raid
+
+#+CAPTION: Raid: four Members, the latest message between Members.
+[[./screenshots/raid.png]]
+
+/MISSING ASSET: the Activity tab, joining labels, and the remove and dissolve confirmations have no artboards; flagged for UX review./
+
+Opened from a Raid section header on Home (spec 02).
+
+- Header: back, Raid options.
+- Raid name, state (/Active/ or /Paused/), Host, Member count, project count.
+- Tabs: *Members* and *Activity*. The canvas's *Roles* tab is dropped (Open question 2).
+- *Members*: one row per Member: Agent name, /Owner/ badge, project and Configuration, Role. Tapping opens the member sheet.
+- *Invite goblin*.
+- *Latest between Members*: the most recent message between two Members, linking to Activity.
+- *Dissolve* (the canvas says "Disband").
+
+Differs from the canvas:
+- The canvas has *Pause raid*. Goblins has no way to pause a Raid; a Raid is paused when its Raid owner leaves while Members remain. The button is removed; resolving a Paused raid is below.
+- "Disband" is "Dissolve" (spec 00, Terminology).
+- Member rows don't show how a Member joined. This spec adds it where the Server reports it, separate from the /Owner/ badge.
+
+** Member sheet
+
+#+CAPTION: Member sheet for api-refactor.
+[[./screenshots/raid-member.png]]
+
+/Note: on this artboard the *Message* button is clipped at the right edge./
+
+- Agent name, Goblin activity, context line, *Message* (opens a conversation, spec 04).
+- *Role*: the Roles already used in this Raid as choices, and *New role* for free text.
+- *Make owner* ("lead stops being Raid owner").
+- *View messages with Members* (Activity, filtered to this Member).
+- *Kick from raid* on the canvas; *Remove from Raid* in this spec (Open question 4).
+
+** Invite to Raid
+
+#+CAPTION: Invite: frontend is in another Raid, shell is free.
+[[./screenshots/raid-invite.png]]
+
+- Search Goblins.
+- Goblins grouped by project, with their Raid if they have one.
+- *Start a new goblin in this raid* (spec 08).
+- *Role for* the chosen Goblin.
+- A *Permissions · Same as role "qa" · Customize* row.
+- *Invite shell as qa*.
+
+Differs from the canvas:
+- The *Permissions* row is removed: a Role grants nothing, and a Raid grants only communication. "Different permissions" means a different Configuration (decided by the Human, 15 Dec; Open question 1). A Goblin keeps the Configuration it was Run with, so each candidate shows its Configuration instead, and a Goblin with a different Configuration is added through *Start a new goblin in this raid* (spec 08).
+- =frontend= is on =hetzner-1=, but =release-2.4= is on =hansf-desktop=. Only Goblins on the Raid's own Server can be added.
+- =frontend= is already a Member of =web-revamp= and is offered with a plain checkbox. A Goblin can be in only one Raid, so it is shown as unavailable (Open question 3).
+
+** Paused raid
+
+/MISSING ASSET: no canvas artboard for resolving a Paused raid; flagged for UX review./
+
+A banner on the Raid screen (and its Home header badge, spec 02) saying the Raid owner left, that Members keep running but can't message each other, and three ways out: *Pick a new owner*, *Dissolve*, *Stop Members*.
+
+* UX acceptance criteria
+
+Members:
+- [ ] The Raid screen lists every Member with Agent name, Role, project and Configuration, and marks the Raid owner.
+- [ ] Ownership and how a Member joined are shown separately: the /Owner/ badge marks the current Raid owner; a joining label says /Created by <Agent name>/ or /Invited/ only when the Server reports that, and is left out otherwise (for example for the Goblin that formed the Raid).
+- [ ] No label is invented to fill the gap, and nothing on the screen implies who may stop a Member beyond what the Glossary says: a Raid owner may stop the Members it created itself.
+- [ ] Worked case: =docs-writer= (Invited) is made Raid owner while =lead=, the Goblin that formed the Raid, stays. The list then shows =docs-writer= with /Owner/ and /Invited/; =lead= with no badge and no joining label; =test-runner= with /Created by lead/, and nothing suggesting =docs-writer= can stop it.
+- [ ] The Human is never shown as a Member or as the Raid owner.
+
+Activity:
+- [ ] Activity shows messages between Members, newest last, each with sender and recipient, as plain text (spec 10, Open question 4).
+- [ ] Activity is read-only: the Human can't post into it. *Message* on a member sheet starts or opens the Human's own conversation (spec 04), offered whenever the Server lets the Human message that Member, independent of its Configuration's first message.
+- [ ] Activity can be filtered to one Member.
+
+Roles:
+- [ ] The Human can set a Member's Role to one already used in the Raid or to new text.
+- [ ] Nowhere does the app suggest that a Role grants or limits anything.
+
+Raid owner:
+- [ ] The Human can make any other running Member the Raid owner; the sheet says who stops being Raid owner.
+- [ ] The confirmation says what changes for Created members of the previous Raid owner (architect question 1).
+
+Adding Members:
+- [ ] Invite offers only running Goblins on the Raid's own Server.
+- [ ] Each Goblin offered on Invite shows its Configuration, so the Human can see what it would bring to the Raid. Nothing on Invite suggests the Configuration of an existing Goblin can be changed.
+- [ ] Adding a Goblin with different permissions (a different Configuration) is done through *Start a new goblin in this raid*, where the Human picks its Configuration (spec 08).
+- [ ] On the Raid screen, Members whose Configurations differ are told apart by their Configuration, shown on every row.
+- [ ] A Goblin already in another Raid is shown with that Raid's name and can't be ticked as if it were free. The app doesn't offer to move it (Open question 3).
+- [ ] Goblins the Human adds become /Invited/ members, and the app says so.
+- [ ] *Invite* names the Goblins and Roles it will add ("Invite shell as qa"), and reports which were added and which weren't, with the reason.
+- [ ] A Goblin the Human Runs through *Start a new goblin in this raid* (spec 08) is shown as /Invited/, since the Human added it, not the Raid owner. (/Conditional on architect question 2./)
+
+Removing Members:
+- [ ] *Remove from Raid* says, before confirming, that the Goblin keeps running and is just no longer a Member.
+- [ ] Removing the Raid owner while other Members remain says the Raid will be paused.
+- [ ] Removing the last Member says the Raid will be dissolved.
+- [ ] After removal, the app shows the outcome the Server reports (removed, Raid paused, Raid dissolved).
+
+Paused raid:
+- [ ] A Paused raid shows a banner explaining that its Raid owner left and that Members can't message each other until it's resolved.
+- [ ] The banner offers *Pick a new owner* (from the remaining Members), *Dissolve*, and *Stop Members*, each with a confirmation that says what happens. *Stop Members* lets the Human pick which, nothing ticked at first, with *Select all* (Open question 5).
+
+Dissolving:
+- [ ] *Dissolve* asks whether to stop the Members too or leave them running, with "leave running" as the default, and names the Members affected.
+- [ ] Every Member is treated the same way by that choice, however it joined, and the confirmation lists them all.
+
+Stale actions:
+- [ ] If the Raid or a Member changes while the Human is on a confirmation (for example the Member left, or the Raid was dissolved elsewhere), the action is not sent and the screen says what changed.
+
+* Behaviour alongside other Clients
+
+Raid changes made in Emacs, the CLI or by Goblins (a Raid owner running new Members, Members leaving) show up live on the Raid screen and Home. Spec 09 holds the rules common to every screen.
+
+* Out of scope
+
+- Creating a Raid on its own; Raids are created when starting work (spec 08).
+- Changing what a Goblin may do (Configuration, Scope, Host requests) from the Raid screen.
+- Messaging between Goblins on the Human's behalf.
+
+* Open questions
+
+For the Human (UX):
+1. /Decided 15 Dec: "different permissions" in the design doc's main use case means a different Configuration (for example its own packages or network policy). It is chosen when the Goblin is Run, in spec 08, including from Invite; the Raid screen only shows it./
+2. /Default (designer, 15 Dec), revisit in the task:/ *Roles tab.* Dropped. Roles show on Member rows and are set on the member sheet.
+3. /Default (designer, 15 Dec), revisit in the task:/ *Goblin in another Raid.* Shown as unavailable, with its Raid's name; no moving from Invite in the first version.
+4. /Default (designer, 15 Dec), revisit in the task:/ *Kick or remove.* "Remove from Raid".
+5. /Default (designer, 15 Dec), revisit in the task:/ *Stop Members on a Paused raid.* The Human picks which Members to stop from a list, nothing ticked at first, with *Select all*.
+
+For the architect:
+1. What happens to the previous Raid owner's Created members when the Human makes another Member the Raid owner.
+2. Whether the Human can Run a Goblin directly into a Raid, and whether it then counts as Invited.
+3. Whether a Role can be cleared once set.
+4. What the Server reports after removing a Member (removed, paused, dissolved), for the outcome message.

@@ -1,0 +1,121 @@
+#+TITLE: 02 Home: Goblins overview
+#+STARTUP: showall
+
+Status: DRAFT. Tracked in [[../TODO.org][TODO.org]].
+
+* Purpose
+
+Home is the Goblins tab: every Goblin on every connected Server in one list, grouped so the Human can find a Goblin by the work it belongs to, and see at a glance which Goblins need them, which are working and which have gone quiet.
+
+Home shows state; it is not where decisions are made. Questions and Host requests are answered in the Inbox (spec 03), a conversation (spec 04) or a Host request review (spec 05).
+
+* User stories
+
+1. As the Human, I can see at a glance which Goblins are waiting on me, which are working and which are idle, across all my Hosts.
+2. As the Human, I can find a Goblin by the Raid and project it works on, without remembering its Agent name.
+3. As the Human, I notice when the Server has seen no activity from a Goblin that is supposed to be working for a long time, so I can check on it.
+4. As the Human, I can see which Raids are paused, so I can resolve them.
+5. As the Human, I also see Goblins that aren't in any Raid, such as a shell I left running.
+6. As the Human, Home updates by itself while I look at it; I never have to refresh to trust what I see.
+7. As the Human, when some of my Hosts aren't connected, Home shows only the Goblins it can confirm, and the Hosts pill tells me something needs attention, so I can find out why on Hosts.
+
+* Screens
+
+** Home
+
+#+CAPTION: Home: two Raids and one Goblin not in a Raid.
+[[./screenshots/home.png]]
+
+/MISSING ASSET: the empty states, the needs-you marker with kinds, "running 2h" for a non-agent Goblin and the revised quiet copy have no artboards; flagged for UX review./
+
+The top bar and tabs are in spec 00. Below them, one section per group:
+
+- *Raid section* (for example =release-2.4=):
+  - Header: Raid name, its Host, number of Members, *Manage* (opens the Raid, spec 07). A Paused raid has a /Paused/ badge.
+  - Inside, the Raid's Goblins grouped by project (for example =GOBLINS=, =GOBLINS-DOCS=).
+- *Not in a Raid* section: Goblins that aren't Members of any Raid, grouped by Host and project (the canvas shows =hansf-desktop · ~/scratch=).
+- *Goblin row*:
+  - Agent name.
+  - Role (in a Raid) or Configuration name (not in a Raid).
+  - Goblin activity, for agent Goblins only (spec 00): working, waiting for you, idle, unknown.
+  - Timing: for an agent Goblin, the time since the Server last observed activity from it; for a non-agent Goblin, how long it has been running ("running 2h"). Left out when the Server doesn't report it.
+  - A /quiet/ marker (amber clock on the canvas) when an agent Goblin is /working/ but the Server has observed no activity from it for a while.
+  - A needs-you marker when the Goblin has a question or Host request waiting on the Human, saying which kind (question, Host request).
+  - Tapping the row opens the Goblin (spec 04).
+
+Differs from the canvas:
+- The canvas puts "asked 4 min ago" in the activity line and shows "approval" as a status. Here the needs-you marker is separate from Goblin activity (spec 00).
+- The canvas shows "idle 2h" for the =shell= Goblin. A non-agent Goblin has no Goblin activity; it shows how long it has been running ("running 2h").
+- The canvas's quiet copy is "quiet for 40 min". Quiet only means no activity was observed; the Goblin may still be doing work the Server can't see, so proposed copy is "no activity seen for 40 min".
+
+* Grouping and order
+
+- *Raid* first: a Raid lives on one Server, so its section names that Host. Two Raids with the same name on different Servers are two sections.
+- *Project* within a Raid: Goblins working in the same repository are one project, including Goblins in different Worktrees of it. A Goblin outside any repository is grouped by its Working directory.
+- *Not in a Raid*: the same project grouping, per Server.
+- Projects are never merged across Servers: the same repository path on two Servers is two project groups.
+- Order of sections and rows: stable, by when they started, oldest first (Open question 1). Rows do not jump around while the Human is looking at Home.
+
+* UX acceptance criteria
+
+Content:
+- [ ] Home lists every running Goblin on every connected Server, each exactly once.
+- [ ] Every Goblin in a Raid appears in that Raid's section, under its project.
+- [ ] Goblins in different Worktrees of the same repository appear under one project heading.
+- [ ] Goblins not in a Raid appear in a "Not in a Raid" section, grouped by Server and project.
+- [ ] Raids and projects on different Servers are separate sections, even when their names match.
+- [ ] A Raid section header shows the Raid's name, Host and Member count, and opens the Raid (spec 07).
+- [ ] A Paused raid's header shows a /Paused/ badge.
+
+Goblin rows:
+- [ ] Each row shows the Agent name and the Role (or Configuration name when not in a Raid).
+- [ ] An agent Goblin's row shows the time since the Server last observed activity from it; a non-agent Goblin's row shows how long it has been running. A row whose timing the Server doesn't report shows none, and nothing in its place that looks like a time.
+- [ ] Agent Goblins show their Goblin activity as the Server reports it; non-agent Goblins show none (spec 00).
+- [ ] A Goblin with a question or Host request waiting on the Human shows a needs-you marker that says which kind, separate from its activity.
+- [ ] An agent Goblin that is /working/ and has no observed activity for longer than the quiet threshold shows the quiet marker. (Threshold: 30 minutes, Open question 3.)
+- [ ] The quiet marker's copy says no activity was /seen/, never that the Goblin did nothing.
+- [ ] Without timing from the Server, no quiet marker is shown.
+- [ ] A Goblin with unread messages in conversations that aren't counted in the Human's queue shows an unread marker on its row, separate from the needs-you marker (spec 03, Open question 6).
+- [ ] Rows are full width, at least 56 dp tall, with a chevron, and open the Goblin screen (spec 04).
+
+Live updates:
+- [ ] Goblins that start, stop, join or leave a Raid, or change activity, appear, disappear or update on Home without any action by the Human.
+- [ ] An update never moves the row under the Human's finger while they are touching the screen.
+- [ ] Time-since labels stay current while Home is open.
+
+Coverage and empty states. Home tells these cases apart:
+
+| Case                                                  | Home shows                                                                     |
+|-------------------------------------------------------+--------------------------------------------------------------------------------|
+| No Server entries                                     | The empty state from spec 01, with *Add host*                                  |
+| Entries, none connected, some still connecting       | "Connecting to your Hosts…"; no claim about Goblins                            |
+| Entries, none connected, all need attention           | "No Servers connected", a link to Hosts for reasons; no claim about Goblins    |
+| Some connected, they report no Goblins                | "No Goblins running on <connected Hosts>", *Start work*                        |
+| Some connected, some not                              | The Goblins of the connected Servers only                                      |
+
+- [ ] Home shows the row of the table that matches, and only that one.
+- [ ] Any statement that there are no Goblins names the connected Hosts it covers, and is never shown when no entry is connected.
+- [ ] Goblins of an entry that isn't connected are left out of Home entirely, with no row, section or notice; the Hosts pill's aggregate count is the only sign (spec 01, Losing contact; decided by the Human, 15 Dec).
+- [ ] The "Connecting to your Hosts…" and "No Servers connected" states are the whole screen's empty states, shown only when no entry is connected. They are not per-entry notices and never appear next to Goblins.
+
+* Behaviour alongside other Clients
+
+Goblins run, stopped or moved between Raids from Emacs, the CLI or another Client appear on Home the same way as changes made on the phone. Home has no notion of which Client made a change.
+
+* Out of scope
+
+- Stopping, Resuming or otherwise managing a Goblin from Home; that is on the Goblin screen (spec 04).
+- Goblins that have stopped, and History (Open question 2).
+- Collapsing sections (Open question 4).
+
+* Open questions
+
+For the Human (UX):
+1. /Default (designer, 15 Dec), revisit in the task:/ *Order.* Stable: Raid sections, projects and rows by when they started, oldest first, so the list reads the same every time. What is waiting on the Human is the Inbox's job; on Home it is marked, not sorted.
+2. /Default (designer, 15 Dec), revisit in the task:/ *Stopped Goblins.* Home shows running Goblins only, as on the canvas. Resuming from History is out of scope.
+3. /Default (designer, 15 Dec), revisit in the task:/ *Quiet threshold.* One fixed value, 30 minutes; not set by the Human in the first version.
+4. /Default (designer, 15 Dec), revisit in the task:/ *Collapsing.* Sections don't collapse in the first version.
+
+For the architect:
+1. Whether the Server reports when it last observed activity from a Goblin, and when a Goblin started, for the timing and the quiet marker.
+2. How to tell that two Goblins work in the same repository (Worktrees of one repository count as one project).
