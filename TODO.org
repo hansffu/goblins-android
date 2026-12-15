@@ -56,6 +56,7 @@ Exercise [[./ARCHITECTURE.org::*Connection and state ownership][connection manag
 [[./specs/01-hosts-and-connection.org][specs/01-hosts-and-connection.org]]
 - UX questions (decided, defaults, open): [[./specs/01-hosts-and-connection.org::*Open questions][Open questions]]
 - Design follow-up from the 00/01 screenshot review :: Show a status word on every Host card, align Manage access and use shared needs-you wording. Give the fingerprint visual priority and a visible mismatch exit. Retest first-attempt visibility, unrestricted-key guidance and saved-entry feedback.
+- Large text follow-up from the Task 06 review :: At double text size, move the connection status below the Host name and let the chips wrap. Verify that the Host name, user@host and Tailscale label remain fully visible.
 
 * DONE 02 Home: Goblins overview
 [[./specs/02-home.org][specs/02-home.org]]
@@ -76,7 +77,7 @@ Exercise [[./ARCHITECTURE.org::*Connection and state ownership][connection manag
 [[./specs/05-host-request-approval.org][specs/05-host-request-approval.org]]
 - UX questions (decided, defaults, open): [[./specs/05-host-request-approval.org::*Open questions][Open questions]]
 
-* DRAFT 06 Android notifications
+* DONE 06 Android notifications
 [[./specs/06-notifications.org][specs/06-notifications.org]]
 - UX questions (decided, defaults, open): [[./specs/06-notifications.org::*Open questions][Open questions]]
 

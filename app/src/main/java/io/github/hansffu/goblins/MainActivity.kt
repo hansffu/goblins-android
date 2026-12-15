@@ -15,6 +15,7 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.NavBackStackEntry
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -41,6 +42,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        model.store.notifications.refresh()
         model.store.manager.retryDisconnected(RetryTrigger.FOREGROUND)
     }
 
@@ -74,7 +76,9 @@ class MainActivity : ComponentActivity() {
 // Explicit read-only contract for spec 06. Never dispatch a mutation from intent data.
 internal fun Intent.item(): Any? {
     if (flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return null
-    if (action != "io.github.hansffu.goblins.OPEN_ITEM") return null
+    if (action == OPEN_HOSTS) return Hosts
+    if (action == OPEN_INBOX) return Root
+    if (action != OPEN_ITEM) return null
     fun field(key: String) = getStringExtra(key)?.takeIf { it.isNotBlank() && it.length <= 512 }
     val profile = Profile(field("entry") ?: return null, field("instance") ?: return null,
         field("goblin") ?: return null)
@@ -96,7 +100,7 @@ private fun Shell(state: Overview, store: HostsStore, delivery: Intent?, consume
     var openRoot by rememberSaveable { mutableStateOf(false) }
     val target = remember(delivery) { delivery?.item() }
     val holder = rememberSaveableStateHolder()
-    val current = if (target == null) inbox else target is Review
+    val current = if (target == null) inbox else target is Review || target == Root
     MaterialTheme(colorScheme = palette) {
         Surface(Modifier.fillMaxSize(), color = palette.background) {
             Column(Modifier.safeDrawingPadding()) {
@@ -122,7 +126,7 @@ private fun Shell(state: Overview, store: HostsStore, delivery: Intent?, consume
                         })
                         NavHost(nav, startDestination = Root) {
                             composable<Root> {
-                                if (current) ui(it).InboxScreen(queue)
+                                if (current) ui(it).InboxScreen(queue, store.notifications)
                                 else ui(it).HomeScreen { openRoot = true; inbox = true }
                             }
                             composable<Hosts> { entry ->
@@ -148,8 +152,16 @@ private fun Shell(state: Overview, store: HostsStore, delivery: Intent?, consume
                                     if (nav.currentBackStackEntry === entry) nav.navigate(page) { popUpTo<NewThread> { inclusive = true } }
                                 }
                             }
-                            composable<ThreadPage> { ui(it).ConversationScreen(it.toRoute(), chat) }
-                            composable<Review> { ui(it).RequestScreen(it.toRoute(), queue) }
+                            composable<ThreadPage> {
+                                val page = it.toRoute<ThreadPage>()
+                                ClearVisibleWait(it, page, state, store.notifications)
+                                ui(it).ConversationScreen(page, chat, store.notifications)
+                            }
+                            composable<Review> {
+                                val page = it.toRoute<Review>()
+                                if (!page.history) ClearVisibleWait(it, page, state, store.notifications)
+                                ui(it).RequestScreen(page, queue)
+                            }
                             composable<RaidPage> { ui(it).RaidScreen(it.toRoute()) }
                             composable<ActivityPage> { ui(it).RaidActivity(it.toRoute()) }
                             composable<Member> { ui(it).MemberSheet(it.toRoute()) }
@@ -158,9 +170,10 @@ private fun Shell(state: Overview, store: HostsStore, delivery: Intent?, consume
                             composable<Setup> { ui(it).SetupScreen(it.toRoute()) }
                         }
                         LaunchedEffect(delivery, openRoot) {
+                            delivery?.getStringExtra("staleGroup")?.let(store.notifications::clearNote)
                             if (target != null || openRoot) nav.popBackStack<Root>(inclusive = false)
                             if (target is ThreadPage) nav.navigate(Profile(target.entry, target.instance, target.goblin))
-                            if (target != null) nav.navigate(target)
+                            if (target != null && target != Root) nav.navigate(target)
                             inbox = current
                             openRoot = false
                             consumed()
@@ -175,3 +188,13 @@ private fun Shell(state: Overview, store: HostsStore, delivery: Intent?, consume
 }
 
 internal class ShellUi(val state: Overview, val open: (Any) -> Unit, val back: () -> Unit)
+
+@Composable
+private fun ClearVisibleWait(entry: NavBackStackEntry, page: Any, overview: Overview, notifications: Notifications) {
+    val wait = overview.visibleWait(page) ?: return
+    LaunchedEffect(entry, page, wait) {
+        entry.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            notifications.opened(page, wait)
+        }
+    }
+}

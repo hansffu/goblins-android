@@ -64,10 +64,10 @@ private fun Status(entry: ServerEntry, state: Connection) {
 }
 
 @Composable
-private fun NetworkButton() {
+private fun NetworkButton(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val app = context.packageManager.getLaunchIntentForPackage("com.tailscale.ipn")
-    OutlinedButton(onClick = {
+    OutlinedButton(modifier = modifier, onClick = {
         try {
             context.startActivity(app ?: Intent(Settings.ACTION_WIRELESS_SETTINGS))
         } catch (_: ActivityNotFoundException) {
@@ -84,6 +84,8 @@ internal fun ShellUi.HostsScreen(store: HostsStore, empty: () -> Unit) = Page("H
     val scope = rememberCoroutineScope()
     var removing by remember { mutableStateOf<ServerEntry?>(null) }
     Text("Each Host runs its own Goblins Server. This phone connects over SSH.", color = muted)
+    Text("Android can pause Goblins in the background. You may miss alerts until you open the app again. " +
+        "Check your Inbox for anything waiting.", color = muted)
     Text(if (state.attention == 1) "1 needs attention" else "${state.attention} need attention", color = muted)
     state.hosts.forEach { host ->
         val entry = host.entry
@@ -113,13 +115,22 @@ internal fun ShellUi.HostsScreen(store: HostsStore, empty: () -> Unit) = Page("H
                     } else {
                         Tag(entry.auth)
                         Status(entry, host.connection)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(androidx.compose.ui.res.painterResource(R.drawable.notice_off), null, tint = muted)
+                            Text("Notifications may be missing", color = muted)
+                        }
                         Text(if (last == null) "Never connected" else
                             "Last contact ${DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(last.time))}\nLast known · ${count(last.goblins)}" +
                                 (last.waiting?.let { " · $it waiting" } ?: ""), color = muted)
                         Text("This phone can’t see its Goblins. They may still be running.")
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            NetworkButton()
-                            Button(onClick = { store.manager.reconnect(entry.id) }) { Text("Retry") }
+                        if (androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f) {
+                            Button({ store.manager.reconnect(entry.id) }, Modifier.fillMaxWidth()) { Text("Retry") }
+                            NetworkButton(Modifier.fillMaxWidth())
+                        } else {
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                NetworkButton()
+                                Button({ store.manager.reconnect(entry.id) }) { Text("Retry") }
+                            }
                         }
                     }
                     TextButton(onClick = { expanded = !expanded }) { Text(if (expanded) "Hide details" else "Manage access") }

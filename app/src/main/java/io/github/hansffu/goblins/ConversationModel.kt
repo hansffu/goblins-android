@@ -11,6 +11,8 @@ import io.github.hansffu.goblins.sync.ConnectionManager
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -67,6 +69,29 @@ internal class ConversationModel(val manager: ConnectionManager, private val dao
                 if (drafts[value.route] != value || value.route in sending) return@withLock
                 if (value.body.isEmpty() && value.parent == null && value.subject == null) dao.remove(value)
                 else dao.save(value)
+            }
+        }
+    }
+
+    fun recover(expected: Draft, reply: ShadeDraft, seen: String?, notifications: Notifications) {
+        val route = expected.route
+        if (dao == null || ThreadPage(reply.entry, reply.instance, reply.goblin, reply.thread) != route) return
+        viewModelScope.launch {
+            lock.withLock {
+                if (!ready || route in sending || draft(route) != expected) return@withLock
+                val next = expected.copy(body = reply.body, parent = reply.parent,
+                    seen = reply.parent ?: seen, failed = false, suggestion = false)
+                // Reserve the composer before suspending. Edits and sends wait for
+                // this write, and the recovered row stays until the draft is durable.
+                drafts[route] = next
+                withContext(NonCancellable) {
+                    if (expected.body.isNotEmpty() &&
+                        (expected.body != next.body || expected.parent != next.parent)) {
+                        notifications.keepExisting(expected)
+                    }
+                    dao.save(next)
+                    notifications.consume(reply)
+                }
             }
         }
     }

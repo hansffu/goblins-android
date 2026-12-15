@@ -42,7 +42,7 @@ internal fun age(now: Long, time: Long): String {
 }
 
 @Composable
-internal fun ShellUi.InboxScreen(model: InboxModel) {
+internal fun ShellUi.InboxScreen(model: InboxModel, notifications: Notifications? = null) {
     val latest by rememberUpdatedState(state)
     var held by remember { mutableStateOf<Overview?>(null) }
     Box(Modifier.fillMaxSize().pointerInput(Unit) {
@@ -57,14 +57,14 @@ internal fun ShellUi.InboxScreen(model: InboxModel) {
             }
         } finally { held = null }
     }) {
-        ShellUi(held ?: state, open, back).Queue(model)
+        ShellUi(held ?: state, open, back).Queue(model, notifications)
     }
 }
 
 private data class Leaving(val item: WaitingItem, val note: String, val index: Int)
 
 @Composable
-private fun ShellUi.Queue(model: InboxModel) {
+private fun ShellUi.Queue(model: InboxModel, notifications: Notifications?) {
     var filter by rememberSaveable { mutableStateOf<Filter?>(null) }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) {
@@ -110,6 +110,7 @@ private fun ShellUi.Queue(model: InboxModel) {
     key(filter) {
         Page {
             Heading("Inbox")
+            notifications?.let { NotificationSettings(it) }
             if (state.hosts.isEmpty()) return@Page NoHosts()
             if (state.connected.isEmpty()) return@Page NoConnection()
             val questions = state.waiting.count { it.conversation != null }

@@ -17,3 +17,12 @@ dependencies {
     implementation(project(":protocol"))
     testImplementation(kotlin("test-junit"))
 }
+
+// Standalone test producer for a mock-only connection over adb reverse.
+tasks.register<Sync>("backgroundProbe") {
+    dependsOn(tasks.testClasses)
+    into(layout.buildDirectory.dir("backgroundProbe"))
+    from(sourceSets.test.get().output.classesDirs)
+    from(tasks.jar)
+    from(configurations.testRuntimeClasspath)
+}

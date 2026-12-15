@@ -107,7 +107,7 @@ private fun DuplicateNotice() {
 }
 
 @Composable
-internal fun ShellUi.ConversationScreen(route: ThreadPage, model: ConversationModel) {
+internal fun ShellUi.ConversationScreen(route: ThreadPage, model: ConversationModel, notifications: Notifications? = null) {
     val profile = Profile(route.entry, route.instance, route.goblin)
     val host = state.host(route.entry, route.instance)
     val g = host?.identity(ItemId(route.entry, route.goblin))
@@ -299,6 +299,7 @@ internal fun ShellUi.ConversationScreen(route: ThreadPage, model: ConversationMo
             Text(it, Modifier.align(Alignment.CenterHorizontally).padding(8.dp), color = muted)
         }
         HorizontalDivider()
+        notifications?.let { RecoveredReplies(it, route, model, draft, sending == null && running, seen) }
         if (!running) ReadOnlyNotice(g)
         else {
             if (blocked) DuplicateNotice()

@@ -6,7 +6,10 @@ plugins {
     id("org.jetbrains.kotlin.plugin.serialization")
 }
 
+val externalProbe = providers.gradleProperty("externalProbe").orNull == "true"
+
 android {
+
     packaging.resources.excludes += "META-INF/versions/9/OSGI-INF/MANIFEST.MF"
     namespace = "io.github.hansffu.goblins"
     compileSdk = 36
@@ -36,11 +39,14 @@ android {
         create("mock") {
             dimension = "backend"
             applicationIdSuffix = ".mock"
+            buildConfigField("boolean", "EXTERNAL_PROBE", externalProbe.toString())
+            buildConfigField("boolean", "BACKGROUND_PROBE", (providers.gradleProperty("backgroundProbe").orNull == "true").toString())
         }
         create("real") {
             dimension = "backend"
         }
     }
+    if (externalProbe) sourceSets.getByName("mock").manifest.srcFile("src/externalProbe/AndroidManifest.xml")
 }
 
 kotlin {
@@ -56,6 +62,7 @@ androidComponents {
 }
 
 dependencies {
+    implementation("androidx.datastore:datastore-preferences:1.1.7")
     implementation("androidx.room:room-runtime:2.7.2")
     ksp("androidx.room:room-compiler:2.7.2")
     "realImplementation"("com.github.mwiede:jsch:2.28.9")

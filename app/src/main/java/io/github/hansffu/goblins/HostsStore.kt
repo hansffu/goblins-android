@@ -72,7 +72,7 @@ internal val hostsMigration = object : Migration(1, 2) {
 internal class HostsStore(context: Context, private val scope: CoroutineScope) {
     private val dao = Room.databaseBuilder(context, HostsDatabase::class.java, "hosts.db")
         .addMigrations(hostsMigration).build().hosts()
-    private val backend = Backend()
+    internal val backend = Backend(context)
     private val lock = Mutex()
     // Coalesce bursts per entry without dropping a quiet Host’s last update.
     private val pending = MutableStateFlow<Map<ServerEntry, Contact>>(emptyMap())
@@ -90,6 +90,7 @@ internal class HostsStore(context: Context, private val scope: CoroutineScope) {
     val hosts = saved.asStateFlow()
     val error = MutableStateFlow<String?>(null)
 
+    val notifications = Notifications(context, this, scope)
     private var contactWriteFailed = false
 
     private suspend fun openSaved(entry: ServerEntry): RpcStream {

@@ -68,7 +68,7 @@ class FakeServer(private val clock: () -> ULong = { 1uL }) {
     }
 
     /** Install before connecting. Separate Hosts deliberately reuse IDs and names. */
-    fun seedOverview(desktop: Boolean, withHistory: Boolean = false) {
+    fun seedOverview(desktop: Boolean, withHistory: Boolean = false, seededAt: ULong = clock()) {
         val base = Codecs.StateSnapshotCodec.read(Json.parseToJsonElement(baseSnapshot()))
         val raid = SessionRaid("r1", if (desktop) "release-2-4" else "web-revamp",
             null, if (desktop) "s1" else null, !desktop)
@@ -96,7 +96,7 @@ class FakeServer(private val clock: () -> ULong = { 1uL }) {
             rows[n-1].id, rows[n-1].agentName, "approval-$n", if (desktop) "pandoc" else "", "", "pending", null,
             if (desktop) null else Codecs.HostCommandApprovalPreviewCodec.write(HostCommandApprovalPreview(
                 HostCommandApprovalPreviewKind.HOST_COMMAND, "Restart", "restart", "systemctl --user restart web",
-                "/work/web", "30s", emptyList())), null, createdAt = clock().coerceAtLeast(540000uL) / 1000uL -
+                "/work/web", "30s", emptyList())), null, createdAt = seededAt.coerceAtLeast(540000uL) / 1000uL -
                 if (desktop) 540uL else 60uL)
         val requests = if (desktop) listOf(request(3, PermissionRecordKind.PACKAGE))
             else listOf(request(2, PermissionRecordKind.HOST_COMMAND))
@@ -109,7 +109,7 @@ class FakeServer(private val clock: () -> ULong = { 1uL }) {
             val row = rows[n-1]
             val seq = (messages.size + 1).toULong()
             val age = when (n) { 2 -> 12; 4 -> 4; else -> 3 }.toULong() * 60000uL
-            val now = clock().coerceAtLeast(age) - age
+            val now = seededAt.coerceAtLeast(age) - age
             val message = MailboxMessage("m$seq", "c$seq", row.id, "host", row.agentName, "Host",
                 null, when (n) {
                     2 -> "Which database should the integration tests run against?"
@@ -117,7 +117,7 @@ class FakeServer(private val clock: () -> ULong = { 1uL }) {
                     else -> "Please review the latest changes."
                 }, seq, now, MailboxState.QUEUED, 0uL, null,
                 type = Field.Present(if (waiting) MessageType.QUESTION else MessageType.TEXT),
-                question = if (waiting) Field.Present(MessageQuestion("Review", when (n) {
+                question = if (waiting) Field.Present(MessageQuestion("", when (n) {
                     2 -> listOf("SQLite in-memory", "Postgres via Docker")
                     4 -> listOf("New only", "Both, mark deprecated")
                     else -> emptyList()

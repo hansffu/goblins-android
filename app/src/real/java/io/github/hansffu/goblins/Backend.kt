@@ -13,7 +13,7 @@ import kotlinx.coroutines.*
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
-internal class Backend {
+internal class Backend(@Suppress("UNUSED_PARAMETER") context: android.content.Context? = null) {
     val seed = emptyList<SavedHost>()
     fun publicKey(alias: String, create: Boolean) = phonePublicKey(alias, create)
     fun delete(alias: String) {
