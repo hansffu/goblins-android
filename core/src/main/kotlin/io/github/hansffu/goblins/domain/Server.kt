@@ -6,16 +6,30 @@ import kotlinx.coroutines.flow.asStateFlow
 
 data class ServerEntry(val id: String, val label: String)
 data class ItemId(val entry: String, val remote: String)
-data class Goblin(val id: ItemId, val agentName: String)
-data class HostRequest(val id: ItemId, val goblin: ItemId, val state: String)
-data class Message(val id: ItemId, val body: String)
-data class Conversation(val id: ItemId, val goblin: ItemId, val status: String, val messages: List<Message>)
+enum class Activity { WORKING, WAITING, IDLE, UNKNOWN }
+data class Raid(val id: ItemId, val name: String, val paused: Boolean)
+data class Goblin(
+    val id: ItemId,
+    val agentName: String,
+    val configuration: String,
+    val activity: Activity?,
+    val project: ItemId?,
+    val raid: Raid?,
+    val role: String?,
+    val owner: Boolean,
+    val branch: String? = null,
+)
+data class HostRequest(val id: ItemId, val goblin: ItemId, val state: String, val kind: RequestKind)
+enum class RequestKind { PACKAGE, DOCKER, DEV_SHELL, HOST_COMMAND, PORT, RAID_OWNER }
+data class Message(val id: ItemId, val body: String, val fromHuman: Boolean)
+data class Conversation(val id: ItemId, val goblin: ItemId, val status: String, val messages: List<Message>, val subject: String)
 
 enum class Incompatibility { HANDSHAKE, SUBSCRIPTION, INVALID_SNAPSHOT, FRAME_LIMIT, INVALID_RESULT }
 
 enum class MailboxFreshness { LOADING, STALE, CURRENT }
 
 sealed interface Connection {
+    data class Connecting(val slow: Boolean = false) : Connection
     data object Offline : Connection
     data class Incompatible(val reason: Incompatibility) : Connection
     data class Live(

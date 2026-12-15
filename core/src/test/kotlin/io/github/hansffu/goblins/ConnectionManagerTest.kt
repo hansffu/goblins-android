@@ -11,6 +11,25 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.test.*
 
 class ConnectionManagerTest {
+    @Test fun slowConnectionCountsOnlyAfterThirtySecondsAndClearsWhenConnected() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        ConnectionManager(backgroundScope, servers, actions) {
+            if (it.id == "a") gate.await()
+            hosts.getValue(it.id).connect()
+        }.use { manager ->
+            fun overview() = Overview(manager.entries, manager.connections.value)
+            advanceTimeBy(30_000)
+            assertEquals(0, overview().attention)
+            runCurrent()
+            assertEquals(1, overview().attention)
+            assertEquals(Connection.Connecting(slow = true), manager.connections.value["a"])
+            gate.complete(Unit)
+            runCurrent()
+            assertEquals(0, overview().attention)
+            assertEquals(2, overview().connected.size)
+        }
+    }
+
     private val a = FakeServer { 123uL }
     private val b = FakeServer()
     private val hosts = mapOf("a" to a, "b" to b)

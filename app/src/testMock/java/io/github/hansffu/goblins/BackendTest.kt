@@ -1,18 +1,20 @@
 package io.github.hansffu.goblins
 
-import io.github.hansffu.goblins.domain.Connection
+import io.github.hansffu.goblins.domain.*
 import kotlin.test.*
 import kotlinx.coroutines.test.runTest
 
 class BackendTest {
-    @Test fun startupSubscribesToBothMockHosts() = runTest {
+    @Test fun overviewUsesBothSubscriptionsAndExcludesOfflineHost() = runTest {
         createManager(backgroundScope).use { manager ->
             testScheduler.runCurrent()
-            assertEquals(setOf("desk", "lab"), manager.connections.value.keys)
-            for ((entry, state) in manager.connections.value) {
-                val goblin = assertIs<Connection.Live>(state).goblins.single()
-                assertEquals(entry, goblin.id.entry)
-            }
+            val state = Overview(manager.entries, manager.connections.value)
+            assertEquals(2, state.connected.size)
+            assertEquals(1, state.attention)
+            assertEquals(5, state.waiting.size)
+            assertEquals(2, state.goblins.filter { it.agentName == "lead" }.map { it.id }.distinct().size)
+            assertEquals(Activity.UNKNOWN, state.goblins.single { it.configuration == "review-bot" }.activity)
+            assertNull(state.goblins.single { it.configuration == "shell" }.activity)
         }
     }
 }

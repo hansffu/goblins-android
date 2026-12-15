@@ -5,7 +5,7 @@ import java.io.IOException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.serialization.json.*
 
-/** A Host with one running Goblin and a retained mailbox shared by every connection. */
+/** A Host with a retained mailbox shared by every connection. */
 class FakeServer(private val clock: () -> ULong = { 1uL }) {
     private val peers = mutableSetOf<Peer>()
     private var instance = 1
@@ -34,6 +34,69 @@ class FakeServer(private val clock: () -> ULong = { 1uL }) {
         private set
     var delayNext: String? = null
     private var delayed: (() -> Unit)? = null
+    private var overview: StateSnapshot? = null
+
+    private fun snapshot(): String {
+        val data = overview ?: return baseSnapshot()
+        return Codecs.StateSnapshotCodec.write(data.copy(instance = "i$instance",
+            messaging = data.messaging.copy(revision = revision.toULong()))).toString()
+    }
+
+    /** Install before connecting. Separate Hosts deliberately reuse IDs and names. */
+    fun seedOverview(desktop: Boolean) {
+        val base = Codecs.StateSnapshotCodec.read(Json.parseToJsonElement(baseSnapshot()))
+        val raid = SessionRaid("r1", if (desktop) "release-2-4" else "web-revamp",
+            null, if (desktop) "s1" else null, !desktop)
+        fun member(n: Int, name: String, role: String?, activity: AgentState, project: String,
+                   config: String = "codex") = base.sessions.single().copy(
+            id = "s$n", name = name, agentName = name, configuration = config,
+            integration = config.takeUnless { it == "shell" }, agentState = activity,
+            cwd = "/work/$project", raid = role?.let { raid.copy(role = it) },
+        )
+        val rows = if (desktop) listOf(
+            member(1, "lead", "coordinator", AgentState.WORKING, "goblins"),
+            member(2, "api-refactor", "backend", AgentState.WAITING_INPUT, "goblins"),
+            member(3, "test-runner", "qa", AgentState.WORKING, "goblins"),
+            member(4, "docs-writer", "docs", AgentState.IDLE, "goblins-docs"),
+            member(5, "shell", null, AgentState.UNKNOWN, "scratch", "shell"),
+        ) else listOf(
+            member(1, "lead", "ui", AgentState.UNKNOWN, "web", "review-bot"),
+            member(2, "frontend", "design", AgentState.WAITING_APPROVAL, "web"),
+        )
+        val members = rows.filter { it.raid != null }.map {
+            RaidMemberRecord(it.id, it.agentName, it.name, it.raid?.role, "running", it.agentState,
+                null, raid.owner == it.id, null, it.options)
+        }
+        fun request(n: Int, kind: PermissionRecordKind) = PermissionRecord(kind, "p$n",
+            rows[n-1].id, rows[n-1].agentName, "", "", "", "pending", null, null, null, createdAt = clock())
+        val requests = if (desktop) listOf(request(3, PermissionRecordKind.PACKAGE))
+            else listOf(request(2, PermissionRecordKind.HOST_COMMAND))
+        overview = base.copy(sessions = rows, permissions = requests,
+            raids = listOf(RaidRecord(raid.id, raid.name, raid.owner, null, raid.paused, 1uL, members)))
+        fun thread(n: Int, subject: String, waiting: Boolean = true) {
+            val row = rows[n-1]
+            val seq = (messages.size + 1).toULong()
+            val now = clock()
+            val message = MailboxMessage("m$seq", "c$seq", row.id, "host", row.agentName, "Host",
+                null, "Please review the latest changes.", seq, now, MailboxState.QUEUED, 0uL, null,
+                kind = Field.Present(ThreadKind.HOST))
+            messages.add(message)
+            threads[message.conversation] = ThreadRecord(message.conversation, ThreadKind.HOST, row.id,
+                subject, row.id, now, seq, now, if (waiting) ThreadStatus.BLOCKING else ThreadStatus.OPEN,
+                row.id, now, message.id, 1uL)
+            revision++
+        }
+        if (desktop) {
+            thread(2, "Pool swap + integration tests")
+            thread(4, "Keep the old settings?")
+            thread(1, "Release checklist", false)
+            thread(3, "Review test fixtures", false)
+        } else {
+            thread(1, "Navigation review")
+            thread(2, "Typography", false)
+        }
+    }
+
 
     @Synchronized fun releaseReply() {
         val reply = checkNotNull(delayed)
@@ -70,7 +133,7 @@ class FakeServer(private val clock: () -> ULong = { 1uL }) {
     }
 
     // Independent raw fixtures exercise the actual field names and envelope.
-    private fun snapshot(): String {
+    private fun baseSnapshot(): String {
         if (invalidSnapshot) return "{}"
         val padding = if (oversized) "x".repeat(1048576) else ""
         return """{"instance":"i$instance","sessions":[{

@@ -33,8 +33,18 @@ class ConnectionManager(
         val entry = entries.single { it.id == id }
         check(lifetime.isActive)
         workers.remove(id)?.cancel()
-        offline(id)
+        clients.remove(id)?.close()
+        states.update { it + (id to Connection.Connecting()) }
         val worker = scope.launch(start = CoroutineStart.LAZY) {
+            launch {
+                delay(30_000)
+                synchronized(this@ConnectionManager) {
+                    ensureActive()
+                    if (states.value[id] is Connection.Connecting) {
+                        states.update { it + (id to Connection.Connecting(slow = true)) }
+                    }
+                }
+            }
             var backoff = 1000L
             while (isActive) {
                 try {
@@ -105,8 +115,29 @@ class ConnectionManager(
 
             suspend fun install(snapshot: StateSnapshot) {
                 fun id(remote: String) = ItemId(entry.id, remote)
-                val goblins = snapshot.sessions.map { Goblin(id(it.id), it.agentName) }
-                val requests = snapshot.permissions.map { HostRequest(id(it.id), id(it.session), it.state) }
+                val goblins = snapshot.sessions.filter { it.state == SessionState.RUNNING }.map { row ->
+                    val activity = if (row.integration == null) null else when (row.agentState) {
+                        AgentState.IDLE -> Activity.IDLE
+                        AgentState.WORKING -> Activity.WORKING
+                        AgentState.WAITING_INPUT, AgentState.WAITING_APPROVAL -> Activity.WAITING
+                        AgentState.UNKNOWN -> Activity.UNKNOWN
+                    }
+                    Goblin(id(row.id), row.agentName, row.configuration, activity,
+                        (row.checkout ?: row.cwd)?.let(::id),
+                        row.raid?.let { Raid(id(it.id), it.name, it.paused) },
+                        row.raid?.role, row.raid?.owner == row.id)
+                }
+                val requests = snapshot.permissions.map {
+                    val kind = when (it.kind) {
+                        PermissionRecordKind.PACKAGE -> RequestKind.PACKAGE
+                        PermissionRecordKind.DOCKER -> RequestKind.DOCKER
+                        PermissionRecordKind.DEVSHELL -> RequestKind.DEV_SHELL
+                        PermissionRecordKind.HOST_COMMAND -> RequestKind.HOST_COMMAND
+                        PermissionRecordKind.PORT -> RequestKind.PORT
+                        PermissionRecordKind.RAID_OWNER -> RequestKind.RAID_OWNER
+                    }
+                    HostRequest(id(it.id), id(it.session), it.state, kind)
+                }
                 val context = currentCoroutineContext()
                 synchronized(this@ConnectionManager) {
                     context.ensureActive()
@@ -210,12 +241,12 @@ private suspend fun HostClient.conversations(entry: String): List<Conversation> 
     val threads = pages(Host.ThreadsList.name) { after ->
         call(Host.ThreadsList, ThreadListParams(after)).let { it.threads to it.cursor }
     }
-    return threads.map { thread ->
+    return threads.filter { it.kind == ThreadKind.HOST }.map { thread ->
         val messages = pages(Host.MessagesList.name) { after ->
             call(Host.MessagesList, MessageListParams(thread.id, after)).let { it.messages to it.cursor }
         }
         Conversation(id(thread.id), id(thread.session), thread.status.wire,
-            messages.map { Message(id(it.id), it.body) })
+            messages.map { Message(id(it.id), it.body, it.sender == "host") }, thread.subject)
     }
 }
 

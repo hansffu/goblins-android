@@ -48,7 +48,7 @@ Exercise [[./ARCHITECTURE.org::*Connection and state ownership][connection manag
 - [X] Distinguish a Server instance change from a new item. Record any gaps in stable identity evidence in spec 09 for notification recovery in spec 06.
 - [X] Run the mock app through the same generated client and synchronization code as the real app.
 
-* DRAFT 00 Navigation and terminology
+* DONE 00 Navigation and terminology
 [[./specs/00-navigation-and-terminology.org][specs/00-navigation-and-terminology.org]]
 - UX questions (decided, defaults, open): [[./specs/00-navigation-and-terminology.org::*Open questions][Open questions]]
 

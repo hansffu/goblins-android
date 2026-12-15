@@ -1,26 +1,156 @@
 package io.github.hansffu.goblins
 
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.isDisplayed
+import android.content.Intent
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.compose.ui.test.onNodeWithText
+import androidx.test.platform.app.InstrumentationRegistry
+import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 
 class ShellTest {
-    @get:Rule
-    val compose = createAndroidComposeRule<MainActivity>()
+    @get:Rule val compose = createAndroidComposeRule<MainActivity>()
 
-    @Test
-    fun opensStartScreen() {
-        val title = compose.activity.getString(R.string.app_name)
-        compose.onNodeWithText(title).assertIsDisplayed()
-        if (BuildConfig.FLAVOR == "mock") {
-            for (host in listOf("desk", "lab")) {
-                val label = compose.activity.getString(R.string.connected, host, 1)
-                val node = compose.onNodeWithText(label)
-                compose.waitUntil(10_000) { node.isDisplayed() }
+    private fun text(label: String) = compose.onNodeWithText(label)
+    private fun tap(label: String) = text(label).performClick()
+    private fun back() {
+        InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
+        compose.waitForIdle()
+    }
+
+    private fun populated() {
+        assumeTrue(BuildConfig.FLAVOR == "mock")
+        compose.waitUntil(10_000) { text("5 need you").isDisplayed() }
+    }
+
+    @Test fun launcherAndTabCounts() {
+        compose.onAllNodes(hasClickAction() and hasText("Goblins")).assertCountEquals(1)
+        if (BuildConfig.FLAVOR == "real") {
+            compose.onNodeWithTag("inbox-badge", useUnmergedTree = true).assertDoesNotExist()
+            text("Inbox").assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.StateDescription))
+            text("Add Host").assertIsDisplayed()
+            tap("Inbox")
+            text("Add Host").assertIsDisplayed().performClick()
+            text("Adding a Host is unavailable in this build.").assertIsDisplayed()
+            return
+        }
+        populated()
+        compose.onNodeWithText("5").assertDoesNotExist()
+        compose.onNodeWithTag("inbox-badge", useUnmergedTree = true).assertIsDisplayed()
+        text("Inbox").assert(hasStateDescription("5 waiting"))
+        tap("All hosts")
+        text("1 needs attention").assertIsDisplayed()
+        text("build-box").assertIsDisplayed()
+        back()
+        tap("5 need you")
+        text("WAITING FOR YOU · 5").assertIsDisplayed()
+        tap("Pool swap + integration tests")
+        text("Conversation").assertIsDisplayed()
+        text("release-2-4").assertIsDisplayed()
+        tap("Goblins")
+        text("5 need you").assertIsDisplayed()
+        tap("Inbox")
+        text("Conversation").assertIsDisplayed()
+        back()
+        text("WAITING FOR YOU · 5").assertIsDisplayed()
+    }
+
+    @Test fun searchRestoresQueryAndUsesSelectedHost() {
+        populated()
+        compose.onNodeWithContentDescription("Search").performClick()
+        compose.onNode(hasSetTextAction()).performTextInput("NAVIGATION")
+        text("Navigation review").performScrollTo().performClick()
+        text("hetzner-1").assertIsDisplayed()
+        compose.waitUntil(5_000) {
+            compose.runOnIdle {
+                !compose.activity.window.decorView.rootWindowInsets.isVisible(android.view.WindowInsets.Type.ime())
             }
         }
+        back()
+        compose.onNode(hasSetTextAction()).assertTextContains("NAVIGATION")
+        compose.onNode(hasSetTextAction()).performTextReplacement("goblins-docs")
+        compose.onNode(hasText("goblins-docs") and hasText("hansf-desktop · /work/goblins-docs"))
+            .performScrollTo().performClick()
+        text("hansf-desktop").assertIsDisplayed()
+        text("Configuration").assertIsDisplayed()
+    }
+
+    @Test fun detailRestoresAndStaleBackCannotPopParentOrRoot() {
+        populated()
+        tap("api-refactor")
+        tap("Inbox")
+        compose.onNode(hasText("Goblins") and hasClickAction()).performClick()
+        text("Goblin").assertIsDisplayed()
+        tap("Pool swap + integration tests")
+        fun doubleBack() {
+            val click = checkNotNull(compose.onNodeWithContentDescription("Back")
+                .fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+            compose.mainClock.autoAdvance = false
+            try {
+                compose.runOnUiThread { click() }
+                compose.mainClock.advanceTimeByFrame()
+                compose.runOnUiThread { click() }
+            } finally {
+                compose.mainClock.autoAdvance = true
+            }
+            compose.waitForIdle()
+        }
+        doubleBack()
+        text("Goblin").assertIsDisplayed()
+        doubleBack()
+        text("5 need you").assertIsDisplayed()
+    }
+
+    @Test fun tabSwitchRestoresHomeScroll() {
+        populated()
+        text("shell").performScrollTo().assertIsDisplayed()
+        tap("Inbox")
+        text("WAITING FOR YOU · 5").assertIsDisplayed()
+        compose.onNode(hasText("Goblins") and hasClickAction()).performClick()
+        text("shell").assertIsDisplayed()
+    }
+
+    @Test fun raidMemberAndPreset() {
+        populated()
+        tap("release-2-4")
+        tap("api-refactor")
+        tap("Message")
+        text("Pool swap + integration tests").assertIsDisplayed()
+        back()
+        text("View messages with Members").assertIsDisplayed()
+        back()
+        text("Invite to Raid").performScrollTo().performClick()
+        tap("Start a new Goblin in this Raid")
+        tap("goblins-docs")
+        text("release-2-4").assertIsDisplayed()
+    }
+
+    private fun deliver(kind: String, goblin: String, id: String, instance: String = "i1") {
+        compose.runOnUiThread {
+            val activity = compose.activity
+            activity.startActivity(Intent(activity, MainActivity::class.java)
+                .setAction("io.github.hansffu.goblins.OPEN_ITEM")
+                .putExtra("entry", "desk").putExtra("instance", instance)
+                .putExtra("kind", kind).putExtra("goblin", goblin).putExtra("item", id))
+        }
+        compose.waitForIdle()
+    }
+
+    @Test fun notificationParentsAndReplacementGuard() {
+        populated()
+        deliver("conversation", "s2", "c1")
+        compose.waitUntil(5_000) { text("Pool swap + integration tests").isDisplayed() }
+        back()
+        text("Goblin").assertIsDisplayed()
+        back()
+        text("5 need you").assertIsDisplayed()
+        deliver("request", "s3", "p3")
+        compose.waitUntil(5_000) { text("Package").isDisplayed() }
+        back()
+        text("WAITING FOR YOU · 5").assertIsDisplayed()
+        deliver("conversation", "s2", "c1", "old")
+        compose.waitUntil(5_000) { compose.onNodeWithText("This item is unavailable", substring = true).isDisplayed() }
     }
 }

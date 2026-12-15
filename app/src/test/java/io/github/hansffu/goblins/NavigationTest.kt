@@ -1,0 +1,57 @@
+package io.github.hansffu.goblins
+
+import io.github.hansffu.goblins.domain.*
+import kotlin.test.*
+
+class NavigationTest {
+    private val entry = ServerEntry("desk", "Desktop")
+    private fun id(remote: String) = ItemId(entry.id, remote)
+    private val g = Goblin(id("s1"), "lead", "review-bot", Activity.UNKNOWN, id("/work/goblins"),
+        Raid(id("r1"), "release", false), null, false, "feat/pg-pool")
+    private val question = Message(id("m1"), "private body", false)
+    private val thread = Conversation(id("c"), g.id, "blocking", listOf(question), "Pool swap")
+    private val request = HostRequest(id("p"), g.id, "pending", RequestKind.PORT)
+    private val live = Connection.Live("i1", listOf(g), listOf(request), listOf(thread), MailboxFreshness.CURRENT)
+    private fun overview(connection: Connection) = Overview(listOf(entry), mapOf(entry.id to connection))
+
+    @Test fun onePerConversationAndAnswerEvidence() {
+        val reply = question.copy(id = id("m2"), fromHuman = true)
+        fun count(vararg messages: Message) = overview(live.copy(conversations = listOf(
+            thread.copy(messages = messages.toList()), thread.copy(id = id("other"), status = "open")
+        ))).waiting.size
+        assertEquals(2, count(question, question.copy(id = id("m3"))))
+        assertEquals(1, count(question, reply))
+        assertEquals(2, count(question, reply, question.copy(id = id("m4"))))
+        assertEquals(0, overview(live.copy(goblins = emptyList())).waiting.size)
+        assertEquals(0, overview(live.copy(requests = listOf(request.copy(state = "decided")),
+            conversations = listOf(thread.copy(status = "resolved")))).waiting.size)
+        assertEquals(0, overview(Connection.Offline).waiting.size)
+        assertEquals(Activity.UNKNOWN, overview(live).goblins.single().activity)
+    }
+
+    @Test fun slowConnectionAndSearchScope() {
+        assertEquals(0, overview(Connection.Connecting()).attention)
+        assertEquals(1, overview(Connection.Connecting(true)).attention)
+        assertEquals(1, overview(Connection.Incompatible(Incompatibility.SUBSCRIPTION)).attention)
+        assertEquals("1 offline", overview(Connection.Offline).attentionLabel())
+        assertEquals("1 needs attention", overview(Connection.Connecting(true)).attentionLabel())
+        assertNull(overview(live).attentionLabel())
+        assertTrue(overview(live).search("/work").projects.isEmpty())
+        assertEquals(listOf(g.project), overview(live).search("GOBLINS").projects)
+        assertTrue(overview(live).search(" ").goblins.isEmpty())
+        assertEquals(listOf(g), overview(live).search("LEAD").goblins)
+        assertEquals(listOf(thread), overview(live).search("swap").threads)
+        assertTrue(overview(live).search("private").threads.isEmpty())
+        assertTrue(overview(Connection.Offline).search("lead").goblins.isEmpty())
+        assertNull(overview(live).host("desk", "previous"))
+    }
+
+    @Test fun contextAndRunTargets() {
+        assertEquals("Desktop › goblins › feat/pg-pool · release", g.context("Desktop"))
+        assertEquals("Desktop", g.copy(project = null, raid = null, branch = null).context("Desktop"))
+        assertEquals("abc   def", plain("abc\n\u202e\tdef"))
+        val profile = overview(live).profile(g.id)
+        assertEquals(profile, profile.afterRun(null))
+        assertEquals(ThreadPage("desk", "i1", "s1", "c"), profile.afterRun("c"))
+    }
+}

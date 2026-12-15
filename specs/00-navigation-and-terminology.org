@@ -1,7 +1,7 @@
 #+TITLE: 00 Navigation and terminology
 #+STARTUP: showall
 
-Status: DRAFT. Tracked in [[../TODO.org][TODO.org]].
+Status: DONE. Tracked in [[../TODO.org][TODO.org]].
 
 * Purpose
 
@@ -50,7 +50,7 @@ Decided (Human, 15 Dec): the second tab is called *Inbox*, as on the canvas.
 | Invite to Raid          |   07 | Raid screen                                        |
 | Start work: project     |   08 | + on Home; *Start work* on Home when no Goblins run (spec 02); *Start a new goblin in this raid* on Invite (Raid preset) |
 | Start work: setup       |   08 | Start work: project; Project result in Search       |
-| Hosts                   |   01 | Hosts pill on Home                                 |
+| Hosts                   |   01 | Hosts pill on Home, or *No Servers connected* on Home and Inbox (specs 02 and 03) |
 | Add Host                |   01 | Hosts; empty state on Home and the Inbox tab   |
 | Android notifications   |   06 | Android notification shade                         |
 | Search                  |   00 | Search on Home |
@@ -161,3 +161,27 @@ For the Human (UX):
 5. /Default (designer, 15 Dec), revisit in the task:/ *Light theme.* Dark only in the first version, as on the canvas.
 
 For the architect: none yet.
+
+* Technical decisions for task 00
+
+- Keep the designer defaults above as working assumptions. Search matches Agent names, Project names and subjects case-insensitively on connected entries. Use dark Material 3, include the Raid suffix and synthesize the specified notification parents.
+- Use one typed Navigation Compose stack per tab. Keep both controllers and save each tab's Compose state, including scroll and query. A tab tap resumes its stack. The Home badge goes to the Inbox root. A fresh launcher start opens Home. A read-only explicit item intent replaces the target stack on cold or warm delivery. Recheck entry, Server instance, Goblin and item IDs against live state. A missing or replaced target stays unavailable. Spec 06 owns posting, durable identity recovery and actions.
+- Project the application manager's Flow once into a shell ViewModel. Core builds the queue from running Goblins, pending Host requests and blocking Human conversations whose latest Message is from the Goblin. A last Human Message means Answered. Count once per conversation. Retain the last known conversations during refresh and indicate refresh. Disconnected entries contribute only to Hosts. Distinguish initial Connecting from Offline and count a slow attempt after 30 seconds.
+- Map both waiting activity values to waiting for you. Treat absent integration as non-agent pending richer Configuration evidence. Use checkout or working directory paths scoped to the entry for observed Projects. The snapshot has no verified Git branch field. Never substitute a Worktree name for a branch. Support a branch when known, and leave repository discovery, grouping and verified branch data to 02/08.
+- Keep untrusted values plain, single-line and separate from app status and controls. Render unknown Configurations by name with generic artwork. Use scripted Fake Server data through F3 in mock only. Screens in 01–08 expose navigation and read-only context here. Defer SSH, full lists and filters, messaging, decisions, notification delivery, Raid changes and Configuration discovery/Run to their feature tasks. Run routing consumes confirmed IDs only. Check the review-bot depth/default/Run example end to end with 08.
+
+** Review decisions and follow-ups
+
+- Treat both tabs as peers. System Back at the Inbox root leaves the app as at the Goblins root. Selecting Goblins resumes its saved stack. Only the current resumed destination may handle its own Back or sheet dismissal. Ignore item intents replayed from Android task history.
+- Keep decision context on one line. Reserve Host and Raid before ellipsizing project and branch. If even the two names exceed the width, share the space between them. Preserve the complete context for TalkBack and show separate detail chips.
+- Use offline only for unreachable entries. Include slow Connecting and Incompatible in the general attention count. Spec 01 will add sign-in and missing Server distinctions, last-contact and retry handling.
+- Search on the displayed Project name. A checkout path identifies the observed directory within an entry for now. Multiple Worktrees may represent the same repository and different paths can have the same display name. Specs 02 and 08 must establish repository identity, group Worktrees, verify branch information and include Projects without running Goblins.
+- Follow up on real Server evidence for pending request states, agent identification, latest reply after retention and identity after restart in 02/03/05/09. Review full text scaling, TalkBack announcements and system Back on the deployment phone.
+
+** Manual checklist
+
+- On API 36 mockDebug launch from the launcher. Expect Goblins, 5 need you, Inbox 5, All hosts · 1 offline. Compare Hosts with the two live entries and build-box. Confirm the two leads have different Hosts, review-bot shows unknown and shell has no activity.
+- Scroll Home, switch tabs, open a conversation and switch twice. Check both scroll and detail restoration. Try Back from Search results, the Raid member sheet and Invite → Start work → project. Confirm the preset Raid and Host.
+- Check TalkBack names for Search, Start work, tabs, badge, Back and context chips. Check large text, gesture navigation and contrast on Galaxy S26 Ultra. Check realDebug with no entries on both tabs and Back from Add Host.
+- For cold and warm mock notification routing, send an explicit Intent to MainActivity with action =io.github.hansffu.goblins.OPEN_ITEM= and string extras =entry= desk, =instance= i1, =kind= conversation, =goblin= s2, =item= c1. Back should show api-refactor then Home. For request, s3, p3 expect Package then Inbox. Change instance to an obsolete value and verify the target stays unavailable.
+- With 01/03/04/05/06/07/08 integrated, repeat on a real Host. Check another Client answering the last item removes both badges, connectivity changes, notification delivery and stale targets, branch context, Member messaging, review-bot options and both post-Run paths. No live Server is required for the shell checks.

@@ -1,8 +1,5 @@
 <resources>
     <string name="app_name">Goblins</string>
-    <string name="connected">%1$s · Goblins online %2$d</string>
-    <string name="incompatible">%1$s · Incompatible · %2$s</string>
-    <string name="offline">%1$s · Offline</string>
     <string name="invalid_handshake">Unsupported Host protocol or limits</string>
     <string name="invalid_snapshot">Unreadable Host snapshot</string>
     <string name="subscription_required">Host lacks state subscriptions</string>
