@@ -93,9 +93,10 @@ Exercise [[./ARCHITECTURE.org::*Connection and state ownership][connection manag
 - Phone MVP :: Prefill familiar projects and Configurations. Allow manual Configuration names and editable key/value options. Show the working path and explain that files can change there. Home defaults to no Raid. Invite presets the existing Raid. Defer new Worktrees, new Raids, the Task or Quick question choice and Role assignment during launch.
 - [ ] Show the Raid name in the Invite setup summary and hide bottom navigation while the keyboard is open.
 
-* DRAFT 09 Sharing a Server with other Clients
+* DONE 09 Sharing a Server with other Clients
 [[./specs/09-sharing-a-server.org][specs/09-sharing-a-server.org]]
 - UX questions (decided, defaults, open): [[./specs/09-sharing-a-server.org::*Open questions][Open questions]]
+- [ ] Check on the phone that the chat header follows live Goblin activity after a desktop answer. Consider clearing the draft’s reply target when answered elsewhere and styling Discard as a text button in the review dialog.
 
 * DRAFT 10 Untrusted Goblin content
 [[./specs/10-untrusted-goblin-content.org][specs/10-untrusted-goblin-content.org]]

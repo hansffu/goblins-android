@@ -35,6 +35,13 @@ internal data class Draft(
     val route get() = ThreadPage(entry, instance, goblin, thread)
 }
 
+internal fun Draft.answeredSinceEdit(thread: Conversation): Boolean {
+    if (body.isBlank() || seen == null || !thread.completeTail) return false
+    val question = thread.messages.find { it.id.remote == (parent ?: seen) && it.question } ?: return false
+    val answer = thread.answerTo(question) ?: return false
+    return thread.messages.dropWhile { it.id.remote != seen }.drop(1).contains(answer)
+}
+
 @Dao
 internal interface Drafts {
     @Query("SELECT * FROM Draft") suspend fun all(): List<Draft>

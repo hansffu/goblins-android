@@ -302,6 +302,9 @@ class InboxStatesTest {
             conversations = listOf(answered) + live.conversations.drop(1))))
         await("Already answered")
         capture("outside-answer")
+        compose.mainClock.advanceTimeBy(3100)
+        await("ANSWERED")
+        capture("outside-settled")
     }
 
     @Test fun handledElsewhere() {

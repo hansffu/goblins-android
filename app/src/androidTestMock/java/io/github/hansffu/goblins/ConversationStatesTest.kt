@@ -117,6 +117,38 @@ class ConversationStatesTest {
         compose.waitUntil(5000) { live.conversations.first().status == "open" }
     }
 
+    @Test fun desktopAnswerWhileDrafting() {
+        mount()
+        tap("Answer in words")
+        compose.onNode(hasSetTextAction()).performTextInput("Use the test database")
+        compose.activityRule.scenario.onActivity {
+            it.window.insetsController?.hide(android.view.WindowInsets.Type.ime())
+        }
+        ConnectionManager(scope, ServerStore { listOf(entry) }, MemoryActions()) { fake.connect() }.use { desktop ->
+            compose.waitUntil(8000) { desktop.overview().waiting.size == 3 }
+            val thread = desktop.overview().conversations.first { it.id.remote == page.thread }
+            val result = runBlocking {
+                desktop.write(Destination(page.instance, thread.goblin, thread), "SQLite in-memory",
+                    thread.activeQuestion()!!.id.remote)
+            }
+            Assert.assertTrue(result is Delivery.Sent)
+        }
+        await("Already answered · Draft kept")
+        text("Use the test database").assertExists()
+        text("Send answer").assertDoesNotExist()
+        capture("handoff")
+        large = true
+        capture("handoff-2x")
+        large = false
+        icon("Send")
+        await("Send as written")
+        capture("handoff-review", true)
+        text("Edit").performClick()
+        text("Already answered · Draft kept").assertDoesNotExist()
+        text("Use the test database").assertExists()
+        Assert.assertEquals(1, fake.sends)
+    }
+
     @Test fun draftGuardAndRecovery() {
         mount()
         tap("Answer in words")

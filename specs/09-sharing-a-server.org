@@ -1,7 +1,7 @@
 #+TITLE: 09 Sharing a Server with other Clients
 #+STARTUP: showall
 
-Status: DRAFT. Tracked in [[../TODO.org][TODO.org]].
+Status: DONE for the phone MVP. Tracked in [[../TODO.org][TODO.org]].
 
 * Purpose
 
@@ -28,7 +28,7 @@ Each Server is the authority on its own Goblins, Raids, conversations and Host r
 |                                                                     | View state: scroll position, collapsed sections, filters |
 |                                                                     | Pinned Projects (spec 08) |
 
-*Done* (the Human's past answers and decisions, spec 03) exists; where it lives, on the Server or on the phone, is architect question 6. It is in neither column until that is resolved.
+*Done* is built from retained answers and decisions on connected Servers for running Goblins (spec 03). The phone has no separate archive. A decision time can be unknown.
 
 * Screens
 
@@ -136,3 +136,28 @@ For the architect:
 4. The Server's retention limits for messages, Host requests and History (R7).
 5. Which stable identity the app should use for Goblins across a restart and name reuse (R8).
 6. Whether the Server keeps the Human's past decisions and answers, or the phone would have to (*Done*, spec 03).
+
+* Foreground handoff on the phone
+
+** What the phone can establish
+
+- The generated [[../protocol/schema/upstream-revision][pinned Host client]] subscribes to snapshots for each saved Server entry. Changes to the messaging revision refresh retained conversations and Messages. Reconnect installs a fresh snapshot and reloads the mailbox even at the same revision. A changed instance resets comparisons. An old detail route can become unavailable. Drafts stay with the original entry, instance, session and thread, even if a new Goblin takes the same name.
+- When the retained history shows an answer to the draft's question after the last Message the Human had seen, show “Already answered · Draft kept” with Discard. Use the reply link or the immediately following unlinked Human reply per spec 04. Keep the draft's original seen Message until review. Send shows the new Messages and the draft together. Edit keeps the text, Discard clears it and Send as written submits it after rechecking. The Host sender identifies the Human without identifying the Client.
+- The phone rechecks the thread with =threads.get= and checks the live target again before dispatch. The pin has no conditional send. A change after that check can still race a write. Both accepted Messages belong in the conversation. A Host request has a single decision for its approval ID. A retained decision replaces the controls with the outcome. Only a correlated receipt establishes that this phone decided it.
+- A disconnect removes that entry from the live queue. Missing history cannot settle an operation. Keep uncertain sends and decisions guarded without automatic replay as described in specs 03–05. The pin has no retention watermark, so the conversation says “Earlier messages may not be shown”.
+
+** Verification scope
+
+Use two Clients of the in-memory Fake Server. Start a reply on the phone, answer on the desktop and check that the choices disappear, the draft remains and review precedes any second send. Check the Inbox note and settled count. Deny a Host request during a phone approval hold and check that the phone sends no decision. Exercise restart, session name reuse, lost receipts and independent Hosts in the JVM tests. Background delivery and notifications belong to spec 06. Live SSH and device testing are outside this pass.
+
+The focused JVM run passed all 55 tests in =HomeTest=, =InboxTest=, =ConversationTest=, =RequestTest=, =ConnectionManagerTest= and =ConversationModelTest=. Gradle assembled mockDebug, its instrumentation APK and realDebug.
+
+Three focused API 36 mock emulator scenarios passed at the first review.
+
+- =ConversationStatesTest.desktopAnswerWhileDrafting= used two independent connections. The desktop answer removed the choices. The draft stayed visible at normal and double Compose text size. Send opened review and Edit kept the draft with only one send recorded across both Clients.
+- =InboxStatesTest.firstLocalThenRemoteAnswerInSameConversation= injected a second answer into the displayed snapshot. “Already answered” gave way to the Answered section.
+- =RequestStatesTest.staleHold= changed a pending request to denied during the approval hold. The review showed the denial and the phone submitted zero decisions.
+
+Design approved the first handoff review. The conversation header reflects the Server's live Goblin activity. A Goblin can still report “waiting for you” after the Server accepts an answer, including while it waits on another item. The question card shows which question was answered. The phone keeps the draft's reply link until the Human removes it or discards the draft.
+
+Independent code review approved the handoff changes. The reviewed mock APK hash starts with =f221cbb2ea8a= and the real debug APK hash starts with =c66b01c436e9=. Live SSH remains for the phone check.

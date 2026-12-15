@@ -305,6 +305,14 @@ internal fun ShellUi.ConversationScreen(route: ThreadPage, model: ConversationMo
             if (blocked) DuplicateNotice()
             if (resolved) Label("Sending reopens this conversation", muted, 13, modifier = Modifier.padding(horizontal = 12.dp))
             if (!current) Label("Updating conversation…", muted, 13)
+            if (current && sending == null && draft.answeredSinceEdit(thread)) {
+                Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Already answered · Draft kept", Modifier.weight(1f).semantics {
+                        liveRegion = LiveRegionMode.Polite
+                    }, color = muted, style = MaterialTheme.typography.bodySmall)
+                    TextButton({ model.clear(draft) }) { Text("Discard") }
+                }
+            }
             if (draft.parent != null && !draft.failed) Row(verticalAlignment = Alignment.CenterVertically) {
                 Label("Replying to “${history.find { it.id.remote == draft.parent }?.body ?: "earlier message"}”",
                     muted, 13, modifier = Modifier.weight(1f).padding(start = 12.dp))

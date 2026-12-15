@@ -7,6 +7,20 @@ import kotlinx.coroutines.test.*
 
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class ConversationModelTest {
+    @Test fun onlyAnAnswerToTheDraftQuestionAfterTheSeenMessageShowsTheNotice() {
+        val question = Message(ItemId("desk", "m1"), "Which database?", false, question = true)
+        val answer = Message(ItemId("desk", "m2"), "SQLite", true, parent = "m1")
+        val thread = Conversation(ItemId("desk", "c1"), ItemId("desk", "s2"), "blocking",
+            listOf(question, answer), "Database")
+        val draft = Draft("desk", "i1", "s2", "c1", "Use Postgres", parent = "m1", seen = "m1")
+        assertTrue(draft.answeredSinceEdit(thread))
+        assertTrue(draft.copy(parent = null).answeredSinceEdit(thread))
+        assertFalse(draft.copy(seen = "m2").answeredSinceEdit(thread))
+        assertFalse(draft.copy(body = "").answeredSinceEdit(thread))
+        assertFalse(draft.answeredSinceEdit(thread.copy(messages = listOf(question, answer.copy(parent = "other")))))
+        assertFalse(draft.answeredSinceEdit(thread.copy(completeTail = false)))
+    }
+
     @Test fun editsKeepIdentityAndSubject() = runTest {
         val manager = ConnectionManager(backgroundScope, ServerStore { emptyList() }, MemoryActions()) { error("No Host") }
         val model = ConversationModel(manager)
