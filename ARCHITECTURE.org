@@ -1,0 +1,90 @@
+#+TITLE: Goblins for Android — Architecture
+
+Agreed 15 December 2026. This document guides implementation across [[./TODO.org][the tasks]]. The [[./GLOSSARY.md][Android glossary]] defines product terms. Each functional spec owns its UX and task-specific decisions. The modules and build tasks below describe the target architecture. The repository starts with a single Android scaffold.
+
+* How a feature fits
+
+The phone is a persistent Client of several independent Servers. Each Server owns its shared state. The phone combines what connected Servers report.
+
+#+begin_example
+Compose screen → ViewModel ─┐
+Android notification ───────┴→ domain operation or observable state
+                                      │
+                               Server connection per entry
+                                      │
+                               generated Kotlin bindings
+                                      │
+                               JSON-RPC stream handling
+                                 ┌────┴────┐
+                                SSH    in-memory streams
+                                 │         │
+                             Goblins   Fake Server
+#+end_example
+
+For example, the Human's queue computes the Needs-you count once for Home, Inbox, Hosts and notifications. A notification and an open screen use the same operation to decide a Host request, including its identity and freshness checks. The UI only offers actions allowed on that surface.
+
+* Code layout and dependencies
+
+Keep Kotlin, Gradle Kotlin DSL, the Nix development shells and Android 8+ support. Wire dependencies explicitly through constructors at app startup.
+
+| Gradle module | Depends on | Owns |
+|---------------+------------+------|
+| =:app= | =:core=, =:protocol= | Android UI, lifecycle, notifications, persistence and SSH |
+| =:core= | =:protocol= | Pure Kotlin domain rules, connection management and synchronization |
+| =:protocol= | Kotlin/JVM libraries | Contract, generated bindings, framing and RPC runtime |
+| =:fake-server= | =:protocol= | JVM test support and scripted Server behavior |
+
+Only mock builds and tests depend on =:fake-server=. Put code generation in =build-logic/=. Keep features in packages within modules. Introduce an interface where implementations vary, such as opening an SSH or in-memory stream.
+
+Within =:core=, only the internal =sync= package uses generated wire types. It maps =sessions= to Goblins and =permissions= to Host requests, converts snapshots to domain state and translates domain actions into RPC calls. The =domain= package and =:app= consume domain types. The SSH adapter in =:app= implements the stream interface from =:protocol= without decoding messages.
+
+Use a single Activity, Jetpack Compose, a custom Material 3 theme and type-safe Navigation Compose routes. Pass stable identifiers through routes. Screens render immutable state and emit actions. ViewModels expose =StateFlow= and own screen-specific behavior. Use coroutines and Flow for shared work. A screen may stop observing without closing a Server connection.
+
+* Protocol and generation
+
+Vendor [[https://github.com/hansffu/goblins/blob/master/libs/api/schema/host.openrpc.json][host.openrpc.json]] and [[https://github.com/hansffu/goblins/blob/master/libs/api/schema/common.json][common.json]] from the same upstream commit in =protocol/schema/= and record its SHA in =upstream-revision=. Update them together in an explicit, reviewable change. Generation reads local inputs only.
+
+Run the project-owned =:protocol:generateGoblinsRpc= task before compilation. Generate deterministic Kotlin into the build directory. Resolve references across files and account for Goblins extensions such as =x-params-schema= and =x-notifications=. Generate typed calls, parameters, results, enums, tagged unions, kotlinx.serialization codecs, notifications and method and error identifiers. Fail generation with the schema location for unsupported constructs. Test omission versus null, unsigned counters and added result fields.
+
+Handwrite Content-Length framing, request IDs, reply matching, notification dispatch, limits, semantic validation and recovery. Follow the [[https://github.com/hansffu/goblins/blob/master/docs/API.org][upstream protocol]] for the pinned version. Use a persistent SSH exec channel running =goblins rpc --stdio= without a PTY. Keep stderr separate from RPC bytes. The phone uses the Host endpoint with the Human's privileges. Check transport support separately from generated method coverage. For example, the Host schema includes =sessions.exec=, which requires local file descriptors and cannot run over stdio. Keep such operations out of the phone's domain interface.
+
+* Connection and state ownership
+
+An application-scoped connection manager runs independently of screens and can later run under an Android service. After process death, rebuild connections from saved entries and recover outstanding actions before allowing retries. A persistent connection can still drop while the app is in the background.
+
+Each saved Server entry has an independent connection lifecycle. Scope remote IDs to the entry. A Host label, path or Agent name cannot identify a target. Keep drafts, notifications and pending actions tied to the original identity even when names are reused. Version one saves one entry per Host.
+
+1. Connect, call =initialize= and check the negotiated version, features and limits.
+2. Call =state.subscribe= and install the full initial snapshot. The Host protocol specifies sequential calls. Keep one call in flight per connection while continuously reading replies and notifications.
+3. Replace the snapshot on =state.changed=. Track the subscription and sequence. Scope revision comparisons to =snapshot.instance=. Use changes in =snapshot.messaging.revision= to refresh conversations and Messages. Screens never poll independently.
+4. On disconnect, invalidate live state for that entry, exclude its items from Home and Inbox and remove its item notifications. Hosts can show last-known counts and contact time. Other entries continue normally.
+5. Reinitialize and resubscribe on reconnect. Discard late results from the previous connection. Refresh dependent data even if a restarted Server reports the same revision. Reconcile outstanding actions against evidence.
+
+* Durable state and actions
+
+Keep live snapshots in memory. Define interfaces for Server entries and outstanding actions in =:core=. Use in-memory implementations in JVM tests and Room implementations in =:app=. Room also stores last-known metadata, drafts and notification records. Use DataStore for preferences and Android Keystore-backed storage for credentials. Removing an entry clears its sign-in material.
+
+For each Server entry, item and continuous stretch of waiting, persist whether the phone alerted, the Human dismissed the notification or the app removed it on disconnect. Use this record to restore eligible notifications silently. A change of Server instance resets revision comparisons but does not by itself start a new wait. Specs 06 and 09 must establish what evidence identifies the same item and wait across restarts.
+
+Represent acceptance, definite rejection and /Unconfirmed/ separately. Record the target and operation identity durably before sending a mutation that needs recovery. If contact is lost after dispatch, the Server may have accepted it. Never infer the outcome from absence. Retry automatically only when the method guarantees safe replay with the same key and parameters. For =messages.send=, identical retries rely on a retained receipt. The Server can evict old receipts, so keep the action /Unconfirmed/ when replay safety is unknown. Acceptance alone does not imply a Goblin read a Message or a grant is ready.
+
+Apply [[./specs/09-sharing-a-server.org][sharing a Server]] and [[./specs/10-untrusted-goblin-content.org][untrusted content]] from the first relevant task. Revalidate actions against current state and use Server-enforced conditions where available. Document any remaining race in the feature spec. Keep app attribution separate from Goblin text. Centralize rendering and link handling.
+
+* Testing and delivery
+
+| Variant | Use |
+|---------+-----|
+| =mockDebug= | Sandbox development and emulator tests, with a distinct application ID |
+| =realDebug= | The Human's manual integration tests over SSH |
+| =realRelease= | Distribution without mock code or scenario controls |
+
+Connect the production RPC client to a stateful Fake Server over in-memory byte streams. A decision changes fake state and publishes an update. Use deterministic IDs and a controllable clock. Include independent raw wire fixtures so shared generated codecs cannot hide a protocol mistake.
+
+Exercise empty and populated Servers, duplicate names across Servers, disconnects, another Client acting, lost acknowledgements, restarts and malicious content. Add scenarios with the features that need them.
+
+Run generator, wire, synchronization, domain and ViewModel tests on the JVM. Exercise navigation and complete flows with Compose tests on the emulator under [[./AGENTS.md][the repository's emulator policy]]. Each feature includes automated coverage, mock scenarios and a short checklist for the Human to verify real Goblins.
+
+* Decisions left to the feature tasks
+
+- [[./specs/01-hosts-and-connection.org][01 Hosts]] owns SSH library selection, Host verification and deduplication, authentication, revocation and the connection setup experience.
+- [[./specs/06-notifications.org][06 Notifications]] owns Android background execution, delivery limits and lock-screen behavior. The connection lifecycle must work independently of any particular Activity or screen.

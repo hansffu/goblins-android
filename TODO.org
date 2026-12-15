@@ -1,7 +1,7 @@
-#+TITLE: Goblins for Android: functional specs
+#+TITLE: Goblins for Android: technical foundations and functional specs
 #+TODO: TODO DRAFT UX-REVIEW ARCHITECT READY | DONE
 
-Functional UX specs for the Goblins Android app. Each spec says what the Human sees and does, not how it is built: an architect reworks each spec for technical decisions before implementation.
+Complete technical foundations F1–F3 before implementing the numbered functional specs. Each numbered spec describes what the Human sees and does. An architect adds task-specific technical decisions before implementation.
 
 States:
 - TODO :: not started.
@@ -12,6 +12,7 @@ States:
 - DONE :: implemented and accepted.
 
 Sources:
+- [[./ARCHITECTURE.org][Architecture]] records the agreed technical decisions across tasks.
 - [[./GLOSSARY.md][Android glossary]] extends the Goblins glossary with terms specific to the phone.
 - Design canvas "Goblins Android app concepts": https://claude.ai/artifact/1QTGAQrxRnGwNEqdnYYX48 (page "v2 · saved 14 Dec, evening" is the reference).
 - Doc "Goblins Android app: design decisions": https://claude.ai/artifact/9QDeufkosntDqwZVqnGdsq
@@ -23,6 +24,27 @@ How the UX questions are marked in each spec:
 - /Decided/ :: the Human decided it.
 - /Default (designer, 15 Dec), revisit in the task/ :: the Human asked the designer to settle the rest from the design. These are working answers, not the Human's decisions: revisit them while working on each task.
 - Unmarked :: still open.
+
+* TODO F1 Android and test scaffolding
+Set up the [[./ARCHITECTURE.org::*Code layout and dependencies][modules]], single-Activity Compose shell, manual wiring, build variants and JVM and Compose test harnesses.
+- [ ] Choose the stable application ID and namespace before storing user data. Give the mock app a =.mock= suffix.
+- [ ] Build mockDebug, realDebug and realRelease. Disable mockRelease and exclude fake code from real builds.
+- [ ] Update README build, APK installation and launch commands for both debug variants.
+- [ ] Run a JVM smoke test and a Compose smoke test with no live Server.
+
+* TODO F2 Generated Host RPC client
+Implement [[./ARCHITECTURE.org::*Protocol and generation][protocol generation and the stream runtime]] after F1.
+- [ ] Pin the upstream schemas and check Host stdio support against API.org at that revision. Verify deterministic generation from local files before compilation.
+- [ ] Test request and response handling, interleaved notifications, malformed frames and errors against independent wire fixtures.
+
+* TODO F3 Fake Server and synchronization
+Exercise [[./ARCHITECTURE.org::*Connection and state ownership][connection management]] over in-memory streams after F2.
+- [ ] Initialize and subscribe to two Fake Servers, apply changes and isolate a disconnect and restart.
+- [ ] Test another Client changing an open item. Verify the app refreshes from Server evidence.
+- [ ] Recreate the connection manager with the same in-memory stores. Recover Server entries and outstanding actions, discard stale results and resubscribe.
+- [ ] Let a Fake Server accept =messages.send= and drop the reply. Verify /Unconfirmed/ survives recreation. Test an identical retry with a retained receipt produces one Message. Without evidence of safe replay, verify no automatic resend.
+- [ ] Distinguish a Server instance change from a new item. Record any gaps in stable identity evidence in spec 09 for notification recovery in spec 06.
+- [ ] Run the mock app through the same generated client and synchronization code as the real app.
 
 * DRAFT 00 Navigation and terminology
 [[./specs/00-navigation-and-terminology.org][specs/00-navigation-and-terminology.org]]
