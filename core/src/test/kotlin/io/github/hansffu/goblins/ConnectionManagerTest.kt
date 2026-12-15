@@ -12,6 +12,28 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.test.*
 
 class ConnectionManagerTest {
+    private class TransportFailure(cause: Throwable) : java.io.IOException("https://private-host/private-id", cause) {
+        val privateDetail = "account@private-host"
+    }
+
+    @Test fun diagnosticsExposeOnlyStateRetryFailureTypesAndErrno() = runTest {
+        val events = mutableListOf<String>()
+        val one = ServerStore { listOf(ServerEntry("private-id", "private-host", "private-user")) }
+        var attempts = 0
+        val cause = java.net.SocketException("account@private-host 192.0.2.1")
+        ConnectionManager(backgroundScope, one, actions, diagnostic = { events.add(it) },
+            errno = { if (it === cause) 13 else null }) {
+            if (++attempts == 1) throw TransportFailure(cause)
+            a.connect()
+        }.use { manager ->
+            runCurrent()
+            manager.retryDisconnected(RetryTrigger.FOREGROUND)
+            runCurrent()
+            assertEquals(listOf("state=Connecting", "failure=TransportFailure cause=SocketException errno=13", "state=Offline",
+                "retry=FOREGROUND", "state=Connecting", "state=Live"), events)
+        }
+    }
+
     @Test fun slowConnectionCountsOnlyAfterThirtySecondsAndClearsWhenConnected() = runTest {
         val gate = CompletableDeferred<Unit>()
         ConnectionManager(backgroundScope, servers, actions) {

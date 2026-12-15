@@ -117,3 +117,8 @@ Exercise [[./ARCHITECTURE.org::*Connection and state ownership][connection manag
 * READY 13 Phone layout and readability
 - [ ] Hide incomplete Inbox counts on first load, use “Searching…” during initial search and check Send answer flicker without weakening stale action guards.
 - [ ] Consolidate remaining Host, Inbox, paused Raid and conversation display fixes from the reviews above. Verify the affected screens at normal and doubled text size.
+
+* DONE 14 Background alerts on the Galaxy
+- [X] Investigate immediate disconnects separately from Android freezing a cached app.
+- [X] Offer a user-started background connection with a visible ongoing notification and Stop action. Reuse the existing connection manager and notification settings.
+- [X] Verify a delayed mock event arrives while the app is backgrounded, then check stopping and returning to the app.

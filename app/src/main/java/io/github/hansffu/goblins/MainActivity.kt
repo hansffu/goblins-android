@@ -42,8 +42,14 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        connectionLog("activity=foreground")
         model.store.notifications.refresh()
         model.store.manager.retryDisconnected(RetryTrigger.FOREGROUND)
+    }
+
+    override fun onStop() {
+        connectionLog("activity=background")
+        super.onStop()
     }
 
     private var delivery by mutableStateOf<Intent?>(null)

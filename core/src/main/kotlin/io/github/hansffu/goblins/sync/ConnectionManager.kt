@@ -15,6 +15,8 @@ class ConnectionManager(
     servers: ServerStore,
     private val actions: ActionStore,
     private val contact: (ServerEntry, Contact) -> Unit = { _, _ -> },
+    private val diagnostic: ((String) -> Unit)? = null,
+    private val errno: (Throwable) -> Int? = { null },
     private val open: suspend (ServerEntry) -> RpcStream,
 ) : Closeable {
     private val lifetime = SupervisorJob(parent.coroutineContext.job)
@@ -45,12 +47,31 @@ class ConnectionManager(
         }
         entries = next.toList()
         for (entry in next - previous.toSet()) {
-            if (entry.id in paused) states.update { it + (entry.id to Connection.SignInFailed) }
+            if (entry.id in paused) setConnection(entry.id, Connection.SignInFailed)
             else reconnect(entry.id)
         }
     }
 
     @Synchronized fun overview() = Overview(entries, states.value)
+
+    // Only report state kinds. Connection values can contain private mailbox data.
+    private fun setConnection(id: String, state: Connection) {
+        val previous = states.value[id]
+        states.update { it + (id to state) }
+        if (previous?.javaClass != state.javaClass || state is Connection.Connecting && previous != state) {
+            diagnostic?.invoke(if (state is Connection.Connecting && state.slow) "state=ConnectingSlow"
+                else "state=${state.javaClass.simpleName}")
+        }
+    }
+
+    // Bound cyclic cause chains. Never format a Throwable or its message.
+    private fun failureSummary(failure: Throwable) = buildString {
+        generateSequence(failure) { it.cause }.take(8).forEachIndexed { index, error ->
+            append(if (index == 0) "failure=" else " cause=")
+            append(error.javaClass.simpleName.ifEmpty { "Unknown" })
+            errno(error)?.let { append(" errno=$it") }
+        }
+    }
 
     enum class RetryTrigger { FOREGROUND, INITIAL_NETWORK, NETWORK_CHANGED }
 
@@ -63,7 +84,10 @@ class ConnectionManager(
                 RetryTrigger.INITIAL_NETWORK -> false
                 RetryTrigger.NETWORK_CHANGED -> state is Connection.Live
             }
-        }.forEach { reconnect(it.id) }
+        }.forEach {
+            diagnostic?.invoke("retry=$trigger")
+            reconnect(it.id)
+        }
     }
 
     @Synchronized fun reconnect(id: String) {
@@ -72,14 +96,14 @@ class ConnectionManager(
         sleeping.remove(id)
         workers.remove(id)?.cancel()
         clients.remove(id)?.close()
-        states.update { it + (id to Connection.Connecting()) }
+        setConnection(id, Connection.Connecting())
         val worker = scope.launch(start = CoroutineStart.LAZY) {
             launch {
                 delay(30_000)
                 synchronized(this@ConnectionManager) {
                     ensureActive()
                     if (states.value[id] is Connection.Connecting) {
-                        states.update { it + (id to Connection.Connecting(slow = true)) }
+                        setConnection(id, Connection.Connecting(slow = true))
                     }
                 }
             }
@@ -91,6 +115,8 @@ class ConnectionManager(
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (failure: Exception) {
+                    currentCoroutineContext().ensureActive()
+                    diagnostic?.invoke(failureSummary(failure))
                     if (failure is ConnectionFailure) {
                         publish(id, failure.state)
                         return@launch
@@ -112,6 +138,7 @@ class ConnectionManager(
                     synchronized(this@ConnectionManager) {
                         ensureActive()
                         sleeping.remove(id)
+                        diagnostic?.invoke("retry=BACKOFF")
                     }
                     backoff = minOf(60_000L, backoff * 2)
                 }
@@ -123,7 +150,7 @@ class ConnectionManager(
 
     private fun offline(id: String) {
         clients.remove(id)?.close()
-        states.update { it + (id to Connection.Offline) }
+        setConnection(id, Connection.Offline)
     }
 
     private suspend fun publish(id: String, state: Connection) {
@@ -132,7 +159,7 @@ class ConnectionManager(
             context.ensureActive()
             clients.remove(id)
             if (state == Connection.Offline) sleeping.add(id)
-            states.update { it + (id to state) }
+            setConnection(id, state)
         }
     }
 
@@ -237,7 +264,7 @@ class ConnectionManager(
                     val live = Connection.Live(snapshot.instance, goblins, dated, old?.conversations.orEmpty(),
                         freshness, readOnly, rosters, old?.history)
                     clients[entry.id] = client
-                    states.update { it + (entry.id to live) }
+                    setConnection(entry.id, live)
                     remember(live)
                     if (changed) refresh.trySend(snapshot.messaging.revision)
                     if (refreshHistory && rosters.isNotEmpty()) activity.trySend(Unit)

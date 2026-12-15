@@ -4,6 +4,7 @@ import android.content.*
 import android.provider.Settings
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.ui.platform.LocalFocusManager
@@ -77,6 +78,35 @@ private fun NetworkButton(modifier: Modifier = Modifier) {
 }
 
 @Composable
+private fun KeepConnected(store: HostsStore) {
+    val context = LocalContext.current
+    val background = store.background
+    val running by background.running.collectAsStateWithLifecycle()
+    val available by background.available.collectAsStateWithLifecycle()
+    Column {
+        Row(Modifier.fillMaxWidth().toggleable(running, available || running, Role.Switch) { enable ->
+            if (!enable) background.stop()
+            else try {
+                background.start()
+            } catch (_: IllegalStateException) {
+                store.error.value = "Couldn’t start Keep connected. Try again while Goblins is open."
+            }
+        }, verticalAlignment = Alignment.CenterVertically) {
+            Text("Keep connected", Modifier.weight(1f))
+            Switch(running, onCheckedChange = null, enabled = available || running)
+        }
+        Text("Keep checking for alerts in the background. Uses more battery and shows a notification with Stop.", color = muted)
+        if (!available) {
+            Text("Allow notifications for Goblins and Keep connected to use this option.", color = amber)
+            TextButton({
+                context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
+            }) { Text("Notification settings") }
+        }
+    }
+}
+
+@Composable
 internal fun ShellUi.HostsScreen(store: HostsStore, empty: () -> Unit) = Page("Hosts", footer = {
     Action("Add Host") { open(AddHost) }
 }) {
@@ -84,6 +114,7 @@ internal fun ShellUi.HostsScreen(store: HostsStore, empty: () -> Unit) = Page("H
     val scope = rememberCoroutineScope()
     var removing by remember { mutableStateOf<ServerEntry?>(null) }
     Text("Each Host runs its own Goblins Server. This phone connects over SSH.", color = muted)
+    KeepConnected(store)
     Text("Android can pause Goblins in the background. You may miss alerts until you open the app again. " +
         "Check your Inbox for anything waiting.", color = muted)
     Text(if (state.attention == 1) "1 needs attention" else "${state.attention} need attention", color = muted)

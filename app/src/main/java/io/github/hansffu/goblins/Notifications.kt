@@ -46,7 +46,10 @@ internal class Notifications(context: Context, private val store: HostsStore, pr
             }
         }
     }
-    fun refresh() { refresh.update { it + 1 } }
+    fun refresh() {
+        store.background.refresh()
+        refresh.update { it + 1 }
+    }
 
     init {
         shade.register()

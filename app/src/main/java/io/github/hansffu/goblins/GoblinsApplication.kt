@@ -6,6 +6,10 @@ import android.net.Network
 import io.github.hansffu.goblins.sync.ConnectionManager.RetryTrigger
 import kotlinx.coroutines.*
 
+internal fun connectionLog(event: String) {
+    if (BuildConfig.DEBUG) android.util.Log.d("GoblinsConnection", event)
+}
+
 class GoblinsApplication : Application() {
     internal lateinit var store: HostsStore
         private set
@@ -33,6 +37,10 @@ class GoblinsApplication : Application() {
                             if (changed) RetryTrigger.NETWORK_CHANGED else RetryTrigger.INITIAL_NETWORK
                         )
                     }
+                }
+
+                override fun onBlockedStatusChanged(network: Network, blocked: Boolean) {
+                    if (current == network) connectionLog("blocked=$blocked")
                 }
 
                 override fun onLost(network: Network) {

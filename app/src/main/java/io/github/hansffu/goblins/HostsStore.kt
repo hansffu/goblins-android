@@ -85,11 +85,15 @@ internal class HostsStore(context: Context, private val scope: CoroutineScope) {
         { entry, contact ->
             pending.update { it + (entry to contact) }
             contacts.trySend(Unit)
-        }, ::openSaved)
+        },
+        diagnostic = if (BuildConfig.DEBUG) ::connectionLog else null,
+        errno = { (it as? android.system.ErrnoException)?.errno },
+        open = ::openSaved)
     private val saved = MutableStateFlow<List<SavedHost>?>(null)
     val hosts = saved.asStateFlow()
     val error = MutableStateFlow<String?>(null)
 
+    val background = BackgroundConnection(context)
     val notifications = Notifications(context, this, scope)
     private var contactWriteFailed = false
 
