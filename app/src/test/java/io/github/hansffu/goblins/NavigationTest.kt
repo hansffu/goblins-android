@@ -4,7 +4,7 @@ import io.github.hansffu.goblins.domain.*
 import kotlin.test.*
 
 class NavigationTest {
-    private val entry = ServerEntry("desk", "Desktop")
+    private val entry = ServerEntry("desk", "Desktop", "dev")
     private fun id(remote: String) = ItemId(entry.id, remote)
     private val g = Goblin(id("s1"), "lead", "review-bot", Activity.UNKNOWN, id("/work/goblins"),
         Raid(id("r1"), "release", false), null, false, "feat/pg-pool")
@@ -53,5 +53,15 @@ class NavigationTest {
         val profile = overview(live).profile(g.id)
         assertEquals(profile, profile.afterRun(null))
         assertEquals(ThreadPage("desk", "i1", "s1", "c"), profile.afterRun("c"))
+    }
+
+    @Test fun bothMethodsDescribeFullAuthorityAndUnrestrictedSsh() {
+        for (key in listOf(null, "goblins-phone-test")) {
+            val copy = entry.copy(keyAlias = key).trust()
+            assertContains(copy, "any command as dev on Desktop")
+            assertContains(copy, "full Goblins access")
+            assertContains(copy, "approve Host commands outside the Sandbox")
+            assertFalse(copy.contains("restricted key"))
+        }
     }
 }

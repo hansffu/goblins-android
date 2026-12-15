@@ -52,7 +52,7 @@ Exercise [[./ARCHITECTURE.org::*Connection and state ownership][connection manag
 [[./specs/00-navigation-and-terminology.org][specs/00-navigation-and-terminology.org]]
 - UX questions (decided, defaults, open): [[./specs/00-navigation-and-terminology.org::*Open questions][Open questions]]
 
-* DRAFT 01 Hosts and connection
+* DONE 01 Hosts and connection
 [[./specs/01-hosts-and-connection.org][specs/01-hosts-and-connection.org]]
 - UX questions (decided, defaults, open): [[./specs/01-hosts-and-connection.org::*Open questions][Open questions]]
 

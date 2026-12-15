@@ -20,7 +20,7 @@ class UncorrelatedError(val fault: RpcError) :
 class InvalidResult(val method: String, cause: Exception) :
     IOException("Invalid result for $method, outcome unknown", cause)
 
-class InvalidHandshake(cause: Exception) : IOException("Incompatible Host handshake", cause)
+class InvalidHandshake(cause: Exception, val api: UInt? = null) : IOException("Incompatible Host handshake", cause)
 class InvalidSnapshot(cause: Exception) : IOException("Invalid Host snapshot", cause)
 
 private suspend fun <T : Any> timedIo(operation: String, block: suspend () -> T): T =
@@ -107,7 +107,8 @@ class HostClient private constructor(private val stream: RpcStream, conflateSnap
                 } catch (failure: RuntimeException) {
                     // These replies determine how the reader must interpret later frames.
                     when (method) {
-                        Host.Initialize -> throw InvalidHandshake(failure)
+                        Host.Initialize -> throw InvalidHandshake(failure,
+                            ((element as? JsonObject)?.get("api") as? JsonPrimitive)?.content?.toUIntOrNull())
                         Host.StateSubscribe -> throw InvalidSnapshot(failure)
                         Host.StateUnsubscribe, Host.ServerStop -> throw failure
                         else -> reply.completeExceptionally(InvalidResult(method.name, failure))
@@ -116,7 +117,7 @@ class HostClient private constructor(private val stream: RpcStream, conflateSnap
                 }
                 // Install subscription state before the reader takes another frame.
                 when (method) {
-                    Host.Initialize -> handshake { validateHost(result as InitializeResult) }
+                    Host.Initialize -> handshake(result as InitializeResult)
                     Host.StateSubscribe -> snapshot {
                         val initial = result as StateSubscribeResult
                         require(subscription == null && initial.subscription.isNotEmpty())
@@ -207,11 +208,11 @@ private fun validateHost(result: InitializeResult) {
     }
 }
 
-private inline fun handshake(check: () -> Unit) {
+private fun handshake(result: InitializeResult) {
     try {
-        check()
+        validateHost(result)
     } catch (failure: IllegalArgumentException) {
-        throw InvalidHandshake(failure)
+        throw InvalidHandshake(failure, result.api)
     }
 }
 

@@ -7,6 +7,7 @@ import io.github.hansffu.goblins.fake.FakeServer
 import io.github.hansffu.goblins.protocol.*
 import io.github.hansffu.goblins.sync.ConnectionManager
 import kotlin.test.*
+import io.github.hansffu.goblins.sync.ConnectionManager.RetryTrigger
 import kotlinx.coroutines.*
 import kotlinx.coroutines.test.*
 
@@ -33,7 +34,7 @@ class ConnectionManagerTest {
     private val a = FakeServer { 123uL }
     private val b = FakeServer()
     private val hosts = mapOf("a" to a, "b" to b)
-    private val servers = ServerStore { hosts.keys.map { ServerEntry(it, "Home") } }
+    private val servers = ServerStore { hosts.keys.map { ServerEntry(it, "Home", "dev") } }
     private val actions = MemoryActions()
     private val send = Send(ItemId("a", "key"), ItemId("a", "s1"), "Hello 🌍")
 
@@ -186,7 +187,7 @@ class ConnectionManagerTest {
         b.invalidList = true
         val manager = start()
         advanceTimeBy(120_000)
-        assertEquals(Connection.Incompatible(Incompatibility.HANDSHAKE), manager.connections.value["a"])
+        assertEquals(Connection.Incompatible(Incompatibility.HANDSHAKE, 2u), manager.connections.value["a"])
         assertEquals(Connection.Incompatible(Incompatibility.INVALID_RESULT), manager.connections.value["b"])
         assertEquals(1, a.connections)
         assertEquals(1, b.connections)
@@ -471,5 +472,163 @@ class ConnectionManagerTest {
         assertFalse(actions.hasUsed(unused.operation))
         assertEquals(1, a.sends)
         assertTrue(manager.unconfirmed.value.isEmpty())
+    }
+
+    @Test fun editedAndRemovedEntriesRetireOnlyTheirOwnConnection() = runTest {
+        start().use { manager ->
+            val other = manager.live("b")
+            val changed = manager.entries.first().copy(user = "new")
+            manager.replace(listOf(changed, manager.entries.last()))
+            assertIs<Connection.Connecting>(manager.connections.value["a"])
+            runCurrent()
+            assertEquals(2, a.connections)
+            assertEquals(1, b.connections)
+            manager.replace(manager.entries.takeLast(1))
+            a.restart()
+            runCurrent()
+            assertEquals(mapOf("b" to other), manager.connections.value)
+            assertEquals(1, manager.overview().connected.size)
+        }
+    }
+
+    @Test fun duplicateNameOrKeyIsIndependentOfAccount() {
+        val saved = ServerEntry("a", "desk", "alice", "pin")
+        val entries = listOf(saved)
+        assertEquals(saved, entries.duplicate(ServerEntry("b", "DESK.", "bob")))
+        assertEquals(saved, entries.duplicate(ServerEntry("b", "alias", "bob", "pin")))
+        assertNull(entries.duplicate(saved.copy(user = "bob")))
+        assertNull(entries.duplicate(ServerEntry("b", "other", "alice", "other-pin")))
+    }
+
+    @Test fun signInRequiresExplicitRetryWithoutDisturbingLiveHost() = runTest {
+        var denied = true
+        ConnectionManager(backgroundScope, servers, actions) {
+            if (it.id == "a" && denied) throw ConnectionFailure(Connection.SignInFailed)
+            hosts.getValue(it.id).connect()
+        }.use { manager ->
+            runCurrent()
+            assertEquals(Connection.SignInFailed, manager.connections.value["a"])
+            denied = false
+            manager.retryDisconnected(RetryTrigger.FOREGROUND)
+            advanceTimeBy(120_000)
+            assertEquals(Connection.SignInFailed, manager.connections.value["a"])
+            manager.reconnect("a")
+            runCurrent()
+            assertEquals(2, manager.overview().connected.size)
+            assertEquals(1, b.connections)
+        }
+    }
+
+    @Test fun restoredSignInPauseSurvivesNetworkChangeAndUnrelatedEdits() = runTest {
+        ConnectionManager(backgroundScope, ServerStore { emptyList() }, actions) {
+            hosts.getValue(it.id).connect()
+        }.use { manager ->
+            manager.replace(servers.entries(), setOf("a"))
+            runCurrent()
+            manager.retryDisconnected(RetryTrigger.NETWORK_CHANGED)
+            manager.retryDisconnected(RetryTrigger.NETWORK_CHANGED)
+            runCurrent()
+            assertEquals(2, b.connections)
+            manager.replace(servers.entries().take(1))
+            assertEquals(Connection.SignInFailed, manager.connections.value["a"])
+            assertEquals(0, a.connections)
+            manager.reconnect("a")
+            runCurrent()
+            manager.live()
+        }
+    }
+
+    @Test fun initializationDropRetriesAndRemovedHostsStayGone() = runTest {
+        var attempts = 0
+        ConnectionManager(backgroundScope, ServerStore { servers.entries().take(1) }, actions) {
+            if (++attempts == 1) object : RpcStream {
+                override suspend fun read(buffer: ByteArray, offset: Int, length: Int): Int =
+                    throw java.net.SocketException("reset")
+                override suspend fun write(bytes: ByteArray) = Unit
+                override fun close() = Unit
+            } else a.connect()
+        }.use { manager ->
+            runCurrent()
+            assertEquals(Connection.Offline, manager.connections.value["a"])
+            advanceTimeBy(1001)
+            manager.live()
+            a.disconnect()
+            runCurrent()
+            assertTrue(manager.overview().goblins.isEmpty())
+            manager.replace(emptyList())
+            advanceTimeBy(120_000)
+            assertTrue(manager.connections.value.isEmpty())
+            assertEquals(2, attempts)
+        }
+    }
+
+    @Test fun networkCallbacksDoNotRestartAnInFlightBackgroundSignIn() = runTest {
+        var attempts = 0
+        val gate = CompletableDeferred<Unit>()
+        ConnectionManager(backgroundScope, ServerStore { servers.entries().take(1) }, actions) {
+            if (++attempts == 1) throw java.io.IOException()
+            gate.await()
+            throw ConnectionFailure(Connection.SignInFailed)
+        }.use { manager ->
+            advanceTimeBy(1001)
+            manager.retryDisconnected(RetryTrigger.FOREGROUND)
+            manager.retryDisconnected(RetryTrigger.NETWORK_CHANGED)
+            gate.complete(Unit)
+            runCurrent()
+            assertEquals(2, attempts)
+            assertEquals(Connection.SignInFailed, manager.connections.value["a"])
+        }
+    }
+
+    @Test fun foregroundRechecksMissingAndIncompatibleOnceWithoutNetworkCallbackLoops() = runTest {
+        var missing = true
+        var attempts = 0
+        b.api = 2
+        ConnectionManager(backgroundScope, servers, actions) { entry ->
+            if (entry.id == "b") return@ConnectionManager b.connect()
+            attempts++
+            if (missing) throw ConnectionFailure(Connection.NoServer)
+            a.connect()
+        }.use { manager ->
+            runCurrent()
+            assertEquals(Connection.NoServer, manager.connections.value["a"])
+            assertIs<Connection.Incompatible>(manager.connections.value["b"])
+            manager.retryDisconnected(RetryTrigger.INITIAL_NETWORK)
+            manager.retryDisconnected(RetryTrigger.NETWORK_CHANGED)
+            advanceTimeBy(120_000)
+            assertEquals(1, attempts)
+            assertEquals(1, b.connections)
+
+            manager.retryDisconnected(RetryTrigger.FOREGROUND)
+            manager.retryDisconnected(RetryTrigger.FOREGROUND) // already connecting
+            advanceTimeBy(120_000)
+            assertEquals(2, attempts)
+            assertEquals(2, b.connections)
+            missing = false
+            b.api = 1
+            manager.retryDisconnected(RetryTrigger.FOREGROUND)
+            runCurrent()
+            assertEquals(2, manager.overview().connected.size)
+            assertEquals(3, attempts)
+            assertEquals(3, b.connections)
+        }
+    }
+
+    @Test fun automaticTriggersNeverBypassTrustOrSignIn() = runTest {
+        val blocked = listOf(Connection.SignInFailed, Connection.KeyChanged, Connection.Verify("pin", "ssh-ed25519"))
+        val entries = blocked.indices.map { ServerEntry(it.toString(), "host-$it", "dev") }
+        var opens = 0
+        ConnectionManager(backgroundScope, ServerStore { entries }, actions) {
+            opens++
+            throw ConnectionFailure(blocked[it.id.toInt()])
+        }.use { manager ->
+            runCurrent()
+            for (trigger in RetryTrigger.entries) {
+                manager.retryDisconnected(trigger)
+                runCurrent()
+            }
+            assertEquals(blocked.size, opens)
+            assertEquals(blocked, entries.map { manager.connections.value[it.id] })
+        }
     }
 }

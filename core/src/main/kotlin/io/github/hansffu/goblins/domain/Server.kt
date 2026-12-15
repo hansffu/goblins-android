@@ -4,7 +4,26 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-data class ServerEntry(val id: String, val label: String)
+data class ServerEntry(
+    val id: String,
+    val label: String,
+    val user: String,
+    val fingerprint: String = "",
+    val keyAlias: String? = null,
+    val algorithm: String? = null,
+) {
+    val account get() = "$user@$label"
+    val valid get() = label.length in 1..253 && label.matches(Regex("[a-zA-Z0-9._:-]+")) &&
+        label.any { it.isLetterOrDigit() } && user.matches(Regex("[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,63}"))
+}
+
+fun Iterable<ServerEntry>.duplicate(candidate: ServerEntry) = firstOrNull {
+    it.id != candidate.id && (it.label.trimEnd('.').equals(candidate.label.trimEnd('.'), true) ||
+        candidate.fingerprint.isNotEmpty() && it.fingerprint == candidate.fingerprint)
+}
+
+data class Contact(val time: Long, val goblins: Int, val waiting: Int?)
+class ConnectionFailure(val state: Connection) : java.io.IOException()
 data class ItemId(val entry: String, val remote: String)
 enum class Activity { WORKING, WAITING, IDLE, UNKNOWN }
 data class Raid(val id: ItemId, val name: String, val paused: Boolean)
@@ -31,7 +50,11 @@ enum class MailboxFreshness { LOADING, STALE, CURRENT }
 sealed interface Connection {
     data class Connecting(val slow: Boolean = false) : Connection
     data object Offline : Connection
-    data class Incompatible(val reason: Incompatibility) : Connection
+    data class Verify(val fingerprint: String, val algorithm: String) : Connection
+    data object KeyChanged : Connection
+    data object SignInFailed : Connection
+    data object NoServer : Connection
+    data class Incompatible(val reason: Incompatibility, val api: UInt? = null) : Connection
     data class Live(
         val instance: String,
         val goblins: List<Goblin>,

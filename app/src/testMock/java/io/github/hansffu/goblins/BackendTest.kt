@@ -6,7 +6,9 @@ import kotlinx.coroutines.test.runTest
 
 class BackendTest {
     @Test fun overviewUsesBothSubscriptionsAndExcludesOfflineHost() = runTest {
-        createManager(backgroundScope).use { manager ->
+        val backend = Backend()
+        io.github.hansffu.goblins.sync.ConnectionManager(backgroundScope,
+            ServerStore { backend.seed.map { it.entry() } }, MemoryActions(), open = backend::open).use { manager ->
             testScheduler.runCurrent()
             val state = Overview(manager.entries, manager.connections.value)
             assertEquals(2, state.connected.size)

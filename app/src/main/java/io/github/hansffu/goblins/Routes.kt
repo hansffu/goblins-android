@@ -39,3 +39,5 @@ internal fun Overview.search(text: String): Results {
 }
 
 internal data class Results(val goblins: List<Goblin>, val projects: List<ItemId>, val threads: List<Conversation>)
+
+@Serializable internal data class EditHost(val id: String)

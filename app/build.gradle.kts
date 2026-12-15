@@ -1,4 +1,5 @@
 plugins {
+    id("com.google.devtools.ksp") version "2.1.20-2.0.1"
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
@@ -6,6 +7,7 @@ plugins {
 }
 
 android {
+    packaging.resources.excludes += "META-INF/versions/9/OSGI-INF/MANIFEST.MF"
     namespace = "io.github.hansffu.goblins"
     compileSdk = 36
     buildToolsVersion = "36.0.0"
@@ -54,6 +56,10 @@ androidComponents {
 }
 
 dependencies {
+    implementation("androidx.room:room-runtime:2.7.2")
+    ksp("androidx.room:room-compiler:2.7.2")
+    "realImplementation"("com.github.mwiede:jsch:2.28.9")
+    "realImplementation"("org.bouncycastle:bcprov-jdk15to18:1.87")
     implementation(project(":core"))
     implementation(project(":protocol"))
     "mockImplementation"(project(":fake-server"))

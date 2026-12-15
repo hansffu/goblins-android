@@ -24,19 +24,26 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.navigation.compose.*
 import androidx.navigation.toRoute
 import io.github.hansffu.goblins.domain.Overview
-import io.github.hansffu.goblins.sync.ConnectionManager
+import androidx.lifecycle.viewmodel.compose.viewModel
+import io.github.hansffu.goblins.sync.ConnectionManager.RetryTrigger
 import kotlinx.coroutines.flow.*
 
-internal class ShellModel(manager: ConnectionManager) : ViewModel() {
-    val overview = manager.connections.map { Overview(manager.entries, it) }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000),
-            Overview(manager.entries, manager.connections.value))
+internal class ShellModel(val store: HostsStore) : ViewModel() {
+    val overview = combine(store.hosts, store.manager.connections) { rows, _ ->
+        rows?.let { store.manager.overview() }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 }
 
 class MainActivity : ComponentActivity() {
     private val model by viewModels<ShellModel> {
-        viewModelFactory { initializer { ShellModel((application as GoblinsApplication).manager) } }
+        viewModelFactory { initializer { ShellModel((application as GoblinsApplication).store) } }
     }
+
+    override fun onStart() {
+        super.onStart()
+        model.store.manager.retryDisconnected(RetryTrigger.FOREGROUND)
+    }
+
     private var delivery by mutableStateOf<Intent?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -46,7 +53,15 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) delivery = intent
         setContent {
             val overview by model.overview.collectAsStateWithLifecycle()
-            Shell(overview, delivery) { delivery = null }
+            val error by model.store.error.collectAsStateWithLifecycle()
+            overview?.let { Shell(it, model.store, delivery) { delivery = null } }
+            error?.let { message ->
+                AlertDialog(onDismissRequest = {}, text = { Text(message) }, confirmButton = {
+                    TextButton(onClick = { if (overview == null) finish() else model.store.error.value = null }) {
+                        Text("OK")
+                    }
+                })
+            }
         }
     }
 
@@ -72,7 +87,7 @@ internal fun Intent.item(): Any? {
 }
 
 @Composable
-private fun Shell(state: Overview, delivery: Intent?, consumed: () -> Unit) {
+private fun Shell(state: Overview, store: HostsStore, delivery: Intent?, consumed: () -> Unit) {
     var inbox by rememberSaveable { mutableStateOf(false) }
     var openRoot by rememberSaveable { mutableStateOf(false) }
     val target = remember(delivery) { delivery?.item() }
@@ -100,8 +115,22 @@ private fun Shell(state: Overview, delivery: Intent?, consumed: () -> Unit) {
                                 if (current) ui(it).InboxScreen()
                                 else ui(it).HomeScreen { openRoot = true; inbox = true }
                             }
-                            composable<Hosts> { ui(it).HostsScreen() }
-                            composable<AddHost> { ui(it).AddHostScreen() }
+                            composable<Hosts> { entry ->
+                                ui(entry).HostsScreen(store) {
+                                    nav.popBackStack<Root>(inclusive = false)
+                                    openRoot = true
+                                    inbox = false
+                                }
+                            }
+                            composable<AddHost> {
+                                ui(it).HostEditor(viewModel { HostForm(store, null) })
+                            }
+                            composable<EditHost> { entry ->
+                                val id = entry.toRoute<EditHost>().id
+                                val old = remember(id) { state.hosts.find { it.entry.id == id }?.entry }
+                                if (old == null) ui(entry).Page("Edit Host") { Text("Host removed.") }
+                                else ui(entry).HostEditor(viewModel { HostForm(store, old) })
+                            }
                             composable<Search> { ui(it).SearchScreen() }
                             composable<Profile> { ui(it).GoblinScreen(it.toRoute()) }
                             composable<ThreadPage> { ui(it).ConversationScreen(it.toRoute()) }

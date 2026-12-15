@@ -33,7 +33,7 @@ class ShellTest {
             text("Add Host").assertIsDisplayed()
             tap("Inbox")
             text("Add Host").assertIsDisplayed().performClick()
-            text("Adding a Host is unavailable in this build.").assertIsDisplayed()
+            text("Tailscale SSH").assertIsDisplayed()
             return
         }
         populated()

@@ -1,17 +1,45 @@
 package io.github.hansffu.goblins
 
 import android.app.Application
-import io.github.hansffu.goblins.sync.ConnectionManager
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
+import android.net.ConnectivityManager
+import android.net.Network
+import io.github.hansffu.goblins.sync.ConnectionManager.RetryTrigger
+import kotlinx.coroutines.*
 
 class GoblinsApplication : Application() {
-    lateinit var manager: ConnectionManager
+    internal lateinit var store: HostsStore
         private set
 
     override fun onCreate() {
         super.onCreate()
-        manager = createManager(CoroutineScope(SupervisorJob() + Dispatchers.IO))
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        store = HostsStore(this, scope)
+        getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(
+            object : ConnectivityManager.NetworkCallback() {
+                // Callbacks are serialized. Ignore duplicate notifications and superseded handovers.
+                private var current: Network? = null
+                private var seenNetwork = false
+                private var pending: Job? = null
+
+                override fun onAvailable(network: Network) {
+                    if (current == network) return
+                    current = network
+                    pending?.cancel()
+                    val changed = seenNetwork
+                    seenNetwork = true
+                    pending = scope.launch {
+                        delay(1_000)
+                        store.manager.retryDisconnected(
+                            if (changed) RetryTrigger.NETWORK_CHANGED else RetryTrigger.INITIAL_NETWORK
+                        )
+                    }
+                }
+
+                override fun onLost(network: Network) {
+                    if (current != network) return
+                    current = null
+                    pending?.cancel()
+                }
+            })
     }
 }

@@ -13,25 +13,62 @@ class ConnectionManager(
     parent: CoroutineScope,
     servers: ServerStore,
     private val actions: ActionStore,
+    private val contact: (ServerEntry, Contact) -> Unit = { _, _ -> },
     private val open: suspend (ServerEntry) -> RpcStream,
 ) : Closeable {
     private val lifetime = SupervisorJob(parent.coroutineContext.job)
     private val scope = CoroutineScope(parent.coroutineContext + lifetime)
-    val entries = servers.entries().toList()
+    @Volatile var entries = servers.entries().toList()
+        private set
     val unconfirmed = actions.outstanding
     private val states = MutableStateFlow<Map<String, Connection>>(entries.associate { it.id to Connection.Offline })
     val connections = states.asStateFlow()
     private val clients = mutableMapOf<String, HostClient>()
     private val workers = mutableMapOf<String, Job>()
+    // The UI remains offline during a background attempt. Wake only workers still in backoff.
+    private val sleeping = mutableSetOf<String>()
 
     init {
         require(states.value.size == entries.size)
         entries.forEach { reconnect(it.id) }
     }
 
+    @Synchronized fun replace(next: List<ServerEntry>, paused: Set<String> = emptySet()) {
+        require(next.distinctBy { it.id }.size == next.size)
+        val previous = entries
+        for (old in previous - next.toSet()) {
+            sleeping.remove(old.id)
+            workers.remove(old.id)?.cancel()
+            clients.remove(old.id)?.close()
+            states.update { it - old.id }
+        }
+        entries = next.toList()
+        for (entry in next - previous.toSet()) {
+            if (entry.id in paused) states.update { it + (entry.id to Connection.SignInFailed) }
+            else reconnect(entry.id)
+        }
+    }
+
+    @Synchronized fun overview() = Overview(entries, states.value)
+
+    enum class RetryTrigger { FOREGROUND, INITIAL_NETWORK, NETWORK_CHANGED }
+
+    @Synchronized fun retryDisconnected(trigger: RetryTrigger) {
+        // Sign-in and trust failures require a deliberate retry. Never interrupt an active sign-in.
+        entries.filter {
+            val state = states.value[it.id]
+            it.id in sleeping || when (trigger) {
+                RetryTrigger.FOREGROUND -> state == Connection.NoServer || state is Connection.Incompatible
+                RetryTrigger.INITIAL_NETWORK -> false
+                RetryTrigger.NETWORK_CHANGED -> state is Connection.Live
+            }
+        }.forEach { reconnect(it.id) }
+    }
+
     @Synchronized fun reconnect(id: String) {
-        val entry = entries.single { it.id == id }
+        val entry = entries.singleOrNull { it.id == id } ?: return
         check(lifetime.isActive)
+        sleeping.remove(id)
         workers.remove(id)?.cancel()
         clients.remove(id)?.close()
         states.update { it + (id to Connection.Connecting()) }
@@ -53,6 +90,10 @@ class ConnectionManager(
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (failure: Exception) {
+                    if (failure is ConnectionFailure) {
+                        publish(id, failure.state)
+                        return@launch
+                    }
                     val reason = when (failure) {
                         is ResponseTooLarge -> Incompatibility.FRAME_LIMIT
                         is InvalidSnapshot -> Incompatibility.INVALID_SNAPSHOT
@@ -62,11 +103,15 @@ class ConnectionManager(
                         else -> null
                     }
                     if (reason != null) {
-                        publish(id, Connection.Incompatible(reason))
+                        publish(id, Connection.Incompatible(reason, (failure as? InvalidHandshake)?.api))
                         return@launch
                     }
                     publish(id, Connection.Offline)
                     delay(backoff)
+                    synchronized(this@ConnectionManager) {
+                        ensureActive()
+                        sleeping.remove(id)
+                    }
                     backoff = minOf(60_000L, backoff * 2)
                 }
             }
@@ -85,12 +130,20 @@ class ConnectionManager(
         synchronized(this) {
             context.ensureActive()
             clients.remove(id)
+            if (state == Connection.Offline) sleeping.add(id)
             states.update { it + (id to state) }
         }
     }
 
     private suspend fun synchronize(entry: ServerEntry, onRefreshed: () -> Unit) = coroutineScope {
-        HostClient.connect(this, open(entry), conflateSnapshots = true).use { client ->
+        val stream = open(entry)
+        val connected = HostClient.connect(this, stream, conflateSnapshots = true)
+        connected.use { client ->
+            fun remember(live: Connection.Live) {
+                val overview = HostOverview(entry, live)
+                contact(entry, Contact(System.currentTimeMillis(), live.goblins.size,
+                    overview.waiting.size.takeIf { live.mailbox == MailboxFreshness.CURRENT }))
+            }
             if ("state-subscribe" !in client.initialization.features) {
                 publish(entry.id, Connection.Incompatible(Incompatibility.SUBSCRIPTION))
                 return@use
@@ -108,6 +161,7 @@ class ConnectionManager(
                             val freshness = if (requested == revision) MailboxFreshness.CURRENT else MailboxFreshness.STALE
                             val updated = live.copy(conversations = conversations, mailbox = freshness)
                             states.update { it + (entry.id to updated) }
+                            remember(updated)
                         }
                     }
                 }
@@ -152,6 +206,7 @@ class ConnectionManager(
                     val live = Connection.Live(snapshot.instance, goblins, requests, old?.conversations.orEmpty(), freshness)
                     clients[entry.id] = client
                     states.update { it + (entry.id to live) }
+                    remember(live)
                     if (changed) refresh.trySend(snapshot.messaging.revision)
                 }
             }

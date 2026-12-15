@@ -137,14 +137,19 @@ internal fun Heading(title: String) {
 }
 
 @Composable
-internal fun ShellUi.Page(title: String? = null, body: @Composable ColumnScope.() -> Unit) {
+internal fun ShellUi.Page(
+    title: String? = null,
+    footer: (@Composable () -> Unit)? = null,
+    body: @Composable ColumnScope.() -> Unit,
+) {
     Column(Modifier.fillMaxSize().imePadding()) {
         if (title != null) Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
             Label(title, size = 18, bold = true, modifier = Modifier.semantics { heading() })
         }
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
+        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp), content = body)
+        if (footer != null) Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) { footer() }
     }
 }
 

@@ -168,42 +168,10 @@ internal fun ShellUi.InboxScreen() = Page {
     }
 }
 
-@Composable
-internal fun ShellUi.HostsScreen() = Page("Hosts") {
-    Text(if (state.attention == 1) "1 needs attention" else "${state.attention} need attention", color = muted)
-    state.hosts.forEach { host ->
-        Panel {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Label(host.entry.label, bold = true)
-                when (val connection = host.connection) {
-                    is Connection.Live -> {
-                        Label("Connected", lime)
-                        val count = host.goblins.size
-                        val summary = if (count == 1) "1 Goblin" else "$count Goblins"
-                        Label("$summary · ${host.waiting.size} waiting", muted, 14)
-                    }
-                    is Connection.Incompatible -> {
-                        Label("Incompatible", amber)
-                        Text(androidx.compose.ui.res.stringResource(connection.reason.description()))
-                    }
-                    Connection.Offline -> Label("Can’t reach", amber)
-                    is Connection.Connecting -> Text(if (connection.slow) "Connecting is taking longer than usual" else "Connecting…")
-                }
-            }
-        }
-    }
-    Action("Add Host") { open(AddHost) }
-}
-
-private fun Incompatibility.description() = when (this) {
+internal fun Incompatibility.description() = when (this) {
     Incompatibility.HANDSHAKE -> R.string.invalid_handshake
     Incompatibility.INVALID_SNAPSHOT -> R.string.invalid_snapshot
     Incompatibility.SUBSCRIPTION -> R.string.subscription_required
     Incompatibility.FRAME_LIMIT -> R.string.frame_limit
     Incompatibility.INVALID_RESULT -> R.string.invalid_result
-}
-
-@Composable
-internal fun ShellUi.AddHostScreen() = Page("Add Host") {
-    Text("Adding a Host is unavailable in this build.", color = muted)
 }
