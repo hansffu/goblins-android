@@ -45,7 +45,7 @@ class ShellTest {
         text("build-box").assertIsDisplayed()
         back()
         tap("5 need you")
-        text("WAITING FOR YOU · 5").assertIsDisplayed()
+        text("BLOCKING ON YOU · 5").assertIsDisplayed()
         tap("Pool swap + integration tests")
         text("Conversation").assertIsDisplayed()
         text("release-2-4").assertIsDisplayed()
@@ -54,7 +54,7 @@ class ShellTest {
         tap("Inbox")
         text("Conversation").assertIsDisplayed()
         back()
-        text("WAITING FOR YOU · 5").assertIsDisplayed()
+        text("BLOCKING ON YOU · 5").assertIsDisplayed()
     }
 
     @Test fun searchRestoresQueryAndUsesSelectedHost() {
@@ -107,7 +107,7 @@ class ShellTest {
         populated()
         text("shell").performScrollTo().assertIsDisplayed()
         tap("Inbox")
-        text("WAITING FOR YOU · 5").assertIsDisplayed()
+        text("BLOCKING ON YOU · 5").assertIsDisplayed()
         compose.onNode(hasText("Goblins") and hasClickAction()).performClick()
         text("shell").assertIsDisplayed()
     }
@@ -149,7 +149,7 @@ class ShellTest {
         deliver("request", "s3", "p3")
         compose.waitUntil(5_000) { text("Package").isDisplayed() }
         back()
-        text("WAITING FOR YOU · 5").assertIsDisplayed()
+        text("BLOCKING ON YOU · 5").assertIsDisplayed()
         deliver("conversation", "s2", "c1", "old")
         compose.waitUntil(5_000) { compose.onNodeWithText("This item is unavailable", substring = true).isDisplayed() }
     }

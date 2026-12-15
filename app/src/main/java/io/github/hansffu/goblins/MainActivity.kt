@@ -112,7 +112,7 @@ private fun Shell(state: Overview, store: HostsStore, delivery: Intent?, consume
                         })
                         NavHost(nav, startDestination = Root) {
                             composable<Root> {
-                                if (current) ui(it).InboxScreen()
+                                if (current) ui(it).InboxScreen(viewModel { InboxModel(store.manager) })
                                 else ui(it).HomeScreen { openRoot = true; inbox = true }
                             }
                             composable<Hosts> { entry ->

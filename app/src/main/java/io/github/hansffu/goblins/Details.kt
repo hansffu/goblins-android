@@ -46,7 +46,7 @@ internal fun ShellUi.ConversationScreen(route: ThreadPage) = Page("Conversation"
     val g = host.goblins.getValue(thread.goblin)
     ContextChips(g)
     Label(g.agentName, bold = true)
-    if (thread.status == "blocking" && thread.messages.lastOrNull()?.fromHuman == true) Tag("Answered")
+    if (thread.answered) Tag("Answered")
     Text("Message history and replies are unavailable in this build.", color = muted)
 }
 

@@ -77,7 +77,8 @@ internal class HostsStore(context: Context, private val scope: CoroutineScope) {
     // Coalesce bursts per entry without dropping a quiet Host’s last update.
     private val pending = MutableStateFlow<Map<ServerEntry, Contact>>(emptyMap())
     private val contacts = Channel<Unit>(Channel.CONFLATED)
-    val manager = ConnectionManager(scope, ServerStore { emptyList() }, MemoryActions(),
+    private val actions = InboxActions(Room.databaseBuilder(context, ActionDatabase::class.java, "actions.db").build().operations())
+    val manager = ConnectionManager(scope, ServerStore { emptyList() }, actions,
         { entry, contact ->
             pending.update { it + (entry to contact) }
             contacts.trySend(Unit)
@@ -119,6 +120,7 @@ internal class HostsStore(context: Context, private val scope: CoroutineScope) {
     init {
         scope.launch {
             try {
+                actions.restore()
                 val rows = dao.load(backend.seed)
                 backend.cleanup(rows.mapNotNull { it.keyAlias }.toSet())
                 lock.withLock { install(rows) }
@@ -148,6 +150,11 @@ internal class HostsStore(context: Context, private val scope: CoroutineScope) {
     private fun install(rows: List<SavedHost>) {
         manager.replace(rows.map { it.entry() }, rows.filter { it.paused }.map { it.id }.toSet())
         saved.value = rows
+        try {
+            actions.retainEntries(rows.map { it.id })
+        } catch (_: Exception) {
+            error.value = "Couldn’t clear actions for removed Hosts."
+        }
     }
 
     // Finish a committed edit even if the destination disappears during the database write.

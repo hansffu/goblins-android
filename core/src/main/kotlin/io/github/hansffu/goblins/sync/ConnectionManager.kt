@@ -23,7 +23,7 @@ class ConnectionManager(
     val unconfirmed = actions.outstanding
     private val states = MutableStateFlow<Map<String, Connection>>(entries.associate { it.id to Connection.Offline })
     val connections = states.asStateFlow()
-    private val clients = mutableMapOf<String, HostClient>()
+    private val clients = java.util.concurrent.ConcurrentHashMap<String, HostClient>()
     private val workers = mutableMapOf<String, Job>()
     // The UI remains offline during a background attempt. Wake only workers still in backoff.
     private val sleeping = mutableSetOf<String>()
@@ -153,7 +153,7 @@ class ConnectionManager(
             launch {
                 for (requested in refresh) {
                     val conversations = client.conversations(entry.id)
-                    synchronized(this@ConnectionManager) {
+                    val current = synchronized(this@ConnectionManager) {
                         ensureActive()
                         if (clients[entry.id] === client) {
                             onRefreshed()
@@ -162,8 +162,10 @@ class ConnectionManager(
                             val updated = live.copy(conversations = conversations, mailbox = freshness)
                             states.update { it + (entry.id to updated) }
                             remember(updated)
-                        }
+                            freshness == MailboxFreshness.CURRENT
+                        } else false
                     }
+                    if (current) retireSupersededReplies(entry.id, conversations)
                 }
             }
 
@@ -191,7 +193,8 @@ class ConnectionManager(
                         PermissionRecordKind.PORT -> RequestKind.PORT
                         PermissionRecordKind.RAID_OWNER -> RequestKind.RAID_OWNER
                     }
-                    HostRequest(id(it.id), id(it.session), it.state, kind)
+                    HostRequest(id(it.id), id(it.session), it.state, kind, it.detail(),
+                        it.createdAt.toLong() * 1000, it.approval, it.approved)
                 }
                 val context = currentCoroutineContext()
                 synchronized(this@ConnectionManager) {
@@ -204,11 +207,26 @@ class ConnectionManager(
                         changed -> MailboxFreshness.STALE
                         else -> old.mailbox
                     }
-                    val live = Connection.Live(snapshot.instance, goblins, requests, old?.conversations.orEmpty(), freshness)
+                    val dated = requests.map { request ->
+                        val prior = old?.requests?.find { it.id == request.id && it.approval == request.approval }
+                        if (request.approved == null || prior == null) request
+                        else if (prior.approved != null) request.copy(decidedAt = prior.decidedAt)
+                        else request.copy(decidedAt = prior.decidedAt ?: System.currentTimeMillis())
+                    }
+                    val live = Connection.Live(snapshot.instance, goblins, dated, old?.conversations.orEmpty(), freshness)
                     clients[entry.id] = client
                     states.update { it + (entry.id to live) }
                     remember(live)
                     if (changed) refresh.trySend(snapshot.messaging.revision)
+                }
+                // A terminal request settles the risk of applying another decision.
+                // Missing records and pending requests prove nothing.
+                for (send in unconfirmed.value.values) {
+                    if (send.decision != null && requests.any { request ->
+                            request.goblin == send.goblin && request.id.remote == send.target &&
+                                request.approval == send.approval && (request.approved != null ||
+                                request.state in setOf("withdrawn", "expired"))
+                        }) resolveIfPending(send)
                 }
             }
             install(client.call(Host.StateSubscribe, EmptyParams).snapshot)
@@ -216,11 +234,132 @@ class ConnectionManager(
         }
     }
 
+    // Retire a duplicate guard only on positive evidence. A missing thread or
+    // retained-history gap cannot establish the fate of a pending send.
+    private fun retireSupersededReplies(entry: String, conversations: List<Conversation>) {
+        for (send in unconfirmed.value.values) {
+            if (send.parent == null || send.goblin.entry != entry) continue
+            val thread = conversations.find { it.goblin == send.goblin && it.id.remote == send.target } ?: continue
+            val parent = thread.messages.indexOfFirst { it.id.remote == send.parent }
+            if (thread.status == "open" || thread.status == "resolved" ||
+                parent >= 0 && thread.completeTail && thread.messages.drop(parent + 1).any { !it.fromHuman })
+                resolveIfPending(send)
+        }
+    }
+
+    private fun resolveIfPending(send: Send) = synchronized(actions) {
+        if (unconfirmed.value[send.operation] == send) actions.resolve(send)
+    }
+
+    fun markRead(instance: String, thread: Conversation) {
+        scope.launch {
+            val entry = thread.id.entry
+            for (message in thread.messages.filter { it.unread && !it.fromHuman }) {
+                val client = synchronized(this@ConnectionManager) {
+                    val live = states.value[entry] as? Connection.Live ?: return@launch
+                    if (live.instance != instance || live.conversations.none {
+                            it.id == thread.id && it.goblin == thread.goblin && message in it.messages
+                        }) return@launch
+                    clients.getValue(entry)
+                }
+                try {
+                    client.call(Host.MessagesRead, MessageReadParams(java.util.UUID.randomUUID().toString(), message.id.remote))
+                } catch (_: Exception) {
+                    return@launch
+                }
+            }
+        }
+    }
+
+    // A fresh threads.get narrows the race. The pin has no compare-and-send.
+    suspend fun act(instance: String, item: WaitingItem, body: String = "", approve: Boolean? = null): Outcome =
+        scope.async {
+            val entry = item.id.entry
+            val thread = item.conversation
+            val request = item.request
+            val parent = thread?.latest?.id?.remote
+            if (request != null && (!request.quick || approve == null) ||
+                thread != null && (parent == null || body.isBlank() || approve != null)) return@async Outcome.Rejected
+            val send = Send(ItemId(entry, java.util.UUID.randomUUID().toString()), item.goblin.id,
+                body, item.id.remote, parent, approve, request?.approval)
+            // beforeWrite owns the HostClient monitor. Never take the manager lock there.
+            fun current(): HostClient? {
+                val active = clients[entry] ?: return null
+                val live = states.value[entry] as? Connection.Live ?: return null
+                if (live.instance != instance || item.goblin !in live.goblins ||
+                    unconfirmed.value.values.any(item::matches)) return null
+                if (thread != null && (live.mailbox != MailboxFreshness.CURRENT ||
+                        thread.status != "blocking" || thread.latest?.fromHuman != false || thread !in live.conversations)) return null
+                if (request != null && request !in live.requests) return null
+                return active
+            }
+            val client = current() ?: return@async Outcome.Rejected
+            var recorded = false
+            fun beforeWrite() {
+                check(current() === client)
+                actions.record(send)
+                recorded = true
+            }
+            try {
+                val result = if (request != null) {
+                    val reply = client.call(Host.PermissionsDecide, PermissionDecisionParams(
+                        item.goblin.id.remote, request.id.remote, request.approval, checkNotNull(approve)
+                    ), ::beforeWrite)
+                    if (!reply.accepted || reply.request != request.id.remote || reply.approved != approve)
+                        return@async Outcome.Unconfirmed
+                    synchronized(this@ConnectionManager) {
+                        val live = states.value[entry] as? Connection.Live
+                        if (clients[entry] === client && live != null && request in live.requests) {
+                            val decided = request.copy(state = "decided", approved = approve,
+                                decidedAt = System.currentTimeMillis())
+                            states.update { it + (entry to live.copy(requests = live.requests.map { r ->
+                                if (r == request) decided else r
+                            })) }
+                        }
+                    }
+                    Outcome.Accepted(request.id)
+                } else {
+                    val latest = client.call(Host.ThreadsGet, ThreadGetParams(item.id.remote))
+                    if (latest.id != item.id.remote || latest.session != item.goblin.id.remote ||
+                        latest.lastMessage != parent || latest.status != ThreadStatus.BLOCKING ||
+                        latest.statusChangedAt.toLong() != thread?.changedAt) return@async Outcome.Rejected
+                    val reply = client.call(Host.MessagesSend, MailboxSendParams(send.operation.remote,
+                        Field.Present(item.goblin.id.remote), body, Field.Present(item.id.remote),
+                        kind = Field.Present(ThreadKind.HOST), inReplyTo = Field.Present(checkNotNull(parent))
+                    ), ::beforeWrite)
+                    if (reply.sender != "host" || reply.recipient != item.goblin.id.remote ||
+                        reply.conversation != item.id.remote || reply.inReplyTo != parent || reply.body != body)
+                        return@async Outcome.Unconfirmed
+                    synchronized(this@ConnectionManager) {
+                        val live = states.value[entry] as? Connection.Live
+                        if (clients[entry] === client && live != null) {
+                            states.update { it + (entry to live.copy(conversations = live.conversations.map { t ->
+                                if (t.id == item.id && t.latest?.id?.remote == parent)
+                                    t.copy(messages = t.messages + reply.domain(entry)) else t
+                            })) }
+                        }
+                    }
+                    Outcome.Accepted(ItemId(entry, reply.id))
+                }
+                resolveIfPending(send)
+                result
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                if (!recorded) return@async Outcome.Rejected
+                if (failure !is RpcError || failure.code !in
+                    (if (request == null) sendRejections else decisionRejections)) return@async Outcome.Unconfirmed
+                resolveIfPending(send)
+                Outcome.Rejected
+            }
+        }.await()
+
     // Once admitted, the manager owns the RPC even if the screen stops awaiting it.
     suspend fun send(send: Send): Outcome {
         currentCoroutineContext().ensureActive()
         val entry = send.goblin.entry
         val client = synchronized(this) {
+            if (send.target != null || send.parent != null || send.decision != null) return Outcome.Rejected
             if (actions.hasUsed(send.operation)) return Outcome.DuplicateKey
             if (!lifetime.isActive) return Outcome.Rejected
             val live = states.value[entry] as? Connection.Live ?: return Outcome.Rejected
@@ -302,13 +441,37 @@ private suspend fun HostClient.conversations(entry: String): List<Conversation> 
             call(Host.MessagesList, MessageListParams(thread.id, after)).let { it.messages to it.cursor }
         }
         Conversation(id(thread.id), id(thread.session), thread.status.wire,
-            messages.map { Message(id(it.id), it.body, it.sender == "host") }, thread.subject, thread.unread > 0uL)
+            messages.map { it.domain(entry) }, thread.subject, thread.unread > 0uL,
+            thread.statusChangedAt.toLong(), messages.lastOrNull()?.id == thread.lastMessage)
     }
 }
 
 // Pinned mailbox.execute rejects these before commit. A failed response queue closes
 // the connection and supplies no correlated rejection (protocol/README.md).
+private val decisionRejections = setOf(
+    Errors.InvalidParams, Errors.RecordAbsentOrUnavailable,
+    Errors.StaleConflictingClaimRefusedRoutingOrAuditFailure,
+)
 private val sendRejections = setOf(
     Errors.InvalidParams, Errors.RecordAbsentOrUnavailable,
     Errors.StaleConflictingClaimRefusedRoutingOrAuditFailure, Errors.MailboxAuditCapacityReached,
 )
+
+private fun MailboxMessage.domain(entry: String) = Message(ItemId(entry, id), body, sender == "host",
+    createdAt.toLong(), type == Field.Present(MessageType.QUESTION),
+    (question as? Field.Present)?.value?.options.orEmpty(), readAt == Field.Missing, inReplyTo,
+    threadStatus == Field.Present(ThreadStatus.BLOCKING))
+
+private fun PermissionRecord.detail(): String = try {
+    when (kind) {
+        PermissionRecordKind.PORT -> preview?.let {
+            val port = Codecs.PortApprovalPreviewCodec.read(it)
+            "${port.hostAddress}:${port.hostPort} → :${port.goblinPort}"
+        }.orEmpty()
+        PermissionRecordKind.HOST_COMMAND -> preview?.let { Codecs.HostCommandApprovalPreviewCodec.read(it).command }.orEmpty()
+        else -> `package`
+    }
+} catch (_: RuntimeException) {
+    // An unreadable preview is review-only. Preserve the rest of this snapshot.
+    ""
+}

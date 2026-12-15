@@ -63,7 +63,7 @@ Exercise [[./ARCHITECTURE.org::*Connection and state ownership][connection manag
 - Design follow-up from the 00/01 screenshot review :: Use Question and Host request markers and coordinate their colors with Inbox.
 - Server follow-up :: Expose Goblin start time and last observed activity in the Host schema. Once available, update the pinned bindings and add elapsed times and the quiet marker per spec 02. Keep them hidden when the Server lacks this evidence.
 
-* DRAFT 03 Inbox
+* DONE 03 Inbox
 [[./specs/03-inbox.org][specs/03-inbox.org]]
 - UX questions (decided, defaults, open): [[./specs/03-inbox.org::*Open questions][Open questions]]
 - Design follow-up from the 00/01 screenshot review :: Use amber for both needs-you kinds to match Home and reserve blue for Host chips. Review context truncation at double text size. Keep Host and Raid visible, use a consistent ellipsis and avoid excessive gaps.

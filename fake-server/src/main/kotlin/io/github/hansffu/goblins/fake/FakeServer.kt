@@ -68,7 +68,11 @@ class FakeServer(private val clock: () -> ULong = { 1uL }) {
             member(2, "frontend", "design", AgentState.WAITING_APPROVAL, "web"),
         )
         fun request(n: Int, kind: PermissionRecordKind) = PermissionRecord(kind, "p$n",
-            rows[n-1].id, rows[n-1].agentName, "", "", "", "pending", null, null, null, createdAt = clock())
+            rows[n-1].id, rows[n-1].agentName, "approval-$n", if (desktop) "pandoc" else "", "", "pending", null,
+            if (desktop) null else Codecs.HostCommandApprovalPreviewCodec.write(HostCommandApprovalPreview(
+                HostCommandApprovalPreviewKind.HOST_COMMAND, "Restart", "restart", "systemctl --user restart web",
+                "/work/web", "30s", emptyList())), null, createdAt = clock().coerceAtLeast(540000uL) / 1000uL -
+                if (desktop) 540uL else 60uL)
         val requests = if (desktop) listOf(request(3, PermissionRecordKind.PACKAGE))
             else listOf(request(2, PermissionRecordKind.HOST_COMMAND))
         overview = base.copy(sessions = rows, permissions = requests,
@@ -76,9 +80,20 @@ class FakeServer(private val clock: () -> ULong = { 1uL }) {
         fun thread(n: Int, subject: String, waiting: Boolean = true) {
             val row = rows[n-1]
             val seq = (messages.size + 1).toULong()
-            val now = clock()
+            val age = when (n) { 2 -> 12; 4 -> 4; else -> 3 }.toULong() * 60000uL
+            val now = clock().coerceAtLeast(age) - age
             val message = MailboxMessage("m$seq", "c$seq", row.id, "host", row.agentName, "Host",
-                null, "Please review the latest changes.", seq, now, MailboxState.QUEUED, 0uL, null,
+                null, when (n) {
+                    2 -> "Which database should the integration tests run against?"
+                    4 -> "Keep the old CLI flags in the guide, or document only the new ones?"
+                    else -> "Please review the latest changes."
+                }, seq, now, MailboxState.QUEUED, 0uL, null,
+                type = Field.Present(if (waiting) MessageType.QUESTION else MessageType.TEXT),
+                question = if (waiting) Field.Present(MessageQuestion("Review", when (n) {
+                    2 -> listOf("SQLite in-memory", "Postgres via Docker")
+                    4 -> listOf("New only", "Both, mark deprecated")
+                    else -> emptyList()
+                })) else Field.Missing,
                 kind = Field.Present(ThreadKind.HOST))
             messages.add(message)
             threads[message.conversation] = ThreadRecord(message.conversation, ThreadKind.HOST, row.id,
@@ -120,6 +135,35 @@ class FakeServer(private val clock: () -> ULong = { 1uL }) {
             }
         } + before.sessions[1].copy(id = "s6", agentName = "newcomer", agentState = AgentState.WORKING)
         overview = before.copy(sessions = rows, raids = listOf(raid.copy(members = rows.members())))
+        notifyPeers()
+    }
+
+    @Synchronized fun setBlocking(conversation: String, blocking: Boolean) {
+        val thread = threads.getValue(conversation)
+        threads[conversation] = thread.copy(status = if (blocking) ThreadStatus.BLOCKING else ThreadStatus.OPEN,
+            statusChangedAt = clock(), statusChangedBy = thread.session)
+        revision++
+        notifyPeers()
+    }
+
+    @Synchronized fun malformedPreviews() {
+        val state = checkNotNull(overview)
+        val original = state.permissions.single()
+        overview = state.copy(permissions = listOf(original.copy(preview = JsonObject(emptyMap())),
+            original.copy(id = "port", kind = PermissionRecordKind.PORT, preview = JsonPrimitive("invalid"))))
+        notifyPeers()
+    }
+
+    @Synchronized fun askAgain(conversation: String = "c1") {
+        val thread = threads.getValue(conversation)
+        val previous = messages.last { it.conversation == conversation && it.sender == thread.session }
+        val seq = (messages.size + 1).toULong()
+        val next = previous.copy(id = "m$seq", createdSequence = seq, createdAt = clock(),
+            body = "Should I also test the migration?", readAt = Field.Missing,
+            question = Field.Present(MessageQuestion("Migration", listOf("Yes", "No"))))
+        messages.add(next)
+        threads[conversation] = thread.copy(lastMessage = next.id, updatedAt = next.createdAt, unread = thread.unread + 1uL)
+        revision++
         notifyPeers()
     }
 
@@ -256,6 +300,37 @@ class FakeServer(private val clock: () -> ULong = { 1uL }) {
                     val page = messages.filter { it.conversation == params.text("conversation") && it.createdSequence > params.after() }
                     Codecs.MessagePageCodec.write(MessagePage(page, page.lastOrNull()?.createdSequence ?: params.after()))
                 }
+                "threads.get" -> Codecs.ThreadRecordCodec.write(threads[params.text("conversation")] ?: return reject())
+                "messages.read" -> {
+                    val index = messages.indexOfFirst { it.id == params.text("message") && it.recipient == "host" }
+                    if (index < 0) return reject()
+                    val message = messages[index]
+                    if (message.readAt == Field.Missing) {
+                        messages[index] = message.copy(readAt = Field.Present(clock()))
+                        val thread = threads.getValue(message.conversation)
+                        threads[thread.id] = thread.copy(unread = thread.unread - 1uL)
+                        revision++
+                        notifyPeers()
+                    }
+                    Codecs.MailboxMessageCodec.write(messages[index])
+                }
+                "permissions.decide" -> {
+                    val change = Codecs.PermissionDecisionParamsCodec.read(params)
+                    val snapshot = overview ?: return reject()
+                    val target = snapshot.permissions.singleOrNull {
+                        it.session == change.session && it.id == change.request && it.approval == change.approval &&
+                            it.state == "pending"
+                    } ?: return reject(-32009)
+                    overview = snapshot.copy(permissions = snapshot.permissions.map {
+                        if (it == target) it.copy(approved = change.approved, state = "decided") else it
+                    })
+                    notifyPeers()
+                    if (dropNextReply) {
+                        dropNextReply = false
+                        return close()
+                    }
+                    Codecs.PermissionDecisionResultCodec.write(PermissionDecisionResult(true, target.id, change.approved))
+                }
                 "threads.set-status" -> {
                     val change = Codecs.ThreadStatusParamsCodec.read(params)
                     val old = threads[change.conversation] ?: return reject()
@@ -271,7 +346,8 @@ class FakeServer(private val clock: () -> ULong = { 1uL }) {
                     val key = params.text("key")
                     val receipt = receipts[key]
                     if (receipt != null && receipt.first != params) return reject(-32009)
-                    if (receipt == null && params.text("to") != session) return reject(-32004)
+                    val target = params["conversation"]?.jsonPrimitive?.content?.let { threads[it] ?: return reject() }
+                    if (receipt == null && params.text("to") != (target?.session ?: session)) return reject(-32004)
                     val message = receipt?.second ?: accept(params).also { receipts[key] = params to it }
                     if (dropNextReply) {
                         dropNextReply = false
@@ -296,11 +372,13 @@ class FakeServer(private val clock: () -> ULong = { 1uL }) {
         val number = messages.size + 1
         val seq = number.toULong()
         val now = clock()
-        val message = MailboxMessage("m$number", "c$number", "host", session, "Host", "lead",
-            null, params.text("body"), seq, now, MailboxState.QUEUED, 0uL, null,
+        val thread = params["conversation"]?.jsonPrimitive?.content?.let(threads::getValue)
+        val message = MailboxMessage("m$number", thread?.id ?: "c$number", "host", params.text("to"), "Host", "lead",
+            params["in_reply_to"]?.jsonPrimitive?.content, params.text("body"), seq, now, MailboxState.QUEUED, 0uL, null,
             kind = Field.Present(ThreadKind.HOST))
         messages.add(message)
-        threads[message.conversation] = ThreadRecord(message.conversation, ThreadKind.HOST, session,
+        threads[message.conversation] = thread?.copy(lastMessage = message.id, updatedAt = now)
+            ?: ThreadRecord(message.conversation, ThreadKind.HOST, session,
             "", "host", now, seq, now, ThreadStatus.OPEN, "host", now, message.id, 0uL)
         revision++
         notifyPeers()

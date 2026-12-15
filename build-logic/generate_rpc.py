@@ -261,6 +261,10 @@ class Generator:
             (key, schema), = rule["then"]["properties"].items()
             variants = [self.reference(v, path)[1] for v in schema.get("anyOf", [schema]) if "$ref" in v]
             check(variants, path, "unsupported payload")
+            # These display-only previews are decoded per record by sync. A malformed
+            # preview must not prevent the rest of the snapshot from being installed.
+            if key == "preview" and kind in ("port", "host-command"):
+                continue
             expr = variants[0] + ".read(payload)"
             if len(variants) == 2:
                 expr = f'if ("error" in payload.jsonObject) {variants[1]}.read(payload) else {expr}'

@@ -19,7 +19,9 @@ The generator follows the named parameter schema, result descriptors and
 notification definitions reachable from the Host document. It generates
 `Host` methods, `Notifications`, `Errors` and JSON-only kotlinx.serialization
 `Codecs`. A `Field.Missing` omits the key. A `Field.Present(null)` writes null
-when the field is nullable. Known permission previews are checked by kind.
+when the field is nullable. Known permission previews are checked by kind. For Port and Host command,
+sync invokes the generated preview codecs per record so a malformed preview
+can fall back to Review without rejecting an entire snapshot.
 Retained communication events require their envelope fields and preserve
 `data` as raw JSON, even for partial or malformed known kinds. This follows
 `x-communications-read-compatibility` and `x-generator-omit` on producer

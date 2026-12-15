@@ -28,7 +28,7 @@ internal class Backend {
         if (name == "denied") throw ConnectionFailure(Connection.SignInFailed)
         if (name == "missing") throw ConnectionFailure(Connection.NoServer)
         return hosts.computeIfAbsent(name) {
-            FakeServer().apply {
+            FakeServer { System.currentTimeMillis().toULong() }.apply {
                 when (name) {
                     "hansf-desktop" -> seedOverview(true)
                     "hetzner-1" -> seedOverview(false)

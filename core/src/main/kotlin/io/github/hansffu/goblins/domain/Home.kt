@@ -1,6 +1,9 @@
 package io.github.hansffu.goblins.domain
 
-data class HomeRow(val goblin: Goblin, val question: Boolean, val request: Boolean, val unread: Boolean)
+data class HomeRow(val goblin: Goblin, val questions: Int, val requests: Int, val unread: Boolean) {
+    val question get() = questions > 0
+    val request get() = requests > 0
+}
 data class HomeProject(val host: ServerEntry, val path: ItemId?, val rows: List<HomeRow>)
 data class HomeRaid(val raid: Raid, val host: ServerEntry, val members: Int, val projects: List<HomeProject>)
 
@@ -20,8 +23,8 @@ class Home(overview: Overview) {
             fun projects(members: List<Goblin>) = members.groupBy { it.project }.map { (path, group) ->
                 HomeProject(host.entry, path, group.map { goblin ->
                     val items = waiting[goblin.id].orEmpty()
-                    HomeRow(goblin, items.any { it.conversation != null },
-                        items.any { it.request != null }, goblin.id in unread)
+                    HomeRow(goblin, items.count { it.conversation != null },
+                        items.count { it.request != null }, goblin.id in unread)
                 })
             }
 

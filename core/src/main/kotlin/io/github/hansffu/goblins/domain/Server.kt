@@ -39,10 +39,25 @@ data class Goblin(
     val branch: String? = null,
     val hasCheckout: Boolean = false,
 )
-data class HostRequest(val id: ItemId, val goblin: ItemId, val state: String, val kind: RequestKind)
+data class HostRequest(val id: ItemId, val goblin: ItemId, val state: String, val kind: RequestKind,
+    val detail: String = "", val createdAt: Long = 0, val approval: String = "",
+    val approved: Boolean? = null, val decidedAt: Long? = null,
+) {
+    val quick get() = kind in setOf(RequestKind.PACKAGE, RequestKind.PORT) &&
+        detail.isNotBlank() && approval.isNotBlank() && state == "pending" && approved == null
+}
 enum class RequestKind { PACKAGE, DOCKER, DEV_SHELL, HOST_COMMAND, PORT, RAID_OWNER }
-data class Message(val id: ItemId, val body: String, val fromHuman: Boolean)
-data class Conversation(val id: ItemId, val goblin: ItemId, val status: String, val messages: List<Message>, val subject: String, val unread: Boolean = false)
+data class Message(val id: ItemId, val body: String, val fromHuman: Boolean,
+    val createdAt: Long = 0, val question: Boolean = false, val options: List<String> = emptyList(),
+    val unread: Boolean = false, val parent: String? = null, val blocking: Boolean = false,
+)
+data class Conversation(val id: ItemId, val goblin: ItemId, val status: String, val messages: List<Message>, val subject: String, val unread: Boolean = false,
+    val changedAt: Long = 0, val completeTail: Boolean = true,
+) {
+    val latest get() = messages.lastOrNull().takeIf { completeTail }
+    val answered get() = status == "blocking" && latest?.let { it.fromHuman && it.createdAt >= changedAt } == true
+    val earlier get() = messages.asReversed().drop(1).takeWhile { !it.fromHuman }.count { it.question }
+}
 
 enum class Incompatibility { HANDSHAKE, SUBSCRIPTION, INVALID_SNAPSHOT, FRAME_LIMIT, INVALID_RESULT }
 
@@ -66,7 +81,10 @@ sealed interface Connection {
 }
 
 /** Use a fresh globally unique operation key across all Clients acting as Host. */
-data class Send(val operation: ItemId, val goblin: ItemId, val body: String) {
+data class Send(val operation: ItemId, val goblin: ItemId, val body: String,
+    val target: String? = null, val parent: String? = null, val decision: Boolean? = null,
+    val approval: String? = null,
+) {
     init { require(operation.entry == goblin.entry) }
 }
 

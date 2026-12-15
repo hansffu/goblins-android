@@ -184,7 +184,12 @@ private fun ShellUi.GoblinRow(row: HomeRow) {
             Label(goblin.agentName, bold = true)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Label(if (goblin.raid == null) goblin.configuration else goblin.role ?: "No role", muted, 12)
-                for (kind in listOfNotNull("Question".takeIf { row.question }, "Host request".takeIf { row.request })) {
+                for (kind in listOfNotNull(
+                    if (maxOf(row.questions, row.requests) > 1 && row.question)
+                        "${row.questions} question" + if (row.questions == 1) "" else "s" else "Question".takeIf { row.question },
+                    if (maxOf(row.questions, row.requests) > 1 && row.request)
+                        "${row.requests} Host request" + if (row.requests == 1) "" else "s" else "Host request".takeIf { row.request }
+                )) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                         Icon(Icons.Default.Info, null, Modifier.size(13.dp), tint = amber)
                         Label(kind, amber, 12, true)
@@ -209,69 +214,43 @@ internal fun Overview.attentionLabel(): String? = when {
     else -> "$attention need attention"
 }
 
-private fun Overview.hostNames(): String {
+internal fun Overview.hostNames(): String {
     val names = connected.map { plain(it.entry.label) }
     return if (names.size < 2) names.joinToString() else names.dropLast(1).joinToString() + " and " + names.last()
 }
 
 @Composable
-private fun ShellUi.NoHosts() {
+internal fun ShellUi.NoHosts() {
     Text("Add a Host to see its Goblins and anything waiting for you.", color = muted)
     Action("Add Host") { open(AddHost) }
 }
 
 @Composable
-private fun ShellUi.NoConnection(home: Boolean = false) {
-    if (state.hosts.any { it.connection is Connection.Connecting && !it.needsAttention }) {
+internal fun ShellUi.NoConnection(home: Boolean = false) {
+    if (state.hosts.any { it.connection is Connection.Connecting && (!home || !it.needsAttention) }) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (home) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+            CircularProgressIndicator(
+                modifier = Modifier.size(22.dp),
+                color = MaterialTheme.colorScheme.primary,
+                strokeWidth = 3.dp,
+                trackColor = MaterialTheme.colorScheme.primary.copy(alpha = .24f),
+                strokeCap = androidx.compose.ui.graphics.StrokeCap.Round,
+            )
             Text("Connecting to your Hosts…")
         }
     } else {
         Text("No Servers connected")
-        Action(if (home) "See why on Hosts" else "Hosts") { open(Hosts) }
+        Action("See why on Hosts") { open(Hosts) }
     }
 }
 
 internal val RequestKind.title get() = when (this) {
     RequestKind.PACKAGE -> "Package"
     RequestKind.DOCKER -> "Docker access"
-    RequestKind.DEV_SHELL -> "Development shell"
+    RequestKind.DEV_SHELL -> "Dev shell refresh"
     RequestKind.HOST_COMMAND -> "Host command"
     RequestKind.PORT -> "Port forward"
     RequestKind.RAID_OWNER -> "Raid owner"
-}
-
-@Composable
-internal fun ShellUi.InboxScreen() = Page {
-    Heading("Inbox")
-    when {
-        state.hosts.isEmpty() -> NoHosts()
-        state.connected.isEmpty() -> NoConnection()
-        state.refreshing -> Text("Updating Inbox…")
-        state.waiting.isEmpty() -> Text("Nothing waiting on ${state.hostNames()}")
-    }
-    if (state.waiting.isNotEmpty()) Label("WAITING FOR YOU · ${state.waiting.size}", muted, 12, true)
-    for (item in state.waiting) {
-        val g = item.goblin
-        val profile = state.profile(g.id)
-        val conversation = item.conversation
-        val request = item.request
-        Panel(if (conversation != null) Color(0xFF211D13) else panel) {
-            Link({
-                if (conversation != null) open(profile.thread(conversation.id.remote))
-                else open(Review(profile.entry, profile.instance, profile.goblin, checkNotNull(request).id.remote))
-            }) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Label(if (request == null) "Conversation" else "Host request · ${request.kind.title}",
-                        if (request == null) amber else blue, 13, true)
-                    Label(g.agentName, bold = true)
-                    ContextLine(g, state.host(g.id).entry.label)
-                    conversation?.let { Label(it.subject.ifBlank { "Conversation" }) }
-                }
-            }
-        }
-    }
 }
 
 internal fun Incompatibility.description() = when (this) {
