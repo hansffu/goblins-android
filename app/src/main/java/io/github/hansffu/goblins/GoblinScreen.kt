@@ -49,6 +49,11 @@ internal fun ShellUi.GoblinScreen(route: Profile, model: ConversationModel) {
     if (g == null) return Page("Goblin") { Unavailable() }
     val running = g.id in host.goblins
     val threads = Threads(host, g)
+    val mailbox = host.live?.mailbox
+    // Only a current mailbox can establish that the Goblin is waiting elsewhere.
+    var confirmedOutside by remember(route, threads.mayBeOutside) { mutableStateOf(false) }
+    if (mailbox != MailboxFreshness.STALE) SideEffect { confirmedOutside = threads.outside }
+    val outside = if (mailbox == MailboxFreshness.STALE) confirmedOutside else threads.outside
     var confirm by remember { mutableStateOf(false) }
     var expanded by rememberSaveable { mutableStateOf(false) }
     if (confirm) Confirm("Stop ${plain(g.agentName)}?",
@@ -78,7 +83,7 @@ internal fun ShellUi.GoblinScreen(route: Profile, model: ConversationModel) {
             ChatContext(g)
             Label(listOfNotNull(g.role, g.configuration).joinToString(" · "), muted)
             model.notices[route]?.let { Text(it, Modifier.align(Alignment.CenterHorizontally), color = muted) }
-            if (threads.outside) OutlinedCard(border = BorderStroke(1.dp, amber)) {
+            if (outside) OutlinedCard(border = BorderStroke(1.dp, amber)) {
                 Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Icon(Icons.Default.Info, null, tint = amber)
                     Text("${plain(g.agentName)} reports it's waiting for you, but nothing from it is waiting here. It may be waiting at its Terminal.")
@@ -86,9 +91,9 @@ internal fun ShellUi.GoblinScreen(route: Profile, model: ConversationModel) {
             }
             if (running) Button({ open(NewThread(route.entry, route.instance, route.goblin)) },
                 Modifier.fillMaxWidth().heightIn(min = 52.dp)) { Text("+  New conversation") }
-            if (host.live?.mailbox != MailboxFreshness.CURRENT) Text("Updating conversations…", color = muted)
+            if (mailbox == MailboxFreshness.LOADING) Text("Updating conversations…", color = muted)
             Label("OPEN · ${threads.open.size}", muted, 13, true, Modifier.semantics { heading() })
-            if (threads.open.isEmpty() && host.live?.mailbox == MailboxFreshness.CURRENT) Text("No open conversations", color = muted)
+            if (threads.open.isEmpty() && mailbox != MailboxFreshness.LOADING) Text("No open conversations", color = muted)
             Panel {
                 threads.open.forEachIndexed { index, thread ->
                     if (index > 0) HorizontalDivider()

@@ -29,6 +29,7 @@ class InboxStatesTest {
     private val manager = ConnectionManager(scope, ServerStore { listOf(entry) }, actions) { fake.connect() }
     private val model = InboxModel(manager)
     private val current = mutableStateOf<Overview?>(null)
+    private val search = mutableStateOf(false)
     private val home = mutableStateOf(false)
 
     @After fun stop() { manager.close(); scope.cancel() }
@@ -44,7 +45,11 @@ class InboxStatesTest {
                             val density = LocalDensity.current
                             CompositionLocalProvider(LocalDensity provides if (double) Density(density.density, 2f) else density) {
                                 val ui = ShellUi(state, {}, {})
-                                if (home.value) ui.HomeScreen {} else ui.InboxScreen(model)
+                                when {
+                                    search.value -> ui.SearchScreen()
+                                    home.value -> ui.HomeScreen {}
+                                    else -> ui.InboxScreen(model)
+                                }
                             }
                         }
                         Tabs(!home.value, state.waiting.size) {}
@@ -266,16 +271,39 @@ class InboxStatesTest {
             current.value = Overview(listOf(entry), mapOf(entry.id to snapshot))
             compose.waitForIdle()
         }
-        show(live.copy(mailbox = MailboxFreshness.STALE))
-        compose.onNodeWithText("BLOCKING ON YOU · 3").assertIsDisplayed()
-        show(live)
-        show(live.copy(mailbox = MailboxFreshness.LOADING, conversations = emptyList(), requests = emptyList()))
+        val heading = compose.onNodeWithText("BLOCKING ON YOU · 3")
+        val option = compose.onNodeWithText("SQLite in-memory")
+        option.performScrollTo().performClick()
+        val send = compose.onAllNodesWithText("Send")[0]
+        val positions = listOf(heading, option, send).map { it.getUnclippedBoundsInRoot() }
+        capture("current")
+        repeat(3) {
+            show(live.copy(mailbox = MailboxFreshness.STALE))
+            compose.onNodeWithText("Updating Inbox…").assertDoesNotExist()
+            send.assertIsNotEnabled()
+            Assert.assertEquals(positions, listOf(heading, option, send).map { it.getUnclippedBoundsInRoot() })
+            if (it == 0) capture("stale")
+            show(live)
+            send.assertIsEnabled()
+            Assert.assertEquals(positions, listOf(heading, option, send).map { it.getUnclippedBoundsInRoot() })
+        }
+        val loading = live.copy(mailbox = MailboxFreshness.LOADING, conversations = emptyList(), requests = emptyList())
+        show(loading)
+        capture("loading")
         compose.onNodeWithText("Updating Inbox…").assertExists()
         compose.onNodeWithText("Conversation unavailable").assertDoesNotExist()
         compose.onNodeWithText("Nothing waiting", substring = true).assertDoesNotExist()
         compose.onNodeWithTag("inbox-badge", useUnmergedTree = true).assertDoesNotExist()
         show(live)
-        compose.onNodeWithText("BLOCKING ON YOU · 3").assertIsDisplayed()
+        heading.assertExists()
+        search.value = true
+        show(loading)
+        compose.onNode(hasSetTextAction()).performTextInput("zznomatch")
+        compose.onNodeWithText("Updating conversations…").assertExists()
+        capture("search-loading")
+        show(live.copy(mailbox = MailboxFreshness.STALE))
+        compose.onNodeWithText("No matches on connected Hosts").assertExists()
+        capture("search-empty")
     }
 
     @Test fun reblockedAndDoneHistory() {

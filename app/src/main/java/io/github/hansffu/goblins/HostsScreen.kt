@@ -106,7 +106,7 @@ internal fun ShellUi.HostsScreen(store: HostsStore, empty: () -> Unit) = Page("H
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             Tag(count(host.goblins.size))
                             when {
-                                host.live?.mailbox != MailboxFreshness.CURRENT -> Tag("Refreshing…")
+                                host.live?.mailbox == MailboxFreshness.LOADING -> Tag("Refreshing…")
                                 host.waiting.isEmpty() -> Tag("0 waiting")
                                 else -> Tag("${host.waiting.size} waiting", amber, goldTint)
                             }

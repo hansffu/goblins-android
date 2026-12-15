@@ -111,8 +111,9 @@ Exercise [[./ARCHITECTURE.org::*Connection and state ownership][connection manag
 - [X] Reuse the generated client and existing launch flow. Check membership before messaging. Show partial outcomes without repeating a launch.
 - [ ] Remove navigation chevrons from selection-only rows in the Raid picker and use the pause icon for paused Raids.
 
-* READY 12 Keep the phone layout stable during refresh
-- [ ] Keep routine updates quiet and preserve content, scroll position and composer placement. Keep stale action guards and real connection warnings.
+* DONE 12 Keep the phone layout stable during refresh
+- [X] Keep routine updates quiet and preserve content, scroll position and composer placement. Keep stale action guards and real connection warnings.
 
-* TODO 13 Phone layout and readability
+* READY 13 Phone layout and readability
+- [ ] Hide incomplete Inbox counts on first load, use “Searching…” during initial search and check Send answer flicker without weakening stale action guards.
 - [ ] Consolidate remaining Host, Inbox, paused Raid and conversation display fixes from the reviews above. Verify the affected screens at normal and doubled text size.

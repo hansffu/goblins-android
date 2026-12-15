@@ -304,8 +304,9 @@ internal fun ShellUi.ConversationScreen(route: ThreadPage, model: ConversationMo
         else {
             if (blocked) DuplicateNotice()
             if (resolved) Label("Sending reopens this conversation", muted, 13, modifier = Modifier.padding(horizontal = 12.dp))
-            if (!current) Label("Updating conversation…", muted, 13)
-            if (current && sending == null && draft.answeredSinceEdit(thread)) {
+            if (!thread.completeTail || host.live?.mailbox == MailboxFreshness.LOADING)
+                Label("Updating conversation…", muted, 13)
+            if (sending == null && draft.answeredSinceEdit(thread)) {
                 Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("Already answered · Draft kept", Modifier.weight(1f).semantics {
                         liveRegion = LiveRegionMode.Polite

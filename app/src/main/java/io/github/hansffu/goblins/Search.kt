@@ -35,7 +35,7 @@ internal fun ShellUi.SearchScreen() = Page("Search") {
         Panel { matches.threads.forEach { ConversationLink(it) } }
     }
     if (matches.goblins.isEmpty() && matches.projects.isEmpty() && matches.threads.isEmpty())
-        Text(if (state.refreshing) "Updating conversations…" else "No matches on connected Hosts")
+        Text(if (state.loadingMailbox) "Updating conversations…" else "No matches on connected Hosts")
 }
 
 @Composable

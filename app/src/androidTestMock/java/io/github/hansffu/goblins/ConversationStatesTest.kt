@@ -117,6 +117,35 @@ class ConversationStatesTest {
         compose.waitUntil(5000) { live.conversations.first().status == "open" }
     }
 
+    @Test fun refreshKeepsDraftAndHistoryInPlace() {
+        mount()
+        val snapshot = live
+        fixture = snapshot
+        val composer = compose.onNode(hasSetTextAction())
+        composer.performClick().performTextInput("Draft reply")
+        val send = compose.onNodeWithContentDescription("Send")
+        val answer = text("Send answer")
+        // Let the keyboard finish resizing the window before measuring the history.
+        InstrumentationRegistry.getInstrumentation().uiAutomation.waitForIdle(400, 5000)
+        capture("current", true)
+        val bounds = listOf(composer, answer).map { it.getUnclippedBoundsInRoot() }
+        repeat(3) {
+            fixture = snapshot.copy(mailbox = MailboxFreshness.STALE)
+            text("Updating conversation…").assertDoesNotExist()
+            composer.assertIsFocused().assertTextContains("Draft reply")
+            send.assertIsNotEnabled()
+            Assert.assertEquals(bounds, listOf(composer, answer).map { it.getUnclippedBoundsInRoot() })
+            if (it == 0) capture("stale", true)
+            fixture = snapshot
+            send.assertIsEnabled()
+            Assert.assertEquals(bounds, listOf(composer, answer).map { it.getUnclippedBoundsInRoot() })
+        }
+        screen = profile
+        fixture = snapshot.copy(mailbox = MailboxFreshness.STALE)
+        text("Updating conversations…").assertDoesNotExist()
+        capture("goblin-stale")
+    }
+
     @Test fun desktopAnswerWhileDrafting() {
         mount()
         tap("Answer in words")
@@ -136,6 +165,11 @@ class ConversationStatesTest {
         await("Already answered · Draft kept")
         text("Use the test database").assertExists()
         text("Send answer").assertDoesNotExist()
+        val answered = live
+        fixture = answered.copy(mailbox = MailboxFreshness.STALE)
+        text("Already answered · Draft kept").assertExists()
+        compose.onNodeWithContentDescription("Send").assertIsNotEnabled()
+        fixture = null
         capture("handoff")
         large = true
         capture("handoff-2x")
@@ -201,6 +235,30 @@ class ConversationStatesTest {
         compose.waitUntil(5000) { screen is ThreadPage }
         await("Progress")
         text("Any progress?").assertExists()
+    }
+
+    @Test fun refreshKeepsConfirmedOutsideNoticeUntilContradicted() {
+        mount(profile)
+        val snapshot = live
+        val empty = snapshot.copy(conversations = emptyList(), requests = emptyList())
+        val stale = empty.copy(mailbox = MailboxFreshness.STALE)
+        val notice = compose.onNodeWithText("waiting at its Terminal", substring = true)
+        fixture = stale
+        notice.assertDoesNotExist()
+        fixture = empty
+        notice.performScrollTo().assertIsDisplayed()
+        val position = notice.getUnclippedBoundsInRoot()
+        capture("outside-current")
+        fixture = stale
+        Assert.assertEquals(position, notice.getUnclippedBoundsInRoot())
+        text("No open conversations").assertExists()
+        capture("outside-stale")
+        fixture = snapshot.copy(mailbox = MailboxFreshness.STALE)
+        notice.assertDoesNotExist()
+        text("No open conversations").assertDoesNotExist()
+        capture("outside-cleared")
+        fixture = stale
+        notice.assertDoesNotExist()
     }
 
     @Test fun profileStates() {

@@ -96,7 +96,7 @@ private fun ShellUi.HomeContent(showInbox: () -> Unit) = Page {
         Text("No Goblins running on ${state.hostNames()}")
         Action("Start work") { open(Projects()) }
     }
-    if (state.refreshing) Text("Updating Inbox…", color = muted)
+    if (state.loadingMailbox) Text("Updating Inbox…", color = muted)
     for (section in state.home.raids) {
         val raid = section.raid
         Panel {

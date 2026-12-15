@@ -126,11 +126,11 @@ private fun ShellUi.Queue(model: InboxModel, notifications: Notifications?) {
                         colors = FilterChipDefaults.filterChipColors(selectedContainerColor = greenTint))
                 }
             }
-            if (state.refreshing) Text("Updating Inbox…", color = muted)
+            if (state.loadingMailbox) Text("Updating Inbox…", color = muted)
             if (filter == Filter.DONE) {
                 Text("Retained answers and decisions from connected Hosts. Some records or times may be missing.",
                     color = muted, fontSize = 13.sp)
-                if (state.done.isEmpty() && !state.refreshing) Text("No retained answers or decisions")
+                if (state.done.isEmpty() && !state.loadingMailbox) Text("No retained answers or decisions")
                 for (done in state.done) DoneRow(done, now, model)
                 return@Page
             }
@@ -160,7 +160,7 @@ private fun ShellUi.Queue(model: InboxModel, notifications: Notifications?) {
                 Filter.REQUESTS -> it.request != null
                 else -> true
             } }
-            if (visible.isEmpty() && !state.refreshing) Text(when (filter) {
+            if (visible.isEmpty() && !state.loadingMailbox) Text(when (filter) {
                 Filter.QUESTIONS -> "No questions waiting on ${state.hostNames()}"
                 Filter.REQUESTS -> "No Host requests waiting on ${state.hostNames()}"
                 else -> "Nothing waiting on ${state.hostNames()}"
@@ -228,8 +228,9 @@ private fun ShellUi.QueueCard(item: WaitingItem, now: Long, model: InboxModel, p
                 Text(plain(message.body), fontSize = 15.sp, lineHeight = 21.sp, maxLines = 4, overflow = TextOverflow.Ellipsis)
                 if (thread.earlier > 0) Label("+${thread.earlier} earlier question" +
                     if (thread.earlier == 1) "" else "s", muted, 12)
-                if (enabled && state.host(item.id).live?.mailbox == MailboxFreshness.CURRENT)
-                    Answers(model, key, item, message)
+                val mailbox = state.host(item.id).live?.mailbox
+                if (enabled && mailbox != MailboxFreshness.LOADING)
+                    Answers(model, key, item, message, mailbox == MailboxFreshness.CURRENT)
             }
         } else RequestBody(item, time, enabled, model)
         when {
@@ -289,7 +290,7 @@ private fun ShellUi.Origin(goblin: Goblin) {
 }
 
 @Composable
-private fun ColumnScope.Answers(model: InboxModel, key: CardKey, item: WaitingItem, message: Message) {
+private fun ColumnScope.Answers(model: InboxModel, key: CardKey, item: WaitingItem, message: Message, current: Boolean) {
     val pick = model.picks[key]
     if (pick != null && pick.message != message.id) {
         val edit = remember { FocusRequester() }
@@ -302,7 +303,7 @@ private fun ColumnScope.Answers(model: InboxModel, key: CardKey, item: WaitingIt
                 Text(plain(pick.body))
             }
         }, confirmButton = {
-            TextButton({ model.submit(key, item, pick.body) }) { Text("Send as written") }
+            TextButton({ model.submit(key, item, pick.body) }, enabled = current) { Text("Send as written") }
         }, dismissButton = {
             TextButton({ model.picks.remove(key) }) { Text("Discard") }
             TextButton({ model.picks[key] = Pick(message.id, pick.body, true) }, Modifier.focusRequester(edit)) {
@@ -340,7 +341,7 @@ private fun ColumnScope.Answers(model: InboxModel, key: CardKey, item: WaitingIt
         }
     }
     Button({ if (pick != null) model.submit(key, item, pick.body) }, Modifier.align(Alignment.End),
-        enabled = !pick?.body.isNullOrBlank()) { Text("Send") }
+        enabled = current && !pick?.body.isNullOrBlank()) { Text("Send") }
 }
 
 @Composable

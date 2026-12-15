@@ -41,7 +41,7 @@ class Overview(entries: List<ServerEntry>, connections: Map<String, Connection>)
     val hosts = entries.map { HostOverview(it, connections.getValue(it.id)) }
     val attention = hosts.count { it.needsAttention }
     val connected = hosts.filter { it.live != null }
-    val refreshing = connected.any { it.live?.mailbox != MailboxFreshness.CURRENT }
+    val loadingMailbox = connected.any { it.live?.mailbox == MailboxFreshness.LOADING }
     val waiting = connected.flatMap { it.waiting }.sortedBy { it.since }
     val answered = connected.flatMap { host ->
         host.conversations.filter { it.status == "blocking" && it.answered }.map {
