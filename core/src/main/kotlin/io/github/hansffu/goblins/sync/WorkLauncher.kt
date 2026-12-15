@@ -8,7 +8,7 @@ import kotlinx.coroutines.CancellationException
 internal class WorkLauncher(private val client: HostClient, private val actions: ActionStore,
     private val work: RunWork, private val live: () -> Connection.Live?) {
 
-    suspend fun start(awaitSession: suspend (ItemId) -> Goblin?, send: suspend (ItemId) -> Delivery): RunResult {
+    suspend fun start(awaitSession: suspend (ItemId) -> Goblin?, send: suspend (ItemId, RunWork) -> Delivery): RunResult {
         val entry = work.project.entry
         val config = work.config
         val raid = work.raid
@@ -23,9 +23,17 @@ internal class WorkLauncher(private val client: HostClient, private val actions:
                 val current = client.call(Host.RaidsMembers, RaidSelectorParams(raid.name))
                 if (current.id != raid.id.remote || current.paused) return stale
             }
+            if (work.newRaid != null) {
+                try {
+                    client.call(Host.RaidsMembers, RaidSelectorParams(work.newRaid))
+                    return RunResult.Refused("Raid ${work.newRaid} already exists. Choose another name.")
+                } catch (error: RpcError) {
+                    if (error.code != Errors.RaidOrTargetAbsent) return stale
+                }
+            }
             val params = HostLaunchParams(op.operation.remote, config.manifest, name = Field.Present(config.name),
                 cwd = Field.Present(work.project.remote), rows = 32u, cols = 100u, detached = Field.Present(true),
-                raid = raid?.let { Field.Present(it.name) } ?: Field.Missing,
+                raid = work.raidName?.let { Field.Present(it) } ?: Field.Missing,
                 options = if (config.options.isEmpty()) Field.Missing else Field.Present(config.options))
             client.call(Host.SessionsStart, params) {
                 check(work.accepts(live()))
@@ -59,18 +67,51 @@ internal class WorkLauncher(private val client: HostClient, private val actions:
                 }
                 incomplete("${reply.agentName} $status.$unsent", false)
             }
-            session.raid?.id != raid?.id -> {
-                val status = raid?.let { "is running but isn’t in ${it.name}" } ?: "is running in an unexpected Raid"
-                incomplete("${reply.agentName} $status.$unsent", false)
-            }
-            work.message.isBlank() -> RunResult.Done(id.remote, null)
-            else -> when (val delivery = send(id)) {
-                is Delivery.Sent -> RunResult.Done(id.remote, delivery.conversation)
-                Delivery.NotSent -> incomplete("Running. First message was not sent.", false).copy(canRetryMessage = true)
-                else -> incomplete("Running. First message delivery is unconfirmed. It won’t be sent again.", true)
-            }
+            else -> finish(session, unsent, send)
         }
         if (session != null) actions.resolve(op)
         return result
+    }
+
+    private suspend fun finish(session: Goblin, unsent: String, send: suspend (ItemId, RunWork) -> Delivery): RunResult {
+        val id = session.id
+        val name = session.agentName
+        val state = live()
+        val roster = session.raid?.let { state?.roster(it.id) }
+        val confirmed = if (work.newRaid != null) {
+            // Launch takes only a name. A concurrent creator could have won after our lookup.
+            if (roster == null || roster.raid.name != work.newRaid || roster.owner != id) {
+                val where = session.raid?.let { "in ${it.name}" } ?: "on its own"
+                return RunResult.Incomplete("$name is running $where. Couldn’t confirm creation of ${work.newRaid} with $name as owner.$unsent",
+                    true, id.remote, name)
+            }
+            work.copy(raid = roster.raid, newRaid = null)
+        } else work
+        val raid = confirmed.raid
+        if (!confirmed.canMessage(state, id)) {
+            val status = when {
+                raid != null && session.raid?.id != raid.id -> "is running but isn’t in ${raid.name}"
+                raid == null && session.raid != null -> "is running in an unexpected Raid"
+                else -> "started. Check the Host and Raid before continuing"
+            }
+            return RunResult.Incomplete("$name $status.$unsent", state == null, id.remote, name)
+        }
+        val running = if (raid == null) "Running." else "$name is running in ${raid.name}."
+        if (work.role != null && roster != null) {
+            val changes = RaidChanges(client, actions, roster, live)
+            val outcome = changes.applyChange(RaidAction.Role(id, work.role))
+            if (changes.updated?.member(id)?.role != work.role)
+                return RunResult.Incomplete("$running Role ${work.role} · $outcome$unsent",
+                    changes.unconfirmed, id.remote, name, confirmedRaid = raid)
+        }
+        if (work.message.isBlank()) return RunResult.Done(id.remote, null)
+        val status = running + (work.role?.let { " Role set to $it." } ?: "")
+        return when (val delivery = send(id, confirmed)) {
+            is Delivery.Sent -> RunResult.Done(id.remote, delivery.conversation)
+            Delivery.NotSent -> RunResult.Incomplete("$status First message was not sent.", false,
+                id.remote, name, canRetryMessage = true, confirmedRaid = raid)
+            else -> RunResult.Incomplete("$status First message delivery is unconfirmed. It won’t be sent again.",
+                true, id.remote, name, confirmedRaid = raid)
+        }
     }
 }

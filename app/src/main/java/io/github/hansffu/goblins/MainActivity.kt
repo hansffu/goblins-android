@@ -109,8 +109,8 @@ private fun Shell(state: Overview, store: HostsStore, delivery: Intent?, consume
                     holder.SaveableStateProvider(current) {
                         val nav = rememberNavController()
                         val top by nav.currentBackStackEntryAsState()
+                        val route = top?.destination?.route?.substringBefore("/")
                         SideEffect {
-                            val route = top?.destination?.route?.substringBefore("/")
                             reviewing = route == Review::class.qualifiedName
                             inChat = route == ThreadPage::class.qualifiedName || route == NewThread::class.qualifiedName || route == Setup::class.qualifiedName
                         }

@@ -306,9 +306,9 @@ class ConnectionManager(
                 }
                 if (clients[entry] === client) observed(snapshot[entry] as? Connection.Live) else null
             }
-        }, { id ->
+        }, { id, confirmed ->
             write(Destination(work.instance, id), work.message, guard = {
-                work.canMessage(live(), id)
+                confirmed.canMessage(live(), id)
             })
         })
     }.await()

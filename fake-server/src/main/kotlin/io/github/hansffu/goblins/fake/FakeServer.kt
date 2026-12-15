@@ -20,6 +20,9 @@ class FakeServer(private val clock: () -> ULong = { 1uL }) {
         private set
     var dropStartReply = false
     var stopOnStart = false
+    var omitLaunchRaid = false
+    var concurrentRaidOwner: String? = null
+    var refuseRole = false
     var sends = 0
         private set
     val messageCount get() = messages.size
@@ -536,8 +539,12 @@ class FakeServer(private val clock: () -> ULong = { 1uL }) {
                     val launch = Codecs.HostLaunchParamsCodec.read(params)
                     val name = (launch.name as? Field.Present)?.value ?: return reject()
                     val path = (launch.cwd as? Field.Present)?.value ?: return reject()
-                    val raid = (launch.raid as? Field.Present)?.value?.let { selected ->
-                        data.raids.singleOrNull { it.name == selected && !it.paused } ?: return reject()
+                    val selected = (launch.raid as? Field.Present)?.value?.takeUnless { omitLaunchRaid }
+                    val existing = data.raids.singleOrNull { it.name == selected }
+                    if (existing?.paused == true) return reject()
+                    val raid = existing ?: selected?.let {
+                        RaidRecord("new${starts + 1}", it, concurrentRaidOwner ?: "run${starts + 1}",
+                            null, false, 0uL, emptyList())
                     }
                     if (launch.configuration == "/missing") return reject()
                     val n = ++starts
@@ -546,7 +553,7 @@ class FakeServer(private val clock: () -> ULong = { 1uL }) {
                         id = "run$n", agentName = "helper-$n", name = name, configuration = launch.configuration,
                         cwd = path, options = (launch.options as? Field.Present)?.value.orEmpty(),
                         raid = raid?.let { SessionRaid(it.id, it.name, null, it.owner, false) })
-                    overview = data.copy(sessions = data.sessions + row, raids = data.raids.map {
+                    overview = data.copy(sessions = data.sessions + row, raids = (data.raids + listOfNotNull(raid?.takeIf { existing == null })).map {
                         if (it == raid) it.copy(members = it.members + listOf(row).members()) else it
                     })
                     notifyPeers()
@@ -575,7 +582,8 @@ class FakeServer(private val clock: () -> ULong = { 1uL }) {
                         events.firstOrNull()?.sequence ?: 0uL))
                 }
                 "raids.members", "raids.invite", "raids.destroy", "raids.kick", "raids.set_owner", "raids.set_role" -> {
-                    val result = raidRpc(method, params) ?: return reject(-32009)
+                    if (method == "raids.set_role" && refuseRole) return reject(-32602)
+                    val result = raidRpc(method, params) ?: return reject(if (method == "raids.members") -32004 else -32009)
                     if (method != "raids.members") {
                         notifyPeers()
                         if (dropNextReply) {

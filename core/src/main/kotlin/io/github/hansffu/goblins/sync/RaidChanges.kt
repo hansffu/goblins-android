@@ -23,6 +23,9 @@ internal class RaidChanges(private val client: HostClient, private val actions: 
 
     // The pin has no conditional write for invite, kick, role or individual stop.
     // Read the roster again and check the subscription inside the serialized write hook.
+    var unconfirmed = false
+        private set
+
     private suspend fun send(description: String, targets: List<ItemId>,
         matches: (Roster) -> Boolean = { it == expected },
         valid: (Connection.Live) -> Boolean, block: suspend (() -> Unit) -> String?): String {
@@ -42,9 +45,11 @@ internal class RaidChanges(private val client: HostClient, private val actions: 
                         it.instance == expected.instance && it.body == description && it.target == op.target && it.approval == identity })
                     actions.record(op)
                     recorded = true
+                    unconfirmed = true
                 }
             } ?: return unknown
             actions.resolve(op)
+            unconfirmed = false
             return result
         } catch (cancel: CancellationException) {
             throw cancel
@@ -54,6 +59,7 @@ internal class RaidChanges(private val client: HostClient, private val actions: 
                     Errors.StaleRaidMembershipLivenessOrOwnershipConflict, Errors.RaidOrTargetAbsent,
                     Errors.RaidEventCapacity)) return unknown
             actions.resolve(op)
+            unconfirmed = false
             return when (error.code) {
                 Errors.StaleRaidMembershipLivenessOrOwnershipConflict, Errors.RaidOrTargetAbsent ->
                     "Server refused $description. Check that the Goblins are running and still eligible."
@@ -111,8 +117,8 @@ internal class RaidChanges(private val client: HostClient, private val actions: 
     // The subscription may lag by several accepted writes in a single Invite.
     // The fresh raids.members reply must still match the last accepted roster exactly.
     private val reached = mutableListOf(expected)
-    private var updated: Roster? = null
-        set(value) {
+    var updated: Roster? = null
+        private set(value) {
             if (value != null) reached.add(value)
             field = value
         }

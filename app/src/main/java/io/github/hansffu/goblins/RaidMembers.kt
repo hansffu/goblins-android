@@ -15,12 +15,13 @@ import androidx.compose.ui.unit.dp
 import io.github.hansffu.goblins.domain.*
 
 @Composable
-private fun RolePicker(roster: Roster, value: String, change: (String) -> Unit) {
-    var custom by remember { mutableStateOf(false) }
+internal fun RolePicker(roster: Roster?, value: String, optional: Boolean = false, change: (String) -> Unit) {
+    val roles = roster?.members.orEmpty().mapNotNull { it.role }.distinct()
+    var custom by remember { mutableStateOf(optional && value.isNotEmpty() && value !in roles) }
 
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        roster.members.mapNotNull { it.role }.distinct().forEach { role ->
-            FilterChip(!custom && role == value, { custom = false; change(role) }, { Text(plain(role)) },
+        (if (optional) listOf("") + roles else roles).forEach { role ->
+            FilterChip(!custom && role == value, { custom = false; change(role) }, { Text(if (role.isEmpty()) "No role" else plain(role)) },
                 leadingIcon = if (!custom && role == value) {{ Icon(Icons.Default.Check, "Selected") }} else null,
                 colors = FilterChipDefaults.filterChipColors(selectedContainerColor = greenTint, selectedLabelColor = lime))
         }

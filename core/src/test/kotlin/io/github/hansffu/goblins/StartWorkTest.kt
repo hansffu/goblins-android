@@ -93,4 +93,63 @@ class StartWorkTest {
         assertEquals(2, fake.sends)
         next.close()
     }
+
+    @Test fun newRaidOwnerGetsRoleBeforeMessaging() = runTest {
+        val phone = phone()
+        val work = phone.work().copy(raid = null, newRaid = "new-team", role = "lead")
+        val done = assertIs<RunResult.Done>(phone.startWork(work))
+        testScheduler.runCurrent()
+        val roster = phone.overview().connected.single().live!!.rosters.single { it.raid.name == work.newRaid }
+        assertEquals(done.session, roster.owner?.remote)
+        assertEquals("lead", roster.members.single().role)
+        assertEquals(1, fake.sends)
+        assertEquals(1, fake.starts)
+        assertTrue(store.outstanding.value.isEmpty())
+        phone.close()
+    }
+
+    @Test fun invalidChoicesAndKnownCollisionsNeverStart() = runTest {
+        val phone = phone()
+        val work = phone.work()
+        for (bad in listOf(work.copy(raid = null, newRaid = work.raid!!.name),
+            work.copy(raid = null, newRaid = "Not valid"), work.copy(role = "Bad"),
+            work.copy(raid = null, role = "qa"), work.copy(newRaid = "another"))) {
+            assertIs<RunResult.Refused>(phone.startWork(bad))
+        }
+        assertEquals(0, fake.starts)
+        phone.close()
+    }
+
+    @Test fun concurrentCreatorAndMissingMembershipPreventRoleAndMessage() = runTest {
+        val phone = phone()
+        val work = phone.work().copy(role = "qa")
+        fake.concurrentRaidOwner = "s4"
+        val collision = assertIs<RunResult.Incomplete>(phone.startWork(work.copy(raid = null, newRaid = "race")))
+        assertTrue(collision.uncertain)
+        assertContains(collision.reason, "running in race")
+        fake.omitLaunchRaid = true
+        val missing = assertIs<RunResult.Incomplete>(phone.startWork(work))
+        assertContains(missing.reason, "isn’t in")
+        assertEquals(0, fake.raidWrites)
+        assertEquals(0, fake.sends)
+        assertEquals(2, fake.starts)
+        phone.close()
+    }
+
+    @Test fun roleRefusalAndLostReplyKeepMessageUnsent() = runTest {
+        val phone = phone()
+        val work = phone.work().copy(role = "qa")
+        fake.refuseRole = true
+        val refused = assertIs<RunResult.Incomplete>(phone.startWork(work))
+        assertFalse(refused.uncertain)
+        assertContains(refused.reason, "First message was not sent")
+        fake.refuseRole = false
+        fake.dropNextReply = true
+        val lost = assertIs<RunResult.Incomplete>(phone.startWork(work))
+        assertTrue(lost.uncertain)
+        assertFalse(lost.canRetryMessage)
+        assertEquals(2, fake.starts)
+        assertEquals(0, fake.sends)
+        phone.close()
+    }
 }

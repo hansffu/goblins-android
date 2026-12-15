@@ -52,7 +52,8 @@ class StartWorkStatesTest {
                                     }
                                 }
                             }
-                            Tabs(false, state.waiting.size) {}
+                            if (route.value !is Setup || WindowInsets.ime.getBottom(LocalDensity.current) == 0)
+                                Tabs(false, state.waiting.size) {}
                         }
                     }
                 }
@@ -83,6 +84,83 @@ class StartWorkStatesTest {
     @Test fun normal() = flow(false)
     @Test fun doubleText() = flow(true)
 
+    @Test fun raidChoices() = raidFlow(false)
+    @Test fun raidChoicesDouble() = raidFlow(true)
+
+    private fun raidFlow(double: Boolean) {
+        mount(double)
+        tap("goblins")
+        await("codex · effort=medium")
+        text("Raid · None").performScrollTo()
+        capture("none")
+        compose.onNode(hasSetTextAction()).performScrollTo().performClick().performTextReplacement("Keep this task")
+        text("Run").assertIsDisplayed()
+        capture("keyboard")
+
+        tap("Raid · None")
+        await("No Raid")
+        tap("release-2-4")
+        text("Use Raid").performClick()
+        tap("Role · No role")
+        await("qa")
+        capture("roles")
+        tap("qa")
+        text("Use Role").performClick()
+        text("Role · qa").performScrollTo()
+        capture("chosen")
+        fake.omitLaunchRaid = true
+        text("Run").performClick()
+        await("Partly done")
+        text("Open release-2-4").assertExists()
+        text("Keep this task").assertExists()
+        text("Run").assertDoesNotExist()
+        capture("missing")
+        Assert.assertEquals(0, fake.sends)
+        fake.omitLaunchRaid = false
+        compose.runOnIdle {
+            setupModel = SetupModel(manager)
+            route.value = Setup(entry.id, "i1", "/work/goblins", "r1")
+        }
+        await("release-2-4")
+        text("Role · No role").performScrollTo()
+        capture("fixed")
+        tap("Role · No role")
+        tap("qa")
+        text("Use Role").performClick()
+        text("Run").performClick()
+        compose.waitUntil(8000) { route.value is Profile }
+        fake.raidCandidates()
+        val roster = manager.overview().connected.single().live!!.rosters.first { it.raid.id.remote == "r1" }
+        runBlocking { manager.changeRaid(roster, RaidAction.Remove(ItemId(entry.id, "s1"))) }
+        compose.waitUntil(8000) { manager.overview().connected.single().live!!.rosters.any { it.raid.paused } }
+        compose.runOnIdle {
+            setupModel = SetupModel(manager)
+            route.value = Setup(entry.id, "i1", "/work/goblins")
+        }
+        await("Raid · None")
+        tap("Raid · None")
+        await("New Raid…")
+        capture("raids")
+        tap("New Raid…")
+        val field = compose.onNode(hasSetTextAction() and hasText("Raid name"))
+        field.performScrollTo().performClick().performTextReplacement("web-revamp")
+        text("Use Raid").assertIsNotEnabled()
+        field.performTextReplacement("phone-work")
+        text("Use Raid").assertIsDisplayed()
+        capture("new")
+        text("Use Raid").performClick()
+        tap("Role · No role")
+        tap("+ New role")
+        compose.onNode(hasSetTextAction() and hasText("New role")).performScrollTo().performClick().performTextReplacement("builder")
+        capture("custom")
+        text("Use Role").performClick()
+        text("Role · builder").performScrollTo()
+        capture("new-summary")
+        text("Run").performClick()
+        compose.waitUntil(8000) { route.value is Profile }
+        Assert.assertEquals(3, fake.starts)
+    }
+
     private fun flow(double: Boolean) {
         mount(double)
         projects.pin(ItemId(entry.id, "/work/goblins"), true)
@@ -91,7 +169,7 @@ class StartWorkStatesTest {
         tap("goblins")
         await("codex · effort=medium")
         capture("setup")
-        tap("Change")
+        compose.onAllNodesWithText("Change")[0].performScrollTo().performClick()
         await("Launch options (1) +")
         tap("Launch options (1) +")
         text("+ Add option").performScrollTo()

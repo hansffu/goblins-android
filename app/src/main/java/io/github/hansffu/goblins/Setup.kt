@@ -21,6 +21,8 @@ import kotlinx.coroutines.launch
 internal class SetupModel(val manager: ConnectionManager) : ViewModel() {
     var message by mutableStateOf("")
     var selected by mutableStateOf<Configuration?>(null)
+    var raidChoice by mutableStateOf(RaidChoice())
+    var role by mutableStateOf<String?>(null)
     var busy by mutableStateOf(false)
     var result by mutableStateOf<RunResult?>(null)
 
@@ -66,7 +68,8 @@ internal fun ShellUi.SetupScreen(route: Setup, model: SetupModel, chat: Conversa
         return
     }
     if (result is RunResult.Incomplete) {
-        val work = model.submitted
+        val work = result.confirmedRaid?.let { model.submitted.copy(raid = it, newRaid = null) }
+            ?: model.submitted
         val session = result.session
         val target = session?.let { profile(it) }
         val key = target?.thread("")
@@ -105,6 +108,12 @@ internal fun ShellUi.SetupScreen(route: Setup, model: SetupModel, chat: Conversa
                     }
                 }
             }
+            work.raid?.let { raid ->
+                if (!result.canRetryMessage && live?.roster(raid.id) != null) {
+                    OutlinedButton({ finish(RaidPage(route.entry, route.instance, raid.id.remote)) },
+                        Modifier.fillMaxWidth()) { Text("Open ${plain(raid.name)}") }
+                }
+            }
             if (target != null) {
                 OutlinedButton({ finish(target) }, Modifier.fillMaxWidth(), enabled = !sending) {
                     Text("Open ${plain(result.name ?: "Goblin")}")
@@ -121,12 +130,17 @@ internal fun ShellUi.SetupScreen(route: Setup, model: SetupModel, chat: Conversa
         if (model.selected == null) model.selected = choices.firstOrNull()
     }
     val config = model.selected
-    val raid = route.raid?.let { live?.roster(ItemId(route.entry, it))?.raid }
+    val choice = model.raidChoice
+    val raidId = route.raid?.let { ItemId(route.entry, it) } ?: choice.existing?.id
+    val roster = raidId?.let { live?.roster(it) }
+    val raid = roster?.raid
+    val rosters = live?.rosters.orEmpty()
     val pending by model.manager.unconfirmed.collectAsState()
-    val work = config?.let { RunWork(project, route.instance, it, model.message, raid) }
+    val work = config?.let { RunWork(project, route.instance, it, model.message, raid, choice.newName, model.role) }
     val reason = when {
         live == null -> "Host disconnected or restarted. Check Hosts."
-        route.raid != null && raid == null -> "This Raid is no longer available."
+        raidId != null && raid == null -> "This Raid is no longer available."
+        choice.newName != null && rosters.any { it.raid.name == choice.newName } -> "Raid name already in use. Choose another."
         raid?.paused == true -> "This Raid is paused. Pick a new owner first."
         !project.remote.startsWith("/") || safeLine(project.remote) != project.remote -> "Project path unavailable."
         model.message.toByteArray().size > 8192 -> "Shorten your message to 8 KiB or less."
@@ -176,10 +190,7 @@ internal fun ShellUi.SetupScreen(route: Setup, model: SetupModel, chat: Conversa
                 Text("Change", color = lime)
             }
         }
-        if (raid != null) {
-            Text("Joins this Raid · ${config?.name.orEmpty()}")
-            RaidChip(raid.name)
-        } else if (route.raid == null) Text("Runs on its own, without a Raid.", color = muted)
+        SetupRaid(model, route.raid != null, roster, rosters, project.projectName)
     }
     if (editing) ConfigurationSheet(choices, config, { editing = false }) {
         model.selected = it

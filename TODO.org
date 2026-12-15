@@ -104,3 +104,11 @@ Exercise [[./ARCHITECTURE.org::*Connection and state ownership][connection manag
 - [ ] Improve long URL wrapping at double text size, keeping the domain together where possible.
 - [ ] Try an image chip with an icon for blocked images.
 - [ ] Remove the duplicate Copied toast where Android already shows a clipboard preview.
+
+* READY 11 Start work in a Raid from Home
+- [ ] Let the Human choose no Raid, a current Raid or a new named Raid on the selected Host. Keep the existing default of no Raid.
+- [ ] Allow an optional Role, including when starting from Invite. Show the Raid name in setup and keep Run usable with the keyboard open.
+- [ ] Reuse the generated client and existing launch flow. Check membership before messaging. Show partial outcomes without repeating a launch.
+
+* TODO 12 Phone layout and readability
+- [ ] Consolidate remaining Host, Inbox, paused Raid and conversation display fixes from the reviews above. Verify the affected screens at normal and doubled text size.
