@@ -78,7 +78,7 @@ internal class Shade(private val context: Context) {
         val item = row.item
         val request = item.request
         val g = item.goblin
-        val name = plain(g.agentName).take(80)
+        val name = g.displayName.take(80)
         val kind = request?.kind
         val icon = when (kind) {
             null -> R.drawable.notice_question

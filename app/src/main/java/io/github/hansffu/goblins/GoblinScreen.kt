@@ -130,7 +130,7 @@ private fun ThreadRow(thread: Conversation, g: Goblin, owed: Boolean, onClick: (
             if (large && last != null) Label(age(System.currentTimeMillis(), last.createdAt), muted, 12)
             if (last != null) Row(verticalAlignment = Alignment.CenterVertically) {
                 if (last.fromHuman) Icon(Icons.Default.Person, "You", Modifier.size(18.dp), lime)
-                Label(if (last.fromHuman) "You: ${last.body}" else "${g.agentName}: ${last.body}",
+                Label(if (last.fromHuman) "You: ${last.body}" else "Goblin · ${g.agentName}: ${last.body}",
                     if (last.fromHuman) lime else muted, 14)
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {

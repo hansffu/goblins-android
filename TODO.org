@@ -98,6 +98,9 @@ Exercise [[./ARCHITECTURE.org::*Connection and state ownership][connection manag
 - UX questions (decided, defaults, open): [[./specs/09-sharing-a-server.org::*Open questions][Open questions]]
 - [ ] Check on the phone that the chat header follows live Goblin activity after a desktop answer. Consider clearing the draft’s reply target when answered elsewhere and styling Discard as a text button in the review dialog.
 
-* DRAFT 10 Untrusted Goblin content
+* DONE 10 Untrusted Goblin content
 [[./specs/10-untrusted-goblin-content.org][specs/10-untrusted-goblin-content.org]]
 - UX questions (decided, defaults, open): [[./specs/10-untrusted-goblin-content.org::*Open questions][Open questions]]
+- [ ] Improve long URL wrapping at double text size, keeping the domain together where possible.
+- [ ] Try an image chip with an icon for blocked images.
+- [ ] Remove the duplicate Copied toast where Android already shows a clipboard preview.

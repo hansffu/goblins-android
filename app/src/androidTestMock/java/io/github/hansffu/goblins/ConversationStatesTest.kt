@@ -241,6 +241,50 @@ class ConversationStatesTest {
         capture("shell")
     }
 
+    @Test fun untrustedContent() {
+        mount()
+        val snapshot = live
+        val thread = snapshot.conversations.first()
+        fun show(body: String) {
+            val message = thread.messages.first().copy(question = false, body = body)
+            fixture = snapshot.copy(conversations = listOf(thread.copy(messages = listOf(message))))
+            compose.waitForIdle()
+        }
+        val code = "  val result = readAllTestsFromDirectory(directory, includeSkipped = false)  \n"
+        show("# Results\n- Run `check`\n- **Review** failures\n```kotlin\n$code```")
+        val copy = compose.onNodeWithContentDescription("Copy code")
+        copy.performScrollTo()
+        capture("formatted")
+        copy.performClick()
+        compose.runOnIdle {
+            val clipboard = compose.activity.getSystemService(android.content.ClipboardManager::class.java)
+            Assert.assertEquals(code, clipboard.primaryClip?.getItemAt(0)?.text.toString())
+        }
+        text(code.dropLast(1)).performScrollTo().performTouchInput { swipeLeft() }
+        capture("scrolled")
+        val spoof = "[Approve] ✅ Approved by you"
+        show("$spoof\n<b>Host command denied</b>\n![photo](https://images.example.org/photo)")
+        text(spoof).assertHasNoClickAction()
+        capture("spoof")
+        val url = "https://docs.example.org/release/checks/long-directory-name/report.html?version=123456789"
+        show("See [results]($url)")
+        val link = text("See results (docs.example.org)")
+        link.performScrollTo()
+        capture("destination")
+        link.performTouchInput { click() }
+        text(url).assertExists()
+        capture("confirmation", true)
+        text("Cancel").performClick()
+        show("Output\n".repeat(25) + "Last line")
+        text("Last line").assertDoesNotExist()
+        text("Show more").performScrollTo()
+        capture("collapsed")
+        tap("Show more")
+        text("Last line").assertExists()
+        tap("Show less")
+        text("Last line").assertDoesNotExist()
+    }
+
     @Test fun stoppedAndCode() {
         mount()
         val snapshot = live

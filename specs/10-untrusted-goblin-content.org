@@ -1,7 +1,7 @@
 #+TITLE: 10 Untrusted Goblin content
 #+STARTUP: showall
 
-Status: DRAFT. Tracked in [[../TODO.org][TODO.org]].
+Status: In review. Tracked in [[../TODO.org][TODO.org]].
 
 * Purpose
 
@@ -34,23 +34,23 @@ Agent names, branch names and paths are also treated as untrusted text, since Go
 #+CAPTION: Conversation: a Goblin message with a list, inline code and a code block.
 [[./screenshots/conversation.png]]
 
-The conversation (spec 04) is the only place markdown is rendered, as the design doc decided. Raid Activity (spec 07), Inbox cards (spec 03), notifications (spec 06), Home rows (spec 02) and every single-line place show plain text. Rendering markdown in Raid Activity too is Open question 4.
+The conversation (spec 04) is the only place markdown is rendered, as the design doc decided. Raid Activity (spec 07), Inbox cards (spec 03), notifications (spec 06), Home rows (spec 02) and every single-line place show plain text.
 
-/MISSING ASSET: no canvas artboard for a link confirmation, a blocked image or a collapsed long message; flagged for UX review./
+The mock scenarios below exercise link confirmation, image placeholders and long messages.
 
 * Where it is shown, and how
 
 | Place                                                   | Rendering                                      |
 |---------------------------------------------------------+------------------------------------------------|
 | Messages in a conversation                              | The markdown subset below                      |
-| Messages in Raid Activity                               | Plain text (Open question 4)                   |
+| Messages in Raid Activity                               | Plain text                   |
 | Structured question text and suggested answers          | Plain text                                     |
 | Inbox cards, notifications, list previews               | Plain text, one or a few lines, cut with "…", after the author's name |
 | Subjects, Agent names, Roles, branches, paths           | Plain text, one line                           |
 | Host command (spec 05)                                  | Exact, monospaced, with easy-to-miss characters visible |
 | The Goblin's reason on a Host request                   | Plain text, labelled /unverified/              |
 
-Markdown subset (conversations only): emphasis, lists, block quotes, inline code, code blocks with a language label and a copy button, and links (see below). Headings show as bold text at body size, tables as plain monospace text that scrolls sideways, and anything else as its plain text (Open question 1).
+Markdown subset (conversations only): emphasis, lists, block quotes, inline code, code blocks with a language label and a copy button, and links (see below). Headings show as bold text at body size, tables as plain monospace text that scrolls sideways, and anything else as its plain text.
 
 * UX acceptance criteria
 
@@ -74,13 +74,13 @@ Telling the Goblin apart from the app (full screens):
 
 Nothing runs:
 - [ ] Raw HTML in Goblin content is shown as text, never rendered.
-- [ ] Images in Goblin content are never loaded automatically; they show as a placeholder naming the image's domain and the Human can tap one to load it (Open question 2).
+- [ ] Images in Goblin content are never loaded automatically. The placeholder names the domain and opens the external link confirmation when tapped.
 - [ ] Phone numbers, email addresses and addresses in Goblin content are not turned into links.
 - [ ] Links in Goblin content never trigger an action inside the app (for example a link that looks like it approves something), and never open without the Human tapping them (plus confirming, per the Links criteria).
 
 Links:
 - [ ] A link's text is shown with its real destination's domain next to it, or before opening, so link text can't disguise where it goes.
-- [ ] Links open outside the app. Opening any link first asks for confirmation, showing the full address (Open question 3).
+- [ ] Links open outside the app. Opening any link first asks for confirmation, showing the full address.
 - [ ] Links that look like they point to the Human's own Hosts or the app get no special trust.
 
 Text that hides things:
@@ -104,15 +104,23 @@ Other Clients may render the same content differently (Emacs shows it as text). 
 - Judging whether what a Goblin says is true. The app only makes clear that it is the Goblin speaking.
 - Attachments and files from Goblins.
 
-* Open questions
+* Phone MVP decisions and limits
 
-For the Human (UX):
-1. /Default (designer, 15 Dec), revisit in the task:/ *Markdown subset.* As listed. Headings render as bold text at body size; tables show as plain monospace text that scrolls sideways.
-2. /Default (designer, 15 Dec), revisit in the task:/ *Images.* Never loaded automatically; the Human can tap the placeholder, which names the domain, to load one.
-3. /Default (designer, 15 Dec), revisit in the task:/ *Link confirmation.* Confirm every link, showing the full address.
+The pinned Host RPC (=115e51ac=, =messages.send=) carries a text body up to 8192 UTF-8 bytes and separate structured question data. The authenticated sender field identifies the Human (=host=). The phone chooses formatting from the surface and message kind. It never infers a sender or an outcome from prose.
 
-4. /Default (designer, 15 Dec), revisit in the task:/ *Markdown in Raid Activity.* Plain text, as specified.
+- Ordinary incoming conversation messages support a small, non-nesting subset. Use stars for emphasis, a single backtick pair for inline code and three backticks on their own lines for fenced code with an optional language. Lists, quotes and headings use line prefixes. Pipe tables need a divider row. There is no syntax highlighting.
+- The initial view stops after 25 source lines or 4000 UTF-16 units. Show more and Show less change only the display. Copy takes the entire original block between fences, including tabs, trailing spaces and line endings, even when collapsed.
+- Only explicit Markdown HTTP(S) destinations with a parseable host and no user information offer confirmation. The dialog shows the host and the full ASCII URL sent to the external handler. Cancel and dismissal do nothing. An image placeholder uses that same confirmation. Inline image loading and previews are deferred.
+- Questions, answers, Human replies, Raid Activity, previews and notifications remain plain text. Single-line values replace controls, format characters and line separators with spaces. Display cleanup never changes the stored identifiers or the code copied.
 
-For the architect:
-1. Whether Goblin content arrives as markdown or plain text, and whether the Server marks what is Goblin-written versus Server-generated.
-2. Size limits the Server enforces on messages, for the collapse threshold.
+* Focused verification
+
+- =MessageTextTest= covers formatting, the preview boundary, exact source text, inert markup, unsafe addresses and invisible characters. =CommandBlockTest= and =NotificationStateTest= cover existing command display and notification eligibility.
+- With the in-memory Fake Server, run =ConversationStatesTest.untrustedContent= and =InboxStatesTest.goblinNamedYou= at regular and doubled system font size. Check code scrolling and copying, link cancellation, collapse and expansion, and that selecting Approve only picks a reply. Never follow a real link during verification.
+- On the Galaxy S26 Ultra, check TalkBack attribution, paste into a local draft to compare indentation and trailing whitespace, and confirm a long address is fully readable before cancelling.
+
+On 15 December 2026, all 11 focused JVM tests passed and =assembleRealDebug= succeeded. Both mock scenarios passed at system font scales 1.0 and 2.0 on the API 36 emulator (four runs). Both link dialogs were cancelled. External navigation and Galaxy S26 Ultra behavior remain unverified.
+
+Design and independent code review approved the first round. The mock APK hash starts with =50a9d7d7382e= and the real debug APK hash starts with =4c7725373625=.
+
+Known limitations include suggested answers omitted by the format character filter for some joined emoji and soft hyphens. A closing parenthesis inside a link can truncate its destination. The confirmation shows the actual address to be opened. The image action labelled “Tap to load” opens externally after confirmation.

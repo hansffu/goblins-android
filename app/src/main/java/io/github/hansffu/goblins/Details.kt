@@ -177,7 +177,8 @@ private fun ExchangeRow(message: Exchange, roster: Roster, preview: Boolean = fa
     fun who(name: String, id: ItemId) = plain(name) + if (roster.member(id) == null) " · not a Member now" else ""
     Text("${who(message.from, message.sender)} → ${who(message.to, message.recipient)} · " +
         age(System.currentTimeMillis(), message.time), color = muted, fontSize = 14.sp)
-    Text(message.body.lines().joinToString("\n", transform = ::safeLine), maxLines = if (preview) 3 else Int.MAX_VALUE)
+    Text(message.body.lines().joinToString("\n", transform = ::safeLine), maxLines = if (preview) 3 else Int.MAX_VALUE,
+        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
 }
 
 @Composable

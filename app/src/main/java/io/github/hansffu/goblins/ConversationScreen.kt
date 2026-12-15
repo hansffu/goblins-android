@@ -188,7 +188,7 @@ internal fun ShellUi.ConversationScreen(route: ThreadPage, model: ConversationMo
         AlertDialog(onDismissRequest = { review = null }, title = { Text("New message") }, text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 thread.messages.takeLastWhile { it.id.remote != value.seen }.forEach {
-                    Label(if (it.fromHuman) "You" else g.agentName, muted, 12)
+                    Label(if (it.fromHuman) "You" else "Goblin · ${g.agentName}", muted, 12)
                     Text(plain(it.body), Modifier.fillMaxWidth().background(if (it.fromHuman) greenTint else goldTint,
                         RoundedCornerShape(10.dp)).padding(12.dp))
                 }
@@ -213,7 +213,7 @@ internal fun ShellUi.ConversationScreen(route: ThreadPage, model: ConversationMo
                     maxLines = if (LocalDensity.current.fontScale > 1.3f) 2 else 1,
                     overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Bold)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Label(g.agentName, muted, 13)
+                    Label(g.displayName, muted, 13)
                     if (resolved && running) Label("Resolved", muted, 12) else ChatActivity(g)
                 }
             }
@@ -279,7 +279,7 @@ internal fun ShellUi.ConversationScreen(route: ThreadPage, model: ConversationMo
                         submit(draft.copy(body = answer, parent = message.id.remote, seen = seen, suggestion = true))
                     } else Panel {
                         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Label(g.agentName, muted, 13)
+                            Label("Goblin · ${g.agentName}", muted, 13)
                             MessageBody(message.body)
                             if (running) TextButton({ reply(message) }, enabled = enabled && !draft.failed) { Text("Reply") }
                         }

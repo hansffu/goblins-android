@@ -35,9 +35,10 @@ internal val palette = darkColorScheme(
     onSurfaceVariant = muted, surfaceVariant = raised, outlineVariant = line,
 )
 
-private val unsafe = Regex("[\\p{Cc}\\p{Zl}\\p{Zp}\\u061c\\u200e\\u200f\\u202a-\\u202e\\u2066-\\u2069]")
+private val unsafe = Regex("""[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]""")
 internal fun safeLine(value: String) = value.replace(unsafe, " ")
 internal fun plain(value: String) = safeLine(value).trim()
+internal val Goblin.displayName get() = plain(agentName).let { if (it.equals("You", ignoreCase = true)) "Goblin · $it" else it }
 
 internal val ItemId.projectName get() = remote.trimEnd('/').substringAfterLast('/').ifBlank { "/" }
 

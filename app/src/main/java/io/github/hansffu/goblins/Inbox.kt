@@ -251,7 +251,7 @@ private fun ShellUi.IdentityLine(item: WaitingItem, time: String, done: Boolean 
     val subject = item.conversation?.subject
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(Modifier.weight(1f).alignByBaseline(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-            val name = plain(item.goblin.agentName)
+            val name = item.goblin.displayName
             // Allow line breaks in hyphenated names without changing their accessible text.
             val display = if (large) name.replace("-", "-\u200b") else name
             Text(display, Modifier.semantics { text = AnnotatedString(name) },
@@ -295,7 +295,7 @@ private fun ColumnScope.Answers(model: InboxModel, key: CardKey, item: WaitingIt
         val edit = remember { FocusRequester() }
         AlertDialog(onDismissRequest = {}, title = { Text("New message") }, text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                Label(item.goblin.agentName, muted, 12)
+                Label(item.goblin.displayName, muted, 12)
                 Text(plain(message.body), Modifier.fillMaxWidth().background(goldTint, RoundedCornerShape(10.dp)).padding(12.dp))
                 Spacer(Modifier.height(12.dp))
                 Label("Your reply", muted, 12)

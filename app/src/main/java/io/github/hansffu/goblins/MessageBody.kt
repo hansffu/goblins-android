@@ -1,5 +1,8 @@
 package io.github.hansffu.goblins
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.widget.Toast
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -14,63 +17,95 @@ import androidx.compose.ui.text.font.*
 import androidx.compose.ui.unit.dp
 import java.net.URI
 
-// Parse a deliberately small, non-nesting subset. Never pass incoming markup to a WebView.
-private val inlineStyle = Regex("""\*\*([^*]+)\*\*|`([^`]+)`|\*([^*]+)\*""")
-private val link = Regex("""(!?)\[([^\]]*)\]\((https?://[^\s)]+)\)""")
+private val heading = Regex("""^#{1,6} +""")
+private val bullet = Regex("""^[-*+] +""")
+
+internal fun formattedLine(raw: String, confirm: (URI) -> Unit) = buildAnnotatedString {
+    val title = heading.containsMatchIn(raw)
+    val line = when {
+        title -> raw.replaceFirst(heading, "")
+        raw.startsWith("> ") -> "│ " + raw.drop(2)
+        else -> raw.replaceFirst(bullet, "• ")
+    }
+    var start = 0
+    for (match in inlineToken.findAll(line)) {
+        append(safeLine(line.substring(start, match.range.first)))
+        val parts = match.groupValues
+        when {
+            match.groups[3] != null -> {
+                val uri = webAddress(parts[3])
+                if (uri == null) append(safeLine(match.value))
+                else {
+                    val image = parts[1] == "!"
+                    val label = if (image) "Image from ${uri.host} · Tap to load" else plain(parts[2]).ifEmpty { parts[3] }
+                    val style = SpanStyle(textDecoration = TextDecoration.Underline,
+                        background = if (image) raised else androidx.compose.ui.graphics.Color.Unspecified)
+                    withLink(LinkAnnotation.Clickable(parts[3], TextLinkStyles(style)) { confirm(uri) }) {
+                        append(label)
+                        if (!image && label != parts[3]) withStyle(SpanStyle(color = muted)) { append(" (${uri.host})") }
+                    }
+                }
+            }
+            match.groups[4] != null -> withStyle(SpanStyle(fontFamily = FontFamily.Monospace, background = raised)) {
+                append(safeLine(parts[4]))
+            }
+            match.groups[5] != null -> withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(safeLine(parts[5])) }
+            else -> withStyle(SpanStyle(fontStyle = FontStyle.Italic)) { append(safeLine(parts[6])) }
+        }
+        start = match.range.last + 1
+    }
+    append(safeLine(line.substring(start)))
+    if (title) addStyle(SpanStyle(fontWeight = FontWeight.Bold), 0, length)
+}
+
+@Composable
+private fun MonospaceBlock(text: String) {
+    val display = text.removeSuffix("\n").lineSequence().joinToString("\n") { safeLine(it.replace("\t", "    ")) }
+    Text(display, Modifier.horizontalScroll(rememberScrollState()), fontFamily = FontFamily.Monospace, softWrap = false)
+}
+
+@Composable
+private fun CodeBlock(language: String, display: String, code: String) {
+    val context = LocalContext.current
+    Surface(color = palette.background) {
+        Column(Modifier.fillMaxWidth().padding(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Label(language.ifBlank { "Code" }, muted, 13, modifier = Modifier.weight(1f))
+                IconButton({
+                    context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Code", code))
+                    Toast.makeText(context, "Copied", Toast.LENGTH_SHORT).show()
+                }, Modifier.size(48.dp)) {
+                    Icon(painterResource(R.drawable.chat_copy), "Copy code", tint = muted)
+                }
+            }
+            MonospaceBlock(display)
+        }
+    }
+}
 
 @Composable
 internal fun MessageBody(body: String) {
     var expanded by remember(body) { mutableStateOf(false) }
-    var address by remember { mutableStateOf<URI?>(null) }
-    val clipboard = LocalClipboardManager.current
+    var address by remember(body) { mutableStateOf<URI?>(null) }
     val handler = LocalUriHandler.current
-    val text = if (expanded) body else body.take(4000)
-    text.split("```").forEachIndexed { index, fragment ->
-        if (index % 2 == 1) {
-            val code = fragment.substringAfter('\n', fragment)
-            Surface(color = palette.background) {
-                Column(Modifier.fillMaxWidth().padding(8.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Label(fragment.substringBefore('\n', ""), muted, 13, modifier = Modifier.weight(1f))
-                        IconButton({ clipboard.setText(AnnotatedString(code)) }) {
-                            Icon(painterResource(R.drawable.chat_copy), "Copy code", tint = muted)
-                        }
-                    }
-                    Text(code.lineSequence().joinToString("\n", transform = ::safeLine), Modifier.horizontalScroll(rememberScrollState()), fontFamily = FontFamily.Monospace)
-                }
-            }
-        } else fragment.lines().forEach { raw ->
-            val line = safeLine(raw)
-            val match = link.matchEntire(raw)
-            val uri = match?.let { runCatching { URI(it.groupValues[3]) }.getOrNull() }
-            when {
-                match != null && uri?.host != null && uri.rawUserInfo == null ->
-                    if (match.groupValues[1] == "!") Text("Image from ${uri.host} · not loaded")
-                    else Text(buildAnnotatedString {
-                        withStyle(SpanStyle(textDecoration = TextDecoration.Underline)) { append(plain(match.groupValues[2])) }
-                        withStyle(SpanStyle(color = muted)) { append(" (${uri.host})") }
-                    }, Modifier.clickable { address = uri }.padding(vertical = 12.dp))
-                line.isNotEmpty() -> Text(buildAnnotatedString {
-                    var start = 0
-                    inlineStyle.findAll(line).forEach {
-                        append(line.substring(start, it.range.first))
-                        val style = when {
-                            it.groups[1] != null -> SpanStyle(fontWeight = FontWeight.Bold)
-                            it.groups[2] != null -> SpanStyle(fontFamily = FontFamily.Monospace, background = raised)
-                            else -> SpanStyle(fontStyle = FontStyle.Italic)
-                        }
-                        withStyle(style) { append(it.groupValues.drop(1).first(String::isNotEmpty)) }
-                        start = it.range.last + 1
-                    }
-                    append(line.substring(start))
-                })
-            }
+    val preview = remember(body) { previewLimit(body) }
+    val blocks = remember(body, expanded) { messageBlocks(body, if (expanded) body.length else preview) }
+    blocks.forEach { block ->
+        when {
+            block.language != null -> CodeBlock(block.language, block.text, requireNotNull(block.code))
+            block.table -> MonospaceBlock(block.text)
+            else -> Text(formattedLine(block.text) { address = it })
         }
     }
-    if (!expanded && text.length < body.length) TextButton({ expanded = true }) { Text("Show more") }
+    if (preview < body.length) TextButton({ expanded = !expanded }) { Text(if (expanded) "Show less" else "Show more") }
     address?.let { uri ->
-        AlertDialog(onDismissRequest = { address = null }, title = { Text("Open ${uri.host}?") },
-            text = { Text(uri.toASCIIString(), Modifier.verticalScroll(rememberScrollState())) },
+        AlertDialog(onDismissRequest = { address = null }, title = { Text("Open link?") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(uri.host, fontWeight = FontWeight.Bold)
+                    Text(uri.toASCIIString(), fontFamily = FontFamily.Monospace)
+                }
+            },
             confirmButton = { TextButton({ address = null; runCatching { handler.openUri(uri.toASCIIString()) } }) { Text("Open") } },
             dismissButton = { TextButton({ address = null }) { Text("Cancel") } })
     }

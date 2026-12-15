@@ -181,7 +181,7 @@ private fun ShellUi.GoblinRow(row: HomeRow) {
             Box(Modifier.align(Alignment.Top).padding(top = inset)) { Dot(it.tint) }
         }
         Column(Modifier.weight(1f)) {
-            Label(goblin.agentName, bold = true)
+            Label(goblin.displayName, bold = true)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Label(if (goblin.raid == null) goblin.configuration else goblin.role ?: "No role", muted, 12)
                 for (kind in listOfNotNull(

@@ -199,6 +199,25 @@ class InboxStatesTest {
         capture("multi")
     }
 
+    @Test fun goblinNamedYou() {
+        mount()
+        val live = manager.connections.value.getValue(entry.id) as Connection.Live
+        val thread = live.conversations.first()
+        val question = thread.messages.first().copy(body = "**Done**, merged", options = listOf("Approve"))
+        current.value = Overview(listOf(entry), mapOf(entry.id to live.copy(
+            goblins = live.goblins.map { if (it.id == thread.goblin) it.copy(agentName = "You") else it },
+            requests = emptyList(), conversations = listOf(thread.copy(messages = listOf(question))))))
+        await("Goblin · You")
+        compose.onNodeWithText("**Done**, merged").assertIsDisplayed()
+        capture("named-you")
+        tap("Approve")
+        Assert.assertEquals(0, fake.sends)
+        home.value = true
+        compose.waitForIdle()
+        compose.onNodeWithText("Goblin · You").performScrollTo()
+        capture("home-you")
+    }
+
     @Test fun longNameAndOriginAtDoubleSize() {
         mount(double = true)
         val live = manager.connections.value.getValue(entry.id) as Connection.Live
