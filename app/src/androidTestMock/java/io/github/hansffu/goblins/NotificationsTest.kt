@@ -7,15 +7,21 @@ import android.app.RemoteInput
 import android.content.Intent
 import android.graphics.Bitmap
 import android.os.Bundle
-import androidx.test.platform.app.InstrumentationRegistry
-import androidx.test.core.app.ActivityScenario
 import androidx.lifecycle.Lifecycle
+import androidx.test.core.app.ActivityScenario
+import androidx.test.platform.app.InstrumentationRegistry
+import io.github.hansffu.goblins.conversation.ConversationViewModel
+import io.github.hansffu.goblins.conversation.ThreadPage
+import io.github.hansffu.goblins.conversation.route
 import io.github.hansffu.goblins.domain.*
 import io.github.hansffu.goblins.fake.FakeServer
+import io.github.hansffu.goblins.notifications.*
+import io.github.hansffu.goblins.persistence.Draft
+import io.github.hansffu.goblins.persistence.SavedHost
+import java.io.File
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.first
 import org.junit.*
-import java.io.File
 
 class NotificationsTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
@@ -206,8 +212,8 @@ class NotificationsTest {
     }
 
     @Test fun recoveredReplyMovesOnceWithoutOverwritingAnEdit() {
-        val model = ConversationModel(store.manager, store.drafts)
-        await { model.ready }
+        val model = ConversationViewModel(store.manager, store.drafts)
+        await { model.uiState.value.ready }
         val earlier = Draft(page.entry, page.instance, page.goblin, page.thread, "Earlier")
         runBlocking { store.notifications.keepExisting(earlier.copy(body = "Recovered")) }
         val reply = runBlocking { store.notifications.drafts(page).first().single() }

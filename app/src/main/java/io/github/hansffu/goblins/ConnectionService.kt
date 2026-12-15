@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import io.github.hansffu.goblins.domain.Connection
+import io.github.hansffu.goblins.notifications.OPEN_HOSTS
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 

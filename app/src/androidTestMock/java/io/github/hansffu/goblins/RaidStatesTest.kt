@@ -12,10 +12,13 @@ import androidx.compose.ui.unit.Density
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.hansffu.goblins.domain.*
 import io.github.hansffu.goblins.fake.FakeServer
+import io.github.hansffu.goblins.raids.*
 import io.github.hansffu.goblins.sync.ConnectionManager
+import io.github.hansffu.goblins.ui.components.Tabs
+import io.github.hansffu.goblins.ui.theme.palette
+import java.io.File
 import kotlinx.coroutines.*
 import org.junit.*
-import java.io.File
 
 class RaidStatesTest {
     @get:Rule val compose = createComposeRule()
@@ -26,7 +29,7 @@ class RaidStatesTest {
         raidCandidates()
     }
     private val manager = ConnectionManager(scope, ServerStore { listOf(entry) }, MemoryActions()) { fake.connect() }
-    private val model = RaidModel(manager)
+    private val model = RaidViewModel(manager)
     private val page = RaidPage("desk", "i1", "r1")
     private val route = mutableStateOf<Any>(page)
     private var scale = "normal"
@@ -43,13 +46,13 @@ class RaidStatesTest {
                     Surface(Modifier.fillMaxSize(), color = palette.background) {
                         Column(Modifier.safeDrawingPadding()) {
                             Box(Modifier.weight(1f)) {
-                                val ui = ShellUi(state, { route.value = it }, { route.value = page })
+                                val back = { route.value = page }
                                 key(route.value) {
                                     when (val p = route.value) {
-                                        is RaidPage -> ui.RaidScreen(p, model)
-                                        is Member -> ui.MemberSheet(p, model)
-                                        is Invite -> ui.InviteScreen(p, model)
-                                        is ActivityPage -> ui.RaidActivity(p, model)
+                                        is RaidPage -> RaidScreen(state, back, p, model, { route.value = it }, { route.value = it }, { route.value = it })
+                                        is Member -> MemberSheet(state, back, p, model, { route.value = it }, { route.value = it }, { route.value = it })
+                                        is Invite -> InviteScreen(state, back, p, model, { route.value = it })
+                                        is ActivityPage -> RaidActivity(state, back, p, model, { route.value = it })
                                     }
                                 }
                             }
@@ -67,7 +70,7 @@ class RaidStatesTest {
         compose.onAllNodesWithText(label).fetchSemanticsNodes().isNotEmpty()
     }
     private fun tap(label: String) = text(label).performScrollTo().performClick()
-    private fun show(next: Any) = compose.runOnIdle { route.value = next; model.feedback.clear() }
+    private fun show(next: Any) = compose.runOnIdle { route.value = next; model.uiState.value.feedback.keys.forEach(model::dismiss) }
     private fun capture(name: String) {
         if (InstrumentationRegistry.getArguments().getString("raidScreenshots") != "true") return
         compose.waitForIdle()
@@ -163,7 +166,7 @@ class RaidStatesTest {
         text("Invite 2 Goblins").performScrollTo()
         capture("multi")
         tap("Invite 2 Goblins")
-        compose.waitUntil(8000) { manager.overview().roster(page)?.members?.size == 6 && model.busy.isEmpty() }
+        compose.waitUntil(8000) { manager.overview().roster(page)?.members?.size == 6 && model.uiState.value.busy.isEmpty() }
         text("Dismiss").performScrollTo()
         capture("added")
         show(page)

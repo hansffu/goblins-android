@@ -1,6 +1,19 @@
 package io.github.hansffu.goblins
 
+import io.github.hansffu.goblins.conversation.ThreadPage
+import io.github.hansffu.goblins.conversation.afterRun
+import io.github.hansffu.goblins.conversation.profile
 import io.github.hansffu.goblins.domain.*
+import io.github.hansffu.goblins.home.attentionLabel
+import io.github.hansffu.goblins.home.search
+import io.github.hansffu.goblins.hosts.Hosts
+import io.github.hansffu.goblins.hosts.trust
+import io.github.hansffu.goblins.inbox.Review
+import io.github.hansffu.goblins.navigation.Root
+import io.github.hansffu.goblins.navigation.TabState
+import io.github.hansffu.goblins.ui.components.context
+import io.github.hansffu.goblins.ui.components.plain
+import io.github.hansffu.goblins.ui.components.safeLine
 import kotlin.test.*
 
 class NavigationTest {
@@ -44,6 +57,18 @@ class NavigationTest {
         assertTrue(overview(live).search("private").threads.isEmpty())
         assertTrue(overview(Connection.Offline).search("lead").goblins.isEmpty())
         assertNull(overview(live).host("desk", "previous"))
+    }
+
+    @Test fun notificationTargetsSelectTheirTabWithoutChangingTheSavedTab() {
+        val tabs = TabState(inbox = false, openRoot = false)
+        assertFalse(tabs.selected(null))
+        assertTrue(tabs.selected(Review("desk", "i1", "s1", "p")))
+        assertTrue(tabs.selected(Root))
+        assertFalse(tabs.inbox)
+        tabs.inbox = true
+        assertFalse(tabs.selected(Hosts))
+        assertFalse(tabs.selected(ThreadPage("desk", "i1", "s1", "c")))
+        assertTrue(tabs.selected(null))
     }
 
     @Test fun contextAndRunTargets() {

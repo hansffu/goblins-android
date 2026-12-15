@@ -123,3 +123,10 @@ Exercise [[./ARCHITECTURE.org::*Connection and state ownership][connection manag
 - [X] Investigate immediate disconnects separately from Android freezing a cached app.
 - [X] Offer a user-started background connection with a visible ongoing notification and Stop action. Reuse the existing connection manager and notification settings.
 - [X] Verify a delayed mock event arrives while the app is backgrounded, then check stopping and returning to the app.
+
+* DONE 15 Organize the Android app by feature
+- [X] Separate app navigation, shared UI and theme, persistence and notifications from feature code. Keep the existing modules.
+- [X] Give each feature ownership of its destinations and screen behavior. Split large composables into focused rendering functions with explicit state and callbacks.
+- [X] Preserve saved Hosts, drafts, tab history, Back, notification routing, and the current phone layout. Verify both variants and exercise the affected flows with the mock.
+- Both debug variants built. All 21 mock and 28 real app JVM tests passed. All three Room schema hashes and all 15 serialized route names match the previous version.
+- The API 36 emulator passed nine focused checks with mock =7fa381489b13=. Logs and comparison captures are under =app/build/task-15/round1/=.

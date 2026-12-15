@@ -4,12 +4,14 @@ import android.app.Notification
 import android.app.NotificationManager
 import android.util.Log
 import androidx.test.platform.app.InstrumentationRegistry
+import io.github.hansffu.goblins.notifications.Category
+import io.github.hansffu.goblins.notifications.Shade
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.*
-import org.junit.Test
 import org.junit.Assume.assumeTrue
+import org.junit.Test
 
 // Run separately with the seeded mock, all child channels enabled, and
 // catch-up first enabled, then disabled. Capture the system event log too.

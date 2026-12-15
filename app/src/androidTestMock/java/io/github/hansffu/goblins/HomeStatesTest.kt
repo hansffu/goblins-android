@@ -10,9 +10,13 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.hansffu.goblins.domain.*
+import io.github.hansffu.goblins.home.HomeLinks
+import io.github.hansffu.goblins.home.HomeScreen
+import io.github.hansffu.goblins.ui.components.Tabs
+import io.github.hansffu.goblins.ui.theme.palette
+import java.io.File
 import org.junit.Rule
 import org.junit.Test
-import java.io.File
 
 /** Pass -e homeScreenshots true to save Home scenarios in the mock app cache. */
 class HomeStatesTest {
@@ -43,7 +47,7 @@ class HomeStatesTest {
             MaterialTheme(colorScheme = palette) {
                 Surface(Modifier.fillMaxSize(), color = palette.background) {
                     Column(Modifier.safeDrawingPadding()) {
-                        Box(Modifier.weight(1f)) { ShellUi(state, {}, {}).HomeScreen {} }
+                        Box(Modifier.weight(1f)) { HomeScreen(state, HomeLinks({})) {} }
                         Tabs(false, state) {}
                     }
                 }

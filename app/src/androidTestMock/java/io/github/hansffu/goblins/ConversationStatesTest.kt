@@ -1,6 +1,8 @@
 package io.github.hansffu.goblins
 
 import android.graphics.Bitmap
+import androidx.activity.ComponentActivity
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -8,17 +10,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.*
-import androidx.activity.ComponentActivity
-import androidx.activity.enableEdgeToEdge
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.unit.Density
 import androidx.test.platform.app.InstrumentationRegistry
+import io.github.hansffu.goblins.conversation.*
 import io.github.hansffu.goblins.domain.*
 import io.github.hansffu.goblins.fake.FakeServer
+import io.github.hansffu.goblins.home.search
+import io.github.hansffu.goblins.persistence.*
 import io.github.hansffu.goblins.sync.ConnectionManager
+import io.github.hansffu.goblins.ui.components.Tabs
+import io.github.hansffu.goblins.ui.theme.palette
+import java.io.File
 import kotlinx.coroutines.*
 import org.junit.*
-import java.io.File
 
 class ConversationStatesTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
@@ -27,7 +32,8 @@ class ConversationStatesTest {
     private val fake = FakeServer { System.currentTimeMillis().toULong() }.apply { seedOverview(true) }
     private val actions = MemoryActions()
     private val manager = ConnectionManager(scope, ServerStore { listOf(entry) }, actions) { fake.connect() }
-    private val model = ConversationModel(manager)
+    private var sending by mutableStateOf<Draft?>(null)
+    private val model = ConversationViewModel(manager)
     private val profile = Profile("desk", "i1", "s2")
     private val page = profile.thread("c1")
     private val create = NewThread("desk", "i1", "s2")
@@ -48,7 +54,7 @@ class ConversationStatesTest {
         compose.setContent {
             val states by manager.connections.collectAsState()
             val overview = Overview(listOf(entry), fixture?.let { mapOf(entry.id to it) } ?: states)
-            val ui = ShellUi(overview, { screen = it }, { screen = profile })
+            val back = { screen = profile }
             val density = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides if (large) Density(density.density, 2f) else density) {
                 MaterialTheme(colorScheme = palette) {
@@ -56,9 +62,11 @@ class ConversationStatesTest {
                         Column(Modifier.safeDrawingPadding()) {
                             Box(Modifier.weight(1f)) {
                                 when (val route = screen) {
-                                    is Profile -> ui.GoblinScreen(route, model)
-                                    is ThreadPage -> ui.ConversationScreen(route, model)
-                                    is NewThread -> ui.NewConversation(route, model) { screen = it }
+                                    is Profile -> GoblinScreen(overview, back, route, model, { screen = it }, { screen = it }, { screen = it }, { screen = it })
+                                    is ThreadPage -> ConversationScreen(overview, back, route, model, { screen = it }, ui = model.uiState.collectAsState().value.let { state ->
+                                        sending?.let { state.copy(sending = mapOf(page to it)) } ?: state
+                                    })
+                                    is NewThread -> NewConversation(overview, back, route, model) { screen = it }
                                 }
                             }
                             if (WindowInsets.ime.getBottom(LocalDensity.current) == 0 || screen is Profile)
@@ -419,10 +427,10 @@ class ConversationStatesTest {
         capture("delivery-2x")
         large = false
         tap("Delete")
-        compose.runOnIdle { model.sending[page] = model.draft(page).copy(body = "Please check") }
+        compose.runOnIdle { sending = model.draft(page).copy(body = "Please check") }
         capture("sending")
         checkAnnouncement("Please check", "Sending…")
-        compose.runOnIdle { model.sending.remove(page) }
+        compose.runOnIdle { sending = null }
         val long = service.copy(messages = (1..20).map(::chat))
         fixture = snapshot.copy(conversations = listOf(long))
         compose.waitForIdle()
@@ -454,8 +462,8 @@ class ConversationStatesTest {
             db.drafts().save(draft)
             val unrelated = draft.copy(instance = "i2")
             db.drafts().save(unrelated)
-            val restored = ConversationModel(manager, db.drafts())
-            compose.waitUntil(5000) { restored.ready }
+            val restored = ConversationViewModel(manager, db.drafts())
+            compose.waitUntil(5000) { restored.uiState.value.ready }
             Assert.assertEquals(draft, restored.draft(page))
             store.record(Send(ItemId("desk", "key"), ItemId("desk", "s2"), "Hello", "c1", "m1", instance = "i1"))
             Assert.assertEquals(listOf(unrelated), db.drafts().all())
@@ -526,7 +534,7 @@ class ConversationStatesTest {
         text("Pool swap + integration tests").assertExists()
         Assert.assertEquals(1, manager.overview().search("Pool swap").threads.size)
         capture("stopping-profile")
-        compose.waitUntil(7500) { model.notices[profile] == null }
+        compose.waitUntil(7500) { model.uiState.value.notices[profile] == null }
         fake.starting("s2")
         await("Starting…")
         tap("Pool swap + integration tests")
@@ -602,14 +610,14 @@ class ConversationStatesTest {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val db = androidx.room.Room.inMemoryDatabaseBuilder(context, ActionDatabase::class.java).build()
         try {
-            val first = ConversationModel(manager, db.drafts())
-            compose.waitUntil(5000) { first.ready && manager.overview().waiting.size == 3 }
+            val first = ConversationViewModel(manager, db.drafts())
+            compose.waitUntil(5000) { first.uiState.value.ready && manager.overview().waiting.size == 3 }
             fake.sendError = -32004
             val draft = first.draft(page).copy(body = "Keep me", parent = "m1", seen = "m1")
             compose.runOnUiThread { first.submit(draft, live.conversations.first()) }
             compose.waitUntil(5000) { runBlocking { db.drafts().all().singleOrNull()?.failed == true } }
-            val second = ConversationModel(manager, db.drafts())
-            compose.waitUntil(5000) { second.ready }
+            val second = ConversationViewModel(manager, db.drafts())
+            compose.waitUntil(5000) { second.uiState.value.ready }
             Assert.assertEquals(draft.copy(failed = true), second.draft(page))
             Assert.assertEquals(1, fake.sends)
         } finally {

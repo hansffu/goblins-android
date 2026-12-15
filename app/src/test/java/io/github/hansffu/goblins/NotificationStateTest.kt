@@ -1,6 +1,7 @@
 package io.github.hansffu.goblins
 
 import io.github.hansffu.goblins.domain.*
+import io.github.hansffu.goblins.notifications.*
 import kotlin.test.*
 
 class NotificationStateTest {

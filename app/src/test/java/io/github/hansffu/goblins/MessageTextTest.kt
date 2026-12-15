@@ -1,5 +1,6 @@
 package io.github.hansffu.goblins
 
+import io.github.hansffu.goblins.ui.components.*
 import kotlin.test.*
 
 class MessageTextTest {

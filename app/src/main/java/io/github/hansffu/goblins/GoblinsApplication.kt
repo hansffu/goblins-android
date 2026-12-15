@@ -3,6 +3,7 @@ package io.github.hansffu.goblins
 import android.app.Application
 import android.net.ConnectivityManager
 import android.net.Network
+import io.github.hansffu.goblins.hosts.HostsStore
 import io.github.hansffu.goblins.sync.ConnectionManager.RetryTrigger
 import kotlinx.coroutines.*
 

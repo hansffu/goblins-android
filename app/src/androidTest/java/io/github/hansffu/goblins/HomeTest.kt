@@ -4,10 +4,17 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.unit.Density
+import io.github.hansffu.goblins.conversation.Profile
 import io.github.hansffu.goblins.domain.*
+import io.github.hansffu.goblins.home.HomeLinks
+import io.github.hansffu.goblins.home.HomeScreen
+import io.github.hansffu.goblins.hosts.AddHost
+import io.github.hansffu.goblins.hosts.Hosts
+import io.github.hansffu.goblins.raids.RaidPage
+import io.github.hansffu.goblins.setup.Projects
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -28,7 +35,7 @@ class HomeTest {
     private val screen = mutableStateOf(state(live))
     private var target: Any? = null
     private fun show() = compose.setContent {
-        ShellUi(screen.value, { target = it }, {}).HomeScreen {}
+        HomeScreen(screen.value, HomeLinks({ target = it })) {}
     }
     private fun text(value: String) = compose.onNodeWithText(value)
 
@@ -42,7 +49,7 @@ class HomeTest {
         screen.value = state(live.copy(goblins = rows, requests = emptyList(), conversations = emptyList()))
         compose.setContent {
             CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 2f)) {
-                ShellUi(screen.value, {}, {}).HomeScreen {}
+                HomeScreen(screen.value, HomeLinks({ target = it })) {}
             }
         }
         text("release").assert(heading).assertHasClickAction()

@@ -5,6 +5,7 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
+import io.github.hansffu.goblins.navigation.item
 import org.junit.Assert.assertNull
 import org.junit.Assume.assumeTrue
 import org.junit.Rule

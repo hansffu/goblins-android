@@ -10,12 +10,17 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.Density
 import androidx.test.platform.app.InstrumentationRegistry
+import io.github.hansffu.goblins.conversation.*
 import io.github.hansffu.goblins.domain.*
 import io.github.hansffu.goblins.fake.FakeServer
+import io.github.hansffu.goblins.raids.RaidPage
+import io.github.hansffu.goblins.setup.*
 import io.github.hansffu.goblins.sync.ConnectionManager
+import io.github.hansffu.goblins.ui.components.Tabs
+import io.github.hansffu.goblins.ui.theme.palette
+import java.io.File
 import kotlinx.coroutines.*
 import org.junit.*
-import java.io.File
 
 class StartWorkStatesTest {
     @get:Rule val compose = createComposeRule()
@@ -24,9 +29,9 @@ class StartWorkStatesTest {
     private val entry = ServerEntry("test-desk", "hansf-desktop", "dev")
     private val manager = ConnectionManager(scope, ServerStore { listOf(entry) }, MemoryActions()) { fake.connect() }
     private val route = mutableStateOf<Any>(Projects())
-    private var setupModel = SetupModel(manager)
-    private val chat = ConversationModel(manager)
-    private val projects = ProjectsModel(InstrumentationRegistry.getInstrumentation().targetContext, manager)
+    private var setupModel = SetupViewModel(manager)
+    private val chat = ConversationViewModel(manager)
+    private val projects = ProjectsViewModel(InstrumentationRegistry.getInstrumentation().targetContext, manager)
     private var scale = "normal"
 
     @After fun stop() { manager.close(); scope.cancel() }
@@ -42,13 +47,13 @@ class StartWorkStatesTest {
                     Surface(Modifier.fillMaxSize(), color = palette.background) {
                         Column(Modifier.safeDrawingPadding()) {
                             Box(Modifier.weight(1f)) {
-                                val ui = ShellUi(state, { route.value = it }, { route.value = Projects() })
+                                val back = { route.value = Projects() }
                                 key(route.value) {
                                     when (val p = route.value) {
-                                        is Projects -> ui.ProjectScreen(p, projects)
-                                        is Setup -> ui.SetupScreen(p, setupModel, chat) { route.value = it }
-                                        is ThreadPage -> ui.ConversationScreen(p, chat)
-                                        is Profile -> ui.GoblinScreen(p, chat)
+                                        is Projects -> ProjectScreen(state, back, p, projects, { route.value = it })
+                                        is Setup -> SetupScreen(state, back, p, setupModel, chat, { route.value = it }) { route.value = it }
+                                        is ThreadPage -> ConversationScreen(state, back, p, chat, { route.value = it })
+                                        is Profile -> GoblinScreen(state, back, p, chat, { route.value = it }, { route.value = it }, { route.value = it }, { route.value = it })
                                     }
                                 }
                             }
@@ -118,7 +123,7 @@ class StartWorkStatesTest {
         Assert.assertEquals(0, fake.sends)
         fake.omitLaunchRaid = false
         compose.runOnIdle {
-            setupModel = SetupModel(manager)
+            setupModel = SetupViewModel(manager)
             route.value = Setup(entry.id, "i1", "/work/goblins", "r1")
         }
         await("release-2-4")
@@ -134,7 +139,7 @@ class StartWorkStatesTest {
         runBlocking { manager.changeRaid(roster, RaidAction.Remove(ItemId(entry.id, "s1"))) }
         compose.waitUntil(8000) { manager.overview().connected.single().live!!.rosters.any { it.raid.paused } }
         compose.runOnIdle {
-            setupModel = SetupModel(manager)
+            setupModel = SetupViewModel(manager)
             route.value = Setup(entry.id, "i1", "/work/goblins")
         }
         await("Raid · None")
@@ -188,7 +193,7 @@ class StartWorkStatesTest {
 
         fun setup(raid: String? = null) {
             compose.runOnIdle {
-                setupModel = SetupModel(manager)
+                setupModel = SetupViewModel(manager)
                 route.value = Setup(entry.id, "i1", "/work/goblins", raid)
             }
             await("codex · effort=medium")
@@ -238,7 +243,7 @@ class StartWorkStatesTest {
         compose.onNodeWithContentDescription("Back").performClick()
         await("goblins")
         capture("back")
-        compose.runOnIdle { setupModel = SetupModel(manager) }
+        compose.runOnIdle { setupModel = SetupViewModel(manager) }
         tap("goblins")
         await("codex · effort=medium")
         compose.onNode(hasSetTextAction()).performTextReplacement("Confirm this")

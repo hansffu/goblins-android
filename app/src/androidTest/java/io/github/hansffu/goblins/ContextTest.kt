@@ -12,6 +12,8 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import io.github.hansffu.goblins.domain.*
+import io.github.hansffu.goblins.ui.components.ContextLine
+import io.github.hansffu.goblins.ui.components.context
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test

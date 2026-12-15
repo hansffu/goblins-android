@@ -1,5 +1,6 @@
 package io.github.hansffu.goblins
 
+import io.github.hansffu.goblins.persistence.SavedHost
 import com.jcraft.jsch.*
 import io.github.hansffu.goblins.domain.*
 import io.github.hansffu.goblins.protocol.RpcStream

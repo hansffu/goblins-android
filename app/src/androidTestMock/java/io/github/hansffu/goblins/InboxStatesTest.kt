@@ -5,20 +5,30 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.text.TextLayoutResult
-import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.hansffu.goblins.domain.*
 import io.github.hansffu.goblins.fake.FakeServer
+import io.github.hansffu.goblins.home.HomeLinks
+import io.github.hansffu.goblins.home.HomeScreen
+import io.github.hansffu.goblins.home.SearchScreen
+import io.github.hansffu.goblins.inbox.InboxLinks
+import io.github.hansffu.goblins.inbox.InboxScreen
+import io.github.hansffu.goblins.inbox.InboxViewModel
+import io.github.hansffu.goblins.persistence.ActionDatabase
+import io.github.hansffu.goblins.persistence.InboxActions
 import io.github.hansffu.goblins.sync.ConnectionManager
+import io.github.hansffu.goblins.ui.components.Tabs
+import io.github.hansffu.goblins.ui.theme.palette
+import java.io.File
 import kotlinx.coroutines.*
 import org.junit.*
-import java.io.File
 
 class InboxStatesTest {
     @get:Rule val compose = createComposeRule()
@@ -27,7 +37,7 @@ class InboxStatesTest {
     private val fake = FakeServer { System.currentTimeMillis().toULong() }.apply { seedOverview(true) }
     private val actions = MemoryActions()
     private val manager = ConnectionManager(scope, ServerStore { listOf(entry) }, actions) { fake.connect() }
-    private val model = InboxModel(manager)
+    private val model = InboxViewModel(manager)
     private val current = mutableStateOf<Overview?>(null)
     private val search = mutableStateOf(false)
     private val home = mutableStateOf(false)
@@ -44,11 +54,11 @@ class InboxStatesTest {
                         Box(Modifier.weight(1f)) {
                             val density = LocalDensity.current
                             CompositionLocalProvider(LocalDensity provides if (double) Density(density.density, 2f) else density) {
-                                val ui = ShellUi(state, {}, {})
+                                val back = {}
                                 when {
-                                    search.value -> ui.SearchScreen()
-                                    home.value -> ui.HomeScreen {}
-                                    else -> ui.InboxScreen(model)
+                                    search.value -> SearchScreen(state, back, {}, {}, {})
+                                    home.value -> HomeScreen(state, HomeLinks({})) {}
+                                    else -> InboxScreen(state, model, InboxLinks({}))
                                 }
                             }
                         }

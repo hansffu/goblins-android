@@ -1,26 +1,33 @@
 package io.github.hansffu.goblins
 
 import android.graphics.Bitmap
+import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
-import androidx.activity.ComponentActivity
-import androidx.activity.enableEdgeToEdge
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.test.platform.app.InstrumentationRegistry
+import io.github.hansffu.goblins.conversation.ConversationViewModel
+import io.github.hansffu.goblins.conversation.NewConversation
+import io.github.hansffu.goblins.conversation.NewThread
 import io.github.hansffu.goblins.domain.*
 import io.github.hansffu.goblins.fake.FakeServer
+import io.github.hansffu.goblins.inbox.*
+import io.github.hansffu.goblins.navigation.Root
+import io.github.hansffu.goblins.persistence.Draft
 import io.github.hansffu.goblins.sync.ConnectionManager
+import io.github.hansffu.goblins.ui.components.Tabs
+import io.github.hansffu.goblins.ui.theme.palette
+import java.io.File
 import kotlinx.coroutines.*
 import org.junit.*
-import java.io.File
-import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.text.TextLayoutResult
 
 class RequestStatesTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
@@ -28,7 +35,7 @@ class RequestStatesTest {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val fake = FakeServer { System.currentTimeMillis().toULong() }
     private lateinit var manager: ConnectionManager
-    private lateinit var chat: ConversationModel
+    private lateinit var chat: ConversationViewModel
     private var screen by mutableStateOf<Any>(Root)
     private var large by mutableStateOf(false)
     private val hold = "Hold to approve once"
@@ -43,14 +50,14 @@ class RequestStatesTest {
     private fun mount(initial: Any = review("p2"), raw: String = command, directory: String = "/work/web") {
         fake.seedRequests(raw, directory)
         manager = ConnectionManager(scope, ServerStore { listOf(entry) }, MemoryActions()) { fake.connect() }
-        val model = InboxModel(manager)
-        chat = ConversationModel(manager)
+        val model = InboxViewModel(manager)
+        chat = ConversationViewModel(manager)
         screen = initial
         compose.waitUntil(8000) { manager.overview().waiting.size == 6 }
         compose.setContent {
             val states by manager.connections.collectAsState()
             val state = Overview(listOf(entry), states)
-            val ui = ShellUi(state, { screen = it }, { screen = Root })
+            val back = { screen = Root }
             val density = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides if (large) Density(density.density, 2f) else density) {
                 MaterialTheme(colorScheme = palette) {
@@ -59,9 +66,9 @@ class RequestStatesTest {
                             Box(Modifier.weight(1f)) {
                                 key(screen) {
                                     when (val route = screen) {
-                                        is Review -> ui.RequestScreen(route, model)
-                                        is NewThread -> ui.NewConversation(route, chat) { screen = it }
-                                        else -> ui.InboxScreen(model)
+                                        is Review -> RequestScreen(state, back, route, model, { screen = it })
+                                        is NewThread -> NewConversation(state, back, route, chat) { screen = it }
+                                        else -> InboxScreen(state, model, InboxLinks({ screen = it }))
                                     }
                                 }
                             }

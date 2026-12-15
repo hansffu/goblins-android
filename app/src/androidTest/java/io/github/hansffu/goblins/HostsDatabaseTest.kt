@@ -4,6 +4,8 @@ import androidx.room.Room
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.hansffu.goblins.domain.Contact
 import io.github.hansffu.goblins.domain.ServerEntry
+import io.github.hansffu.goblins.persistence.HostsDatabase
+import io.github.hansffu.goblins.persistence.SavedHost
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Test

@@ -42,6 +42,14 @@ Within =:core=, only the internal =sync= package uses generated wire types. It m
 
 Use a single Activity, Jetpack Compose, a custom Material 3 theme and type-safe Navigation Compose routes. Pass stable identifiers through routes. Screens render immutable state and emit actions. ViewModels expose =StateFlow= and own screen-specific behavior. Use coroutines and Flow for shared work. A screen may stop observing without closing a Server connection.
 
+** Android feature boundaries
+
+Keep the Activity responsible for Android lifecycle events and incoming intents. The app navigation host assembles the feature graphs, retains the Home and Inbox back stacks and routes notification taps. Each feature defines its typed destinations. Keep their serialized names stable when moving classes.
+
+At a destination, collect screen state and connect actions to the ViewModel or navigation callbacks. Keep focus, scrolling and other transient display state in Compose. Split a large screen at meaningful interactions such as a message list and its composer. Keep components used by just one feature beside that screen.
+
+Shared UI owns the theme and reusable controls. Persistence owns Room entities, DAOs and migrations. Notifications own Android delivery and actions. Moving code between packages must preserve stored data, notification identities and the lifetime of ongoing work.
+
 * Protocol and generation
 
 Prefer the newest JVM target supported by the pinned Nix JDK and Android build tools. Upgrade early and keep Java and Kotlin targets aligned across modules.
