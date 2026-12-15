@@ -1,0 +1,19 @@
+#+TITLE: Goblins for Android ideas
+
+These are possibilities for after the first version. Some may need changes to the Goblins backend.
+
+* Reading messages and files
+- Use the same Markdown viewer for messages and Markdown files. Explore a rendering library for richer formatting, especially tables and headings.
+- Highlight syntax in fenced code blocks and source files.
+- Show images inline. Let me tap to load remote images or fetch an image from the Host over SSH.
+- Render Mermaid diagrams in place, with a way to see the source.
+
+* Working with files over SSH
+- Open an SSH terminal on the connected Host.
+- Browse the Host’s files over SSH and jump straight to a file or line mentioned in a message.
+- Preview files from the Goblin’s working directory without leaving the conversation.
+- Send a file from my phone to a Goblin with a message.
+
+* Drawing and feedback
+- Sketch a diagram with the S Pen and send it to a Goblin.
+- Mark up a screenshot, image or diagram a Goblin sent. Circle a detail, add a note and send the annotated copy back as a reply.
