@@ -15,8 +15,8 @@
       shell = withEmulator:
         let
           android = pkgs.androidenv.composeAndroidPackages {
-            platformVersions = [ "35" ];
-            buildToolsVersions = [ "35.0.0" ];
+            platformVersions = [ "36" ];
+            buildToolsVersions = [ "36.0.0" ];
             includeEmulator = withEmulator;
             includeSystemImages = withEmulator;
             systemImageTypes = [ "google_apis" ];
@@ -30,7 +30,7 @@
           ANDROID_SDK_ROOT = sdk;
           shellHook = ''
             export PATH="${sdk}/emulator:${sdk}/platform-tools:${sdk}/cmdline-tools/latest/bin:$PATH"
-            export GRADLE_OPTS="$GRADLE_OPTS -Dorg.gradle.project.android.aapt2FromMavenOverride=${sdk}/build-tools/35.0.0/aapt2"
+            export GRADLE_OPTS="$GRADLE_OPTS -Dorg.gradle.project.android.aapt2FromMavenOverride=${sdk}/build-tools/36.0.0/aapt2"
           '';
         };
     in {

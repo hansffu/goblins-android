@@ -1,7 +1,7 @@
 # Goblins
 
 The Android client currently opens a single Compose screen without connecting
-to a Server. It targets API 35 and supports Android 8.0 and newer.
+to a Server. It requires Android 16 (API 36) or newer and targets API 36.
 
 ## Build and run JVM tests
 
@@ -27,7 +27,7 @@ There is no mockRelease variant. The realRelease APK is unsigned.
 Use a graphical session and access to
 `/dev/kvm` for the emulator. The flake enables unfree packages and accepts the
 Android SDK license. The first run downloads several GB including the Google
-APIs image.
+APIs image for Android 16.
 
 Start the emulator in one terminal from the project root.
 
@@ -35,7 +35,7 @@ Start the emulator in one terminal from the project root.
 nix develop -c ./emulator.sh
 ```
 
-The script creates a Pixel 6 virtual device named `Goblins_API_35` on first use.
+The script creates a Pixel 6 virtual device named `Goblins_API_36` on first use.
 It requires KVM by default (`-accel on`). Check availability with
 `nix develop -c emulator -accel-check`. An explicit `-accel` option overrides the default.
 

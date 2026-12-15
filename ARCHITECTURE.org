@@ -25,7 +25,9 @@ For example, the Human's queue computes the Needs-you count once for Home, Inbox
 
 * Code layout and dependencies
 
-Keep Kotlin, Gradle Kotlin DSL, the Nix development shells and Android 8+ support. Wire dependencies explicitly through constructors at app startup.
+Keep Kotlin, Gradle Kotlin DSL, the Nix development shells and the single-Activity scaffold. Wire dependencies explicitly through constructors at app startup.
+
+The deployment device is the Human’s Galaxy S26 Ultra. Use Android 16 (API 36) as the baseline and skip compatibility work for older Android versions. Verify Samsung-specific behavior on the phone during manual testing.
 
 | Gradle module | Depends on | Owns |
 |---------------+------------+------|
