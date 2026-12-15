@@ -23,6 +23,8 @@ interface RpcStream : Closeable {
 
 internal const val FRAME_MS = 3000L
 internal const val RESPONSE_BYTES = 1024 * 1024
+class ResponseTooLarge : java.io.IOException("Host reply exceeds the local $RESPONSE_BYTES byte limit")
+
 private fun contentLength(header: String): Int {
     var length: Int? = null
     var contentType = false
@@ -31,8 +33,8 @@ private fun contentLength(header: String): Int {
         val value = line.substringAfter(':').trim()
         when (line.substringBefore(':').lowercase()) {
             "content-length" -> {
-                require(length == null && value.all { it in '0'..'9' })
-                length = value.toInt()
+                require(length == null && value.isNotEmpty() && value.all { it in '0'..'9' })
+                length = value.toIntOrNull() ?: throw ResponseTooLarge()
             }
             "content-type" -> {
                 require(!contentType && value in setOf("application/json", "application/vscode-jsonrpc; charset=utf-8"))
@@ -41,7 +43,8 @@ private fun contentLength(header: String): Int {
             else -> error("Unknown RPC header")
         }
     }
-    require(length != null && length in 1..RESPONSE_BYTES)
+    require(length != null && length > 0)
+    if (length > RESPONSE_BYTES) throw ResponseTooLarge()
     return length
 }
 

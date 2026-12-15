@@ -1,0 +1,73 @@
+package io.github.hansffu.goblins.domain
+
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+data class ServerEntry(val id: String, val label: String)
+data class ItemId(val entry: String, val remote: String)
+data class Goblin(val id: ItemId, val agentName: String)
+data class HostRequest(val id: ItemId, val goblin: ItemId, val state: String)
+data class Message(val id: ItemId, val body: String)
+data class Conversation(val id: ItemId, val goblin: ItemId, val status: String, val messages: List<Message>)
+
+enum class Incompatibility { HANDSHAKE, SUBSCRIPTION, INVALID_SNAPSHOT, FRAME_LIMIT, INVALID_RESULT }
+
+enum class MailboxFreshness { LOADING, STALE, CURRENT }
+
+sealed interface Connection {
+    data object Offline : Connection
+    data class Incompatible(val reason: Incompatibility) : Connection
+    data class Live(
+        val instance: String,
+        val goblins: List<Goblin>,
+        val requests: List<HostRequest>,
+        val conversations: List<Conversation>,
+        val mailbox: MailboxFreshness,
+    ) : Connection
+}
+
+/** Use a fresh globally unique operation key across all Clients acting as Host. */
+data class Send(val operation: ItemId, val goblin: ItemId, val body: String) {
+    init { require(operation.entry == goblin.entry) }
+}
+
+sealed interface Outcome {
+    data object Unconfirmed : Outcome
+    /** Local refusal only. The earlier operation retains its own outcome. */
+    data object DuplicateKey : Outcome
+    data object Rejected : Outcome
+    data class Accepted(val message: ItemId) : Outcome
+}
+
+fun interface ServerStore {
+    fun entries(): List<ServerEntry>
+}
+
+class DuplicateOperation : IllegalArgumentException("Operation key already used")
+
+interface ActionStore {
+    val outstanding: StateFlow<Map<ItemId, Send>>
+    fun hasUsed(operation: ItemId): Boolean
+    /** Atomically reserve the key or throw DuplicateOperation without changing evidence. */
+    fun record(send: Send)
+    fun resolve(send: Send)
+}
+
+class MemoryActions : ActionStore {
+    private val pending = MutableStateFlow(emptyMap<ItemId, Send>())
+    override val outstanding = pending.asStateFlow()
+    private val used = mutableSetOf<ItemId>()
+
+    @Synchronized override fun hasUsed(operation: ItemId) = operation in used
+
+    @Synchronized override fun record(send: Send) {
+        if (!used.add(send.operation)) throw DuplicateOperation()
+        pending.value += send.operation to send
+    }
+
+    @Synchronized override fun resolve(send: Send) {
+        check(pending.value[send.operation] == send)
+        pending.value -= send.operation
+    }
+}

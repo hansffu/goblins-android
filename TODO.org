@@ -37,16 +37,16 @@ Implement [[./ARCHITECTURE.org::*Protocol and generation][protocol generation an
 - [X] Pin the upstream schemas and check Host stdio support against API.org at that revision. Verify deterministic generation from local files before compilation.
 - [X] Test request and response handling, interleaved notifications, malformed frames and errors against independent wire fixtures.
 
-* TODO F3 Fake Server and synchronization
+* DONE F3 Fake Server and synchronization
 Exercise [[./ARCHITECTURE.org::*Connection and state ownership][connection management]] over in-memory streams after F2.
-- [ ] Wire the application-scoped connection manager and its dependencies by hand at app startup. Keep screen state local to the UI.
-- [ ] Initialize and subscribe to two Fake Servers, apply changes and isolate a disconnect and restart.
-- [ ] Test a Host advertising larger replies than the local frame cap. Prevent an automatic reconnect loop if its snapshot exceeds the cap and report the incompatibility.
-- [ ] Test another Client changing an open item. Verify the app refreshes from Server evidence.
-- [ ] Recreate the connection manager with the same in-memory stores. Recover Server entries and outstanding actions, discard stale results and resubscribe.
-- [ ] Let a Fake Server accept =messages.send= and drop the reply. Verify /Unconfirmed/ survives recreation. Test an identical retry with a retained receipt produces one Message. Without evidence of safe replay, verify no automatic resend.
-- [ ] Distinguish a Server instance change from a new item. Record any gaps in stable identity evidence in spec 09 for notification recovery in spec 06.
-- [ ] Run the mock app through the same generated client and synchronization code as the real app.
+- [X] Wire the application-scoped connection manager and its dependencies by hand at app startup. Keep screen state local to the UI.
+- [X] Initialize and subscribe to two Fake Servers, apply changes and isolate a disconnect and restart.
+- [X] Test a Host advertising larger replies than the local frame cap. Prevent an automatic reconnect loop if its snapshot exceeds the cap and report the incompatibility.
+- [X] Test another Client changing an open item. Verify the app refreshes from Server evidence.
+- [X] Recreate the connection manager with the same in-memory stores. Recover Server entries and outstanding actions, discard stale results and resubscribe.
+- [X] Let a Fake Server accept =messages.send= and drop the reply. Verify /Unconfirmed/ survives recreation. Test an identical retry with a retained receipt produces one Message. Without evidence of safe replay, verify no automatic resend.
+- [X] Distinguish a Server instance change from a new item. Record any gaps in stable identity evidence in spec 09 for notification recovery in spec 06.
+- [X] Run the mock app through the same generated client and synchronization code as the real app.
 
 * DRAFT 00 Navigation and terminology
 [[./specs/00-navigation-and-terminology.org][specs/00-navigation-and-terminology.org]]

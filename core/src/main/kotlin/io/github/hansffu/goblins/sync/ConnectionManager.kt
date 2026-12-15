@@ -1,0 +1,227 @@
+package io.github.hansffu.goblins.sync
+
+import io.github.hansffu.goblins.domain.*
+import io.github.hansffu.goblins.protocol.*
+import java.io.Closeable
+import kotlinx.coroutines.*
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+
+class ConnectionManager(
+    parent: CoroutineScope,
+    servers: ServerStore,
+    private val actions: ActionStore,
+    private val open: suspend (ServerEntry) -> RpcStream,
+) : Closeable {
+    private val lifetime = SupervisorJob(parent.coroutineContext.job)
+    private val scope = CoroutineScope(parent.coroutineContext + lifetime)
+    val entries = servers.entries().toList()
+    val unconfirmed = actions.outstanding
+    private val states = MutableStateFlow<Map<String, Connection>>(entries.associate { it.id to Connection.Offline })
+    val connections = states.asStateFlow()
+    private val clients = mutableMapOf<String, HostClient>()
+    private val workers = mutableMapOf<String, Job>()
+
+    init {
+        require(states.value.size == entries.size)
+        entries.forEach { reconnect(it.id) }
+    }
+
+    @Synchronized fun reconnect(id: String) {
+        val entry = entries.single { it.id == id }
+        check(lifetime.isActive)
+        workers.remove(id)?.cancel()
+        offline(id)
+        val worker = scope.launch(start = CoroutineStart.LAZY) {
+            var backoff = 1000L
+            while (isActive) {
+                try {
+                    synchronize(entry) { backoff = 1000L }
+                    return@launch
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (failure: Exception) {
+                    val reason = when (failure) {
+                        is ResponseTooLarge -> Incompatibility.FRAME_LIMIT
+                        is InvalidSnapshot -> Incompatibility.INVALID_SNAPSHOT
+                        is InvalidHandshake -> Incompatibility.HANDSHAKE
+                        is InvalidResult -> Incompatibility.INVALID_RESULT
+                        is RpcError -> if (failure.code == Errors.UnsupportedApiVersion) Incompatibility.HANDSHAKE else null
+                        else -> null
+                    }
+                    if (reason != null) {
+                        publish(id, Connection.Incompatible(reason))
+                        return@launch
+                    }
+                    publish(id, Connection.Offline)
+                    delay(backoff)
+                    backoff = minOf(60_000L, backoff * 2)
+                }
+            }
+        }
+        workers[id] = worker
+        worker.start()
+    }
+
+    private fun offline(id: String) {
+        clients.remove(id)?.close()
+        states.update { it + (id to Connection.Offline) }
+    }
+
+    private suspend fun publish(id: String, state: Connection) {
+        val context = currentCoroutineContext()
+        synchronized(this) {
+            context.ensureActive()
+            clients.remove(id)
+            states.update { it + (id to state) }
+        }
+    }
+
+    private suspend fun synchronize(entry: ServerEntry, onRefreshed: () -> Unit) = coroutineScope {
+        HostClient.connect(this, open(entry), conflateSnapshots = true).use { client ->
+            if ("state-subscribe" !in client.initialization.features) {
+                publish(entry.id, Connection.Incompatible(Incompatibility.SUBSCRIPTION))
+                return@use
+            }
+            val refresh = Channel<ULong>(Channel.CONFLATED)
+            var revision: ULong? = null
+            launch {
+                for (requested in refresh) {
+                    val conversations = client.conversations(entry.id)
+                    synchronized(this@ConnectionManager) {
+                        ensureActive()
+                        if (clients[entry.id] === client) {
+                            onRefreshed()
+                            val live = states.value.getValue(entry.id) as Connection.Live
+                            val freshness = if (requested == revision) MailboxFreshness.CURRENT else MailboxFreshness.STALE
+                            val updated = live.copy(conversations = conversations, mailbox = freshness)
+                            states.update { it + (entry.id to updated) }
+                        }
+                    }
+                }
+            }
+
+            suspend fun install(snapshot: StateSnapshot) {
+                fun id(remote: String) = ItemId(entry.id, remote)
+                val goblins = snapshot.sessions.map { Goblin(id(it.id), it.agentName) }
+                val requests = snapshot.permissions.map { HostRequest(id(it.id), id(it.session), it.state) }
+                val context = currentCoroutineContext()
+                synchronized(this@ConnectionManager) {
+                    context.ensureActive()
+                    val changed = revision != snapshot.messaging.revision
+                    revision = snapshot.messaging.revision
+                    val old = if (clients[entry.id] === client) states.value[entry.id] as? Connection.Live else null
+                    val freshness = when {
+                        old == null || old.mailbox == MailboxFreshness.LOADING -> MailboxFreshness.LOADING
+                        changed -> MailboxFreshness.STALE
+                        else -> old.mailbox
+                    }
+                    val live = Connection.Live(snapshot.instance, goblins, requests, old?.conversations.orEmpty(), freshness)
+                    clients[entry.id] = client
+                    states.update { it + (entry.id to live) }
+                    if (changed) refresh.trySend(snapshot.messaging.revision)
+                }
+            }
+            install(client.call(Host.StateSubscribe, EmptyParams).snapshot)
+            client.changes.collect { install(it.snapshot) }
+        }
+    }
+
+    // Once admitted, the manager owns the RPC even if the screen stops awaiting it.
+    suspend fun send(send: Send): Outcome {
+        currentCoroutineContext().ensureActive()
+        val entry = send.goblin.entry
+        val client = synchronized(this) {
+            if (actions.hasUsed(send.operation)) return Outcome.DuplicateKey
+            if (!lifetime.isActive) return Outcome.Rejected
+            val live = states.value[entry] as? Connection.Live ?: return Outcome.Rejected
+            if (live.goblins.none { it.id == send.goblin }) return Outcome.Rejected
+            clients.getValue(entry)
+        }
+        // Closing the manager can cancel the Deferred just as dispatch resolves
+        // a receipt. Keep the definite outcome for a caller that is still active.
+        var completed: Outcome? = null
+        val operation = scope.async(start = CoroutineStart.UNDISPATCHED) {
+            dispatch(client, send).also { completed = it }
+        }
+        return try {
+            operation.await()
+        } catch (cancelled: CancellationException) {
+            currentCoroutineContext().ensureActive()
+            if (lifetime.isActive) throw cancelled
+            completed ?: if (unconfirmed.value[send.operation] == send) Outcome.Unconfirmed else Outcome.Rejected
+        }
+    }
+
+    private suspend fun dispatch(client: HostClient, send: Send): Outcome {
+        var recorded = false
+        val outcome = try {
+            val message = client.call(Host.MessagesSend, MailboxSendParams(
+                send.operation.remote, Field.Present(send.goblin.remote), send.body,
+                kind = Field.Present(ThreadKind.HOST),
+            )) {
+                if (actions.hasUsed(send.operation)) throw DuplicateOperation()
+                val live = states.value[send.goblin.entry] as? Connection.Live
+                require(live?.goblins?.any { it.id == send.goblin } == true)
+                actions.record(send)
+                recorded = true
+            }
+            if (message.recipient != send.goblin.remote || message.body != send.body) return Outcome.Unconfirmed
+            Outcome.Accepted(ItemId(send.goblin.entry, message.id))
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            if (failure is DuplicateOperation) return Outcome.DuplicateKey
+            if (!recorded) return Outcome.Rejected
+            if (failure !is RpcError || failure.code !in sendRejections) return Outcome.Unconfirmed
+            Outcome.Rejected
+        }
+        synchronized(this) {
+            if (!lifetime.isActive) return Outcome.Unconfirmed
+            actions.resolve(send)
+            return outcome
+        }
+    }
+
+    @Synchronized override fun close() {
+        lifetime.cancel()
+        entries.forEach { offline(it.id) }
+    }
+}
+
+private suspend fun <T> pages(
+    method: String,
+    fetch: suspend (Field<ULong>) -> Pair<List<T>, ULong>,
+): List<T> = buildList {
+    var cursor = 0uL
+    while (true) {
+        val (items, next) = fetch(Field.Present(cursor))
+        if (items.isEmpty()) break
+        if (next <= cursor) throw InvalidResult(method, IllegalArgumentException("Mailbox cursor did not advance"))
+        addAll(items)
+        cursor = next
+    }
+}
+
+private suspend fun HostClient.conversations(entry: String): List<Conversation> {
+    fun id(remote: String) = ItemId(entry, remote)
+    val threads = pages(Host.ThreadsList.name) { after ->
+        call(Host.ThreadsList, ThreadListParams(after)).let { it.threads to it.cursor }
+    }
+    return threads.map { thread ->
+        val messages = pages(Host.MessagesList.name) { after ->
+            call(Host.MessagesList, MessageListParams(thread.id, after)).let { it.messages to it.cursor }
+        }
+        Conversation(id(thread.id), id(thread.session), thread.status.wire,
+            messages.map { Message(id(it.id), it.body) })
+    }
+}
+
+// Pinned mailbox.execute rejects these before commit. A failed response queue closes
+// the connection and supplies no correlated rejection (protocol/README.md).
+private val sendRejections = setOf(
+    Errors.InvalidParams, Errors.RecordAbsentOrUnavailable,
+    Errors.StaleConflictingClaimRefusedRoutingOrAuditFailure, Errors.MailboxAuditCapacityReached,
+)

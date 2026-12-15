@@ -217,3 +217,4 @@ For the architect:
 3. Whether a conversation can hold several unanswered questions, and how to count them for the card.
 4. What happens on the Server to a blocking conversation and a pending Host request when their Goblin stops (UX question 5).
 5. How the app knows the Goblin wrote after the Human's view was last updated, so a reply never lands on a question the Human hasn't seen.
+6. F3 follow-up with spec 04. How can the Inbox fetch incremental conversation changes and only the Messages needed for visible items, while detecting gaps after retention or a restart? F3 coalesces revision changes but still reads every thread and its history for each completed refresh.

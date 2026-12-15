@@ -164,3 +164,5 @@ For the architect:
 5. How the phone learns whether an /Unconfirmed/ message arrived, and how a retry avoids a duplicate reply.
 6. How the app tells that the Server no longer keeps older messages of a conversation (bounded retention).
 7. Whether the Server says which Goblins the Human can message later, separately from whether a Configuration accepts a first message at Run.
+8. F3 follow-up with spec 03. Which cursors and Server evidence support incremental fetches of changed threads and Messages, including changes to older records? Establish when to refresh the full view after retention or restart and how to bound history reads.
+9. F3 recovers /Unconfirmed/ sends by operation key. Which Server evidence can link a recovered operation to a Message or prove rejection? If that evidence expires, decide with the Human whether and how to dismiss a local marker without asserting an outcome or risking a duplicate send.

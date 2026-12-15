@@ -92,6 +92,14 @@ A Goblin is told apart by its identity on its Server, not by its Agent name: nam
 
 Nothing on one Server changes what the app shows for another, and every item names its Host (spec 00). A Server being unreachable only affects that Server's items (spec 01). Goblins, Raids and Projects with identical names on two Servers are always separate. (The first version of the app saves at most one Server entry per Host, spec 01.)
 
+* Evidence from F3 for notification recovery (spec 06)
+
+Use the saved Server entry and the remote ID within its item type. Compare =snapshot.instance= to detect a restart and reset revision comparisons. A new instance alone says nothing about whether an item or wait is new. The Fake Server retains IDs across a restart and assigns a different session ID when reusing an Agent name. This tests the Client rule. The pinned schemas do not guarantee ID lifetime or non-reuse across restarts, restored state or replacement Servers.
+
+For spec 06, verify persistence and uniqueness of session, permission, conversation and Message IDs with the Server. A thread has =status_changed_at= and a session has nullable =agent_state_since=. Neither establishes a unique, durable generation for each continuous wait. A thread could unblock and block again during a disconnect. The current snapshot and messaging revision alone cannot distinguish that history from one uninterrupted wait. Silent restoration versus a fresh alert remains unresolved without stronger evidence.
+
+For =messages.send= the Client saves the operation key, recipient ID and body before starting a new Host thread. A retained receipt allows an identical replay, but the API exposes no atomic replay-only condition. A matching body in history does not prove which operation succeeded. Keep a lost reply /Unconfirmed/ even after reconnect. Checking session membership locally cannot eliminate a change between the snapshot and dispatch.
+
 * UX acceptance criteria
 
 These criteria are the rules above in testable form; each screen's spec has its own instances.

@@ -1,0 +1,224 @@
+package io.github.hansffu.goblins.fake
+
+import io.github.hansffu.goblins.protocol.*
+import java.io.IOException
+import kotlinx.coroutines.channels.Channel
+import kotlinx.serialization.json.*
+
+/** A Host with one running Goblin and a retained mailbox shared by every connection. */
+class FakeServer(private val clock: () -> ULong = { 1uL }) {
+    private val peers = mutableSetOf<Peer>()
+    private var instance = 1
+    private var session = "s1"
+    private var revision = 0
+    private val messages = mutableListOf<MailboxMessage>()
+    private val threads = mutableMapOf<String, ThreadRecord>()
+    private val receipts = mutableMapOf<String, Pair<JsonObject, MailboxMessage>>()
+    var subscriptions = 0
+        private set
+    var sends = 0
+        private set
+    val messageCount get() = messages.size
+    var dropNextReply = false
+    var oversized = false
+    var api = 1
+    var invalidList = false
+    var invalidSnapshot = false
+    var listError: Int? = null
+    var disconnectOnList = false
+    var stuckCursor = false
+    var sendError: Int? = null
+    var connections = 0
+        private set
+    var lists = 0
+        private set
+    var delayNext: String? = null
+    private var delayed: (() -> Unit)? = null
+
+    @Synchronized fun releaseReply() {
+        val reply = checkNotNull(delayed)
+        delayed = null
+        reply()
+    }
+
+    @Synchronized fun burst(count: Int) {
+        repeat(count) {
+            revision++
+            notifyPeers()
+        }
+    }
+
+    @Synchronized fun connect(): RpcStream = Peer().also { connections++; peers.add(it) }
+    @Synchronized fun disconnect() = peers.toList().forEach { it.close() }
+    @Synchronized fun restart(clearMailbox: Boolean = false) {
+        disconnect()
+        instance++
+        if (clearMailbox) {
+            threads.clear()
+            messages.clear()
+            receipts.clear()
+        }
+    }
+    @Synchronized fun replaceGoblin() {
+        session = "s2"
+        notifyPeers()
+    }
+    @Synchronized fun evictReceipts() = receipts.clear()
+
+    private fun notifyPeers() {
+        peers.filter { it.subscribed }.forEach { it.changed() }
+    }
+
+    // Independent raw fixtures exercise the actual field names and envelope.
+    private fun snapshot(): String {
+        if (invalidSnapshot) return "{}"
+        val padding = if (oversized) "x".repeat(1048576) else ""
+        return """{"instance":"i$instance","sessions":[{
+            "id":"$session","agent_name":"lead","name":"lead","description":"$padding",
+            "configuration":"default","integration":null,"terminal":"","attach":"",
+            "docker_enabled":false,"pty_eof":false,"terminal_complete":false,"terminal_interrupted":false,
+            "terminal_attached":false,"terminal_detached":false,"scope":null,"dev_shell":null,
+            "cwd":null,"created_by":null,"agent_state":"idle","agent_state_since":null,
+            "activity_problem":null,"inbox":0,"state":"running","identity":null,"initial_packages":[],
+            "packages":[],"auto_approve":[],"server_log":null,"stop_reason":null,"detail":null,
+            "recreated_from":null,"exit_code":null,"raid":null,"shells":0,"execs":0,"terminals":[],
+            "skipped":[],"worktree":null,"checkout":null,"options":{},"ports":[]
+        }],"permissions":[],"raids":[],"scopes":[],
+        "messaging":{"revision":$revision,"audit_failed":false,"raid_audit_failed":false}}"""
+    }
+
+    private inner class Peer : RpcStream {
+        private val incoming = Channel<ByteArray>(Channel.UNLIMITED)
+        private var buffer = byteArrayOf()
+        private var position = 0
+        private var sequence = 0
+        var subscribed = false
+        private var initialized = false
+
+        override suspend fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+            if (position == this.buffer.size) {
+                this.buffer = incoming.receiveCatching().getOrNull() ?: return -1
+                position = 0
+            }
+            val count = minOf(length, this.buffer.size - position)
+            this.buffer.copyInto(buffer, offset, position, position + count)
+            position += count
+            return count
+        }
+
+        override fun close() {
+            synchronized(this@FakeServer) {
+                peers.remove(this)
+                incoming.close()
+            }
+        }
+
+        private fun emit(json: String) {
+            val bytes = json.encodeToByteArray()
+            incoming.trySend("Content-Length: ${bytes.size}\r\n\r\n".encodeToByteArray() + bytes).getOrThrow()
+        }
+
+        private fun state() = """{"subscription":"sub","sequence":$sequence,"snapshot":${snapshot()}}"""
+        fun changed() {
+            sequence++
+            emit("""{"jsonrpc":"2.0","method":"state.changed","params":${state()}}""")
+        }
+
+        override suspend fun write(bytes: ByteArray) {
+            val (header, body) = bytes.decodeToString().split("\r\n\r\n", limit = 2)
+            require(header == "Content-Length: ${body.encodeToByteArray().size}")
+            synchronized(this@FakeServer) {
+                if (this !in peers) throw IOException("Disconnected")
+                dispatch(Json.parseToJsonElement(body).jsonObject)
+            }
+        }
+
+        private fun dispatch(request: JsonObject) {
+            val id = request.getValue("id")
+            val params = request.getValue("params").jsonObject
+            val method = request.getValue("method").jsonPrimitive.content
+            fun reject(code: Int = -32602) = emit(
+                """{"jsonrpc":"2.0","id":$id,"error":{"code":$code,"message":"Rejected"}}"""
+            )
+            if (!initialized && method != "initialize") return reject()
+            val result = when (method) {
+                "initialize" -> {
+                    require(params.toString() == """{"api":1}""")
+                    initialized = true
+                    """{"api":$api,"instance":"i$instance","role":"host","configuration":null,
+                    "features":["state-subscribe"],"limits":{"header":256,"body":65536,"frame_seconds":3,
+                    "depth":32,"response_body":2097152,"calls":0,"connections":32,"sessions":64,
+                    "output_queue":4194304,"snapshot":1900000,"terminal_buffer":65536}}"""
+                }
+                "state.subscribe" -> {
+                    subscriptions++
+                    subscribed = true
+                    state()
+                }
+                "threads.list" -> {
+                    lists++
+                    if (disconnectOnList) return close()
+                    listError?.let { return reject(it) }
+                    if (invalidList) return emit("""{"jsonrpc":"2.0","id":$id,"result":{}}""")
+                    val page = threads.values.filter { it.createdSequence > params.after() }
+                    val cursor = if (stuckCursor) params.after() else page.lastOrNull()?.createdSequence ?: params.after()
+                    Codecs.ThreadPageCodec.write(ThreadPage(page, cursor))
+                }
+                "messages.list" -> {
+                    val page = messages.filter { it.conversation == params.text("conversation") && it.createdSequence > params.after() }
+                    Codecs.MessagePageCodec.write(MessagePage(page, page.lastOrNull()?.createdSequence ?: params.after()))
+                }
+                "threads.set-status" -> {
+                    val change = Codecs.ThreadStatusParamsCodec.read(params)
+                    val old = threads[change.conversation] ?: return reject()
+                    val updated = old.copy(status = change.status, statusChangedAt = clock())
+                    threads[old.id] = updated
+                    revision++
+                    notifyPeers()
+                    Codecs.ThreadRecordCodec.write(updated)
+                }
+                "messages.send" -> {
+                    sends++
+                    sendError?.let { return reject(it) }
+                    val key = params.text("key")
+                    val receipt = receipts[key]
+                    if (receipt != null && receipt.first != params) return reject(-32009)
+                    if (receipt == null && params.text("to") != session) return reject(-32004)
+                    val message = receipt?.second ?: accept(params).also { receipts[key] = params to it }
+                    if (dropNextReply) {
+                        dropNextReply = false
+                        return close()
+                    }
+                    Codecs.MailboxMessageCodec.write(message)
+                }
+                else -> return reject()
+            }
+            val reply = """{"jsonrpc":"2.0","id":$id,"result":$result}"""
+            if (method == delayNext && params.after() == 0uL) {
+                delayNext = null
+                check(delayed == null)
+                delayed = { if (this in peers) emit(reply) }
+            } else {
+                emit(reply)
+            }
+        }
+    }
+
+    private fun accept(params: JsonObject): MailboxMessage {
+        val number = messages.size + 1
+        val seq = number.toULong()
+        val now = clock()
+        val message = MailboxMessage("m$number", "c$number", "host", session, "Host", "lead",
+            null, params.text("body"), seq, now, MailboxState.QUEUED, 0uL, null,
+            kind = Field.Present(ThreadKind.HOST))
+        messages.add(message)
+        threads[message.conversation] = ThreadRecord(message.conversation, ThreadKind.HOST, session,
+            "", "host", now, seq, now, ThreadStatus.OPEN, "host", now, message.id, 0uL)
+        revision++
+        notifyPeers()
+        return message
+    }
+}
+
+private fun JsonObject.text(key: String) = getValue(key).jsonPrimitive.content
+private fun JsonObject.after() = get("after")?.jsonPrimitive?.content?.toULong() ?: 0uL

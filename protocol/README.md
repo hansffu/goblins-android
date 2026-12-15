@@ -103,3 +103,39 @@ body limit.
 requires a recipient. Omit `kind` for a legacy task or use `host` for a
 Host thread. The [mailbox dispatcher](https://github.com/hansffu/goblins/blob/115e51ac2b62fd1bc5258846c105e89bf0cc7b46/packages/daemon/src/mailbox.rs#L1034-L1039)
 rejects explicit `goblin` from a Host sender.
+
+## Synchronization and send outcomes
+
+The manager opts into `conflateSnapshots = true`. The reader still validates
+every sequence and instance before retaining the newest full snapshot. This
+mode is for current state only. Consumers that need every transition keep the
+default bounded queue. The manager refreshes the mailbox separately. Until
+the first read finishes, an empty list means loading. A revision change keeps
+the previous conversations visible and marks them stale. Each refresh on
+the active connection publishes its result, then reads the newest pending
+revision. Only a current empty result confirms an empty mailbox. Disconnect
+discards that connection’s data and any late reads.
+
+The `beforeWrite` hook runs synchronously after acquiring the call slot,
+validating and encoding parameters and checking that the stream is open.
+The manager records the operation there before any bytes can leave. The
+screen can stop awaiting a send while the manager continues to own it.
+
+Generate a fresh globally unique key for every new operation across all
+Host Clients, including other phones, Emacs and the CLI. A random UUID is
+suitable. The [receipt lookup](https://github.com/hansffu/goblins/blob/115e51ac2b62fd1bc5258846c105e89bf0cc7b46/packages/daemon/src/mailbox.rs#L751-L761)
+uses the actor, method and key. Host Clients share the same actor. Local
+duplicate detection only covers keys known to the store. It refuses the
+new attempt without changing the original operation’s evidence.
+
+For a **new** `messages.send`, the pinned
+[worker](https://github.com/hansffu/goblins/blob/115e51ac2b62fd1bc5258846c105e89bf0cc7b46/packages/daemon/src/messaging.rs#L382-L391)
+and [mailbox](https://github.com/hansffu/goblins/blob/115e51ac2b62fd1bc5258846c105e89bf0cc7b46/packages/daemon/src/mailbox.rs#L750-L839)
+reject invalid parameters (-32602), unavailable recipients (-32004),
+conflicts or audit failures (-32009) and capacity failures (-32010) before
+commit. The [controller](https://github.com/hansffu/goblins/blob/115e51ac2b62fd1bc5258846c105e89bf0cc7b46/packages/daemon/src/controller.rs#L3956-L3969)
+forwards the worker result. A failed [response queue](https://github.com/hansffu/goblins/blob/115e51ac2b62fd1bc5258846c105e89bf0cc7b46/packages/daemon/src/controller.rs#L841-L853)
+kills the connection. Only a matching error reply with an established
+rejection code clears that send. An unexpected code, malformed success or
+lost reply leaves it Unconfirmed. A rejection of a later attempt would
+supply no proof about an earlier one.

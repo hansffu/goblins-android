@@ -15,5 +15,7 @@ kotlin {
 
 dependencies {
     implementation(project(":protocol"))
+    testImplementation(project(":fake-server"))
+    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.8.0")
     testImplementation(kotlin("test-junit"))
 }
