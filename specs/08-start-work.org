@@ -181,3 +181,5 @@ This extends the phone MVP above. Home and Search still default to /No Raid/. Se
 =StartWorkTest= covers invalid names, collisions, missing membership, new ownership, Role refusal and lost replies over fake streams. =StartWorkStatesTest= exercises the default, existing, new and fixed Invite summaries, keyboard, paused choice, Role selection and missing membership. Use =startScreenshots=true= for captures.
 
 - [ ] Human phone check on a disposable Server. From Home, choose a new Raid with an unused name, set a Role and enter a first message. Tap Run once. Compare with another Client and verify that the first running snapshot lists the new session as the Raid owner. Confirm the Role on that Member and exactly one accepted message in the new Goblin’s conversation.
+
+Independent code review and design approved Task 11. All 20 focused JVM tests and four emulator tests passed. Fresh Home and Invite launches at OS font scales 1.0 and 2.0 confirmed that the keyboard hides the tabs, Run remains visible and dismissing the keyboard restores the tabs. The reviewed mock hash starts with =f80a482230ae= and the real debug hash starts with =690cee8b1271=.
