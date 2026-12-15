@@ -1,11 +1,11 @@
 #+TITLE: 02 Home: Goblins overview
 #+STARTUP: showall
 
-Status: DRAFT. Tracked in [[../TODO.org][TODO.org]].
+Status: DONE. Tracked in [[../TODO.org][TODO.org]].
 
 * Purpose
 
-Home is the Goblins tab: every Goblin on every connected Server in one list, grouped so the Human can find a Goblin by the work it belongs to, and see at a glance which Goblins need them, which are working and which have gone quiet.
+Home is the Goblins tab. It lists running Goblins across connected Servers, grouped by Raid and project, and shows their reported activity and which need the Human. Quiet detection is deferred until the Server reports when it last observed activity.
 
 Home shows state; it is not where decisions are made. Questions and Host requests are answered in the Inbox (spec 03), a conversation (spec 04) or a Host request review (spec 05).
 
@@ -13,7 +13,7 @@ Home shows state; it is not where decisions are made. Questions and Host request
 
 1. As the Human, I can see at a glance which Goblins are waiting on me, which are working and which are idle, across all my Hosts.
 2. As the Human, I can find a Goblin by the Raid and project it works on, without remembering its Agent name.
-3. As the Human, I notice when the Server has seen no activity from a Goblin that is supposed to be working for a long time, so I can check on it.
+3. /Deferred pending Server timing support./ As the Human, I notice when the Server has seen no activity for a long time from a Goblin marked working, so I can check on it.
 4. As the Human, I can see which Raids are paused, so I can resolve them.
 5. As the Human, I also see Goblins that aren't in any Raid, such as a shell I left running.
 6. As the Human, Home updates by itself while I look at it; I never have to refresh to trust what I see.
@@ -26,7 +26,7 @@ Home shows state; it is not where decisions are made. Questions and Host request
 #+CAPTION: Home: two Raids and one Goblin not in a Raid.
 [[./screenshots/home.png]]
 
-/MISSING ASSET: the empty states, the needs-you marker with kinds, "running 2h" for a non-agent Goblin and the revised quiet copy have no artboards; flagged for UX review./
+/The empty states and needs-you markers lack artboards. Timing and quiet markers are deferred./
 
 The top bar and tabs are in spec 00. Below them, one section per group:
 
@@ -38,15 +38,15 @@ The top bar and tabs are in spec 00. Below them, one section per group:
   - Agent name.
   - Role (in a Raid) or Configuration name (not in a Raid).
   - Goblin activity, for agent Goblins only (spec 00): working, waiting for you, idle, unknown.
-  - Timing: for an agent Goblin, the time since the Server last observed activity from it; for a non-agent Goblin, how long it has been running ("running 2h"). Left out when the Server doesn't report it.
-  - A /quiet/ marker (amber clock on the canvas) when an agent Goblin is /working/ but the Server has observed no activity from it for a while.
+  - Omit times when the Server supplies no timing evidence. The pinned Server supplies none for these labels.
+  - /Deferred./ Show elapsed time since the last observed activity for agents and running duration for non-agents. Add an amber clock when a working agent passes the quiet threshold.
   - A needs-you marker when the Goblin has a question or Host request waiting on the Human, saying which kind (question, Host request).
   - Tapping the row opens the Goblin (spec 04).
 
 Differs from the canvas:
 - The canvas puts "asked 4 min ago" in the activity line and shows "approval" as a status. Here the needs-you marker is separate from Goblin activity (spec 00).
-- The canvas shows "idle 2h" for the =shell= Goblin. A non-agent Goblin has no Goblin activity; it shows how long it has been running ("running 2h").
-- The canvas's quiet copy is "quiet for 40 min". Quiet only means no activity was observed; the Goblin may still be doing work the Server can't see, so proposed copy is "no activity seen for 40 min".
+- The canvas shows "idle 2h" for =shell=. A non-agent Goblin has no Goblin activity. Its "running 2h" label is deferred until the Server reports the running start.
+- /Deferred./ Replace "quiet for 40 min" with "no activity seen for 40 min". The Server may be unable to observe work in progress.
 
 * Grouping and order
 
@@ -69,11 +69,12 @@ Content:
 
 Goblin rows:
 - [ ] Each row shows the Agent name and the Role (or Configuration name when not in a Raid).
-- [ ] An agent Goblin's row shows the time since the Server last observed activity from it; a non-agent Goblin's row shows how long it has been running. A row whose timing the Server doesn't report shows none, and nothing in its place that looks like a time.
+- [ ] When the Server supplies no timing evidence, rows show neither times nor time-like placeholders, even if the published activity changed long ago.
+- /Deferred./ Show the time since last observed activity for agents and running duration for non-agents when the Server reports the corresponding timestamps.
 - [ ] Agent Goblins show their Goblin activity as the Server reports it; non-agent Goblins show none (spec 00).
 - [ ] A Goblin with a question or Host request waiting on the Human shows a needs-you marker that says which kind, separate from its activity.
-- [ ] An agent Goblin that is /working/ and has no observed activity for longer than the quiet threshold shows the quiet marker. (Threshold: 30 minutes, Open question 3.)
-- [ ] The quiet marker's copy says no activity was /seen/, never that the Goblin did nothing.
+- /Deferred./ Mark a working agent quiet only after more than 30 minutes without observed activity.
+- /Deferred./ Quiet copy says no activity was /seen/ and makes no claim about work performed.
 - [ ] Without timing from the Server, no quiet marker is shown.
 - [ ] A Goblin with unread messages in conversations that aren't counted in the Human's queue shows an unread marker on its row, separate from the needs-you marker (spec 03, Open question 6).
 - [ ] Rows are full width, at least 56 dp tall, with a chevron, and open the Goblin screen (spec 04).
@@ -81,7 +82,7 @@ Goblin rows:
 Live updates:
 - [ ] Goblins that start, stop, join or leave a Raid, or change activity, appear, disappear or update on Home without any action by the Human.
 - [ ] An update never moves the row under the Human's finger while they are touching the screen.
-- [ ] Time-since labels stay current while Home is open.
+- /Deferred./ Keep elapsed labels current while Home is open once timing is supported.
 
 Coverage and empty states. Home tells these cases apart:
 
@@ -107,15 +108,55 @@ Goblins run, stopped or moved between Raids from Emacs, the CLI or another Clien
 - Stopping, Resuming or otherwise managing a Goblin from Home; that is on the Goblin screen (spec 04).
 - Goblins that have stopped, and History (Open question 2).
 - Collapsing sections (Open question 4).
+- Spec 07 follow-up. Home derives Raid sections from running Members. Decide how the Human discovers and manages a Raid with no running Members, including a Paused raid, when no Home row leads to it.
 
 * Open questions
 
 For the Human (UX):
 1. /Default (designer, 15 Dec), revisit in the task:/ *Order.* Stable: Raid sections, projects and rows by when they started, oldest first, so the list reads the same every time. What is waiting on the Human is the Inbox's job; on Home it is marked, not sorted.
 2. /Default (designer, 15 Dec), revisit in the task:/ *Stopped Goblins.* Home shows running Goblins only, as on the canvas. Resuming from History is out of scope.
-3. /Default (designer, 15 Dec), revisit in the task:/ *Quiet threshold.* One fixed value, 30 minutes; not set by the Human in the first version.
+3. /Deferred./ The proposed quiet threshold is 30 minutes. Revisit when the Server exposes last-observed activity.
 4. /Default (designer, 15 Dec), revisit in the task:/ *Collapsing.* Sections don't collapse in the first version.
 
-For the architect:
-1. Whether the Server reports when it last observed activity from a Goblin, and when a Goblin started, for the timing and the quiet marker.
-2. How to tell that two Goblins work in the same repository (Worktrees of one repository count as one project).
+Architect answers for the pinned Server
+1. *Timing.* Neither last-observed activity nor running start is available. =agent_state_since= records a state change and =session.started= can precede running. See [[*Activity and time][Activity and time]] for evidence.
+2. *Repository identity.* Group managed Worktrees on one Server entry by the full main =checkout= path. Fall back to exact =cwd= when checkout is absent. Repository identity beyond that directory is unknown. See [[*Grouping and updates][Grouping and updates]].
+
+* Technical decisions for task 02
+
+Evidence uses the [[https://github.com/hansffu/goblins/blob/115e51ac2b62fd1bc5258846c105e89bf0cc7b46/docs/API.org#L771-L812][pinned Session and Activity contract]] and the vendored Host schema. Adopt the designer defaults of running only, expanded sections and stable order. Retain 30 minutes as the proposed threshold if timing becomes available.
+
+** Activity and time
+
+- Filter =state= to =running=. The Configuration key is =name=. The =configuration= field contains the runtime manifest path. Use =integration= to distinguish agent Goblins and render both waiting states as “waiting for you”. Preserve an agent's explicit unknown. No Role on a Member reads “No role”.
+- =agent_state_since= timestamps a change of published state. [[https://github.com/hansffu/goblins/blob/115e51ac2b62fd1bc5258846c105e89bf0cc7b46/docs/API.org#L581][An unchanged heartbeat publishes nothing]]. Background operations can also change published activity. The Client cannot know the last observation time, so omit agent elapsed time and the quiet marker even with an old state timestamp.
+- The snapshot has no running-since timestamp. Terminal times belong to separate programs. History can span several runs. The [[https://github.com/hansffu/goblins/blob/115e51ac2b62fd1bc5258846c105e89bf0cc7b46/packages/daemon/src/messaging.rs#L309-L326][communications worker]] emits =session.started= on first directory appearance. The [[https://github.com/hansffu/goblins/blob/115e51ac2b62fd1bc5258846c105e89bf0cc7b46/packages/daemon/src/controller.rs#L3861-L3876][directory includes starting Goblins]], and events can expire. Omit non-agent durations too. Supporting these labels and a live timer requires upstream running and last-observed timestamps with a Server clock reference.
+
+** Grouping and updates
+
+- Key a project by Server entry and exact =checkout= path. [[https://github.com/hansffu/goblins/blob/115e51ac2b62fd1bc5258846c105e89bf0cc7b46/docs/specs/WORKTREES.org#L22-L30][Managed Worktrees report their main checkout]]. Without it, use exact =cwd=. The daemon can lack checkout information for a subdirectory or unmanaged Worktree. Do not infer repository identity from directory names or branch names. Missing both paths puts the row under “Project unavailable” within its Host and Raid. Use full paths for ambiguous short headings.
+- Keep saved Host order within Raids and again outside Raids. The [[https://github.com/hansffu/goblins/blob/115e51ac2b62fd1bc5258846c105e89bf0cc7b46/packages/daemon/src/controller.rs#L1718-L1731][controller counter]] allocates [[https://github.com/hansffu/goblins/blob/115e51ac2b62fd1bc5258846c105e89bf0cc7b46/packages/daemon/src/controller.rs#L2430][Goblin]] and [[https://github.com/hansffu/goblins/blob/115e51ac2b62fd1bc5258846c105e89bf0cc7b46/packages/daemon/src/controller/raids.rs#L192-L199][Raid]] IDs. Sort each by that instance's numeric allocation order, falling back to full ID for other formats. Order projects by their oldest current row. Allocation approximates launch order. Exact running order and cross-Server chronology are unavailable. Keep complete IDs for all grouping and navigation. Use reported Raid membership for the count even if a Member is starting.
+- Derive Question and Host request from the shared queue. Show Unread if any other Host conversation for that Goblin has positive =ThreadRecord.unread=. Retain the shell's refresh indication during mailbox updates. Spec 03 owns retained-message gaps and read actions.
+- Hold the displayed Home snapshot until all fingers lift or input is cancelled. Navigation uses the displayed entry, instance and remote ID. The destination checks current state. Replace rows directly on the latest snapshot without inferring reasons for disappearance. Disconnect leaves only aggregate attention.
+
+** Verification fixtures
+
+- =FakeServer.seedOverview(true)= puts two managed Worktrees beside their main checkout and a shell outside Git. =changeDesktop()= publishes membership, activity and lifecycle changes on the same subscription. The JVM tests also use duplicate names across Servers and equal short directory names.
+- On API 36, run the mock instrumentation suite. Passing =-e homeScreenshots true= to AndroidJUnitRunner makes =HomeStatesTest= write Compose captures into the mock cache as =home-{no-entries,connecting,offline,empty,both}.png=. These scenarios do not change saved Hosts. The default mock launch covers partial connectivity.
+- Home keeps “No Servers connected” distinct from an unreachable Host. “See why on Hosts” opens the explanation. Amber marks attention. Unread uses a neutral dot and text. At large text sizes wrap the metadata, move activity below the name and keep the member count separate from the Host.
+
+** Manual checklist
+
+- Launch fresh mockDebug. Compare the portrait layout with home.png. Check both waiting kinds, Unread alongside Host request, the Paused header and Manage, and shell under its Host and directory. Verify no elapsed or quiet text. Check 2× text, TalkBack, scrolling, tabs and Back on the Galaxy S26 Ultra.
+- Remove the connected mock entries. Verify Hosts opens from “No Servers connected”. Remove the last entry and check Add Host. Add =empty= with a valid user to see the named empty state and Start work. Check a slow connection on relaunch with only =slow= saved.
+- With two real entries, run Goblins in a checkout and two managed Worktrees. Compare the grouping with the Server paths. Repeat the names on the second Host. Check a shell outside Git and a Member without a Role.
+- While touching a row, change activity and Raid membership from another Client. Release and verify the current list and original navigation target. Stop and reuse a name, answer a question, read a nonblocking conversation, disconnect and reconnect one Host. Check badges and verify the other Host remains usable.
+
+** Design review follow-ups
+
+Design approved the second API 36 review round. Keep these optional refinements for the next visual pass.
+
+- Check the connecting animation in motion. The captured frame shows only a small dot. The current indeterminate indicator is vertically centred at 18 dp with a 2 dp stroke. Try 20 dp with a 2.5 dp stroke if visibility is poor.
+- Add a middle dot between the Host and independent project path when both fit on one line.
+- Try distinct icons for Question and Host request while keeping the words.
+- At large text sizes consider “Hosts” when “All hosts” would truncate. Preserve the attention count and chevron.

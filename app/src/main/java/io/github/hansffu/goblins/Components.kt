@@ -117,8 +117,9 @@ internal fun Panel(color: Color = panel, content: @Composable ColumnScope.() -> 
 
 @Composable
 internal fun Link(onClick: () -> Unit, background: Color = Color.Transparent,
+                  actionLabel: String? = null, modifier: Modifier = Modifier,
                   content: @Composable RowScope.() -> Unit) {
-    Row(Modifier.fillMaxWidth().background(background).clickable(role = Role.Button, onClick = onClick)
+    Row(modifier.fillMaxWidth().background(background).clickable(role = Role.Button, onClickLabel = actionLabel, onClick = onClick)
         .heightIn(min = 56.dp).padding(horizontal = 13.dp, vertical = 9.dp),
         horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {
         content()

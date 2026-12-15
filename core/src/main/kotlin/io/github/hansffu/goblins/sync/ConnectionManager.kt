@@ -169,6 +169,7 @@ class ConnectionManager(
 
             suspend fun install(snapshot: StateSnapshot) {
                 fun id(remote: String) = ItemId(entry.id, remote)
+                val memberCounts = snapshot.raids.associate { it.id to it.members.size }
                 val goblins = snapshot.sessions.filter { it.state == SessionState.RUNNING }.map { row ->
                     val activity = if (row.integration == null) null else when (row.agentState) {
                         AgentState.IDLE -> Activity.IDLE
@@ -176,10 +177,10 @@ class ConnectionManager(
                         AgentState.WAITING_INPUT, AgentState.WAITING_APPROVAL -> Activity.WAITING
                         AgentState.UNKNOWN -> Activity.UNKNOWN
                     }
-                    Goblin(id(row.id), row.agentName, row.configuration, activity,
+                    Goblin(id(row.id), row.agentName, row.name, activity,
                         (row.checkout ?: row.cwd)?.let(::id),
-                        row.raid?.let { Raid(id(it.id), it.name, it.paused) },
-                        row.raid?.role, row.raid?.owner == row.id)
+                        row.raid?.let { Raid(id(it.id), it.name, it.paused, memberCounts[it.id]) },
+                        row.raid?.role, row.raid?.owner == row.id, hasCheckout = row.checkout != null)
                 }
                 val requests = snapshot.permissions.map {
                     val kind = when (it.kind) {
@@ -301,7 +302,7 @@ private suspend fun HostClient.conversations(entry: String): List<Conversation> 
             call(Host.MessagesList, MessageListParams(thread.id, after)).let { it.messages to it.cursor }
         }
         Conversation(id(thread.id), id(thread.session), thread.status.wire,
-            messages.map { Message(id(it.id), it.body, it.sender == "host") }, thread.subject)
+            messages.map { Message(id(it.id), it.body, it.sender == "host") }, thread.subject, thread.unread > 0uL)
     }
 }
 

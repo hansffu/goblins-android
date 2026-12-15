@@ -27,6 +27,7 @@ class HostOverview(val entry: ServerEntry, val connection: Connection) {
 }
 
 class Overview(entries: List<ServerEntry>, connections: Map<String, Connection>) {
+    val home by lazy { Home(this) }
     val hosts = entries.map { HostOverview(it, connections.getValue(it.id)) }
     val attention = hosts.count { it.needsAttention }
     val connected = hosts.filter { it.live != null }

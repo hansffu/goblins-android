@@ -49,30 +49,30 @@ class FakeServer(private val clock: () -> ULong = { 1uL }) {
             null, if (desktop) "s1" else null, !desktop)
         fun member(n: Int, name: String, role: String?, activity: AgentState, project: String,
                    config: String = "codex") = base.sessions.single().copy(
-            id = "s$n", name = name, agentName = name, configuration = config,
-            integration = config.takeUnless { it == "shell" }, agentState = activity,
+            id = "s$n", name = config, agentName = name, configuration = "/manifest/$config.json",
+            integration = config.takeUnless { it == "bash" }, agentState = activity,
+            agentStateSince = 1uL,
+            checkout = if (config == "bash") null else "/work/$project",
             cwd = "/work/$project", raid = role?.let { raid.copy(role = it) },
         )
         val rows = if (desktop) listOf(
             member(1, "lead", "coordinator", AgentState.WORKING, "goblins"),
-            member(2, "api-refactor", "backend", AgentState.WAITING_INPUT, "goblins"),
-            member(3, "test-runner", "qa", AgentState.WORKING, "goblins"),
+            member(2, "api-refactor", "backend", AgentState.WAITING_INPUT, "goblins").copy(
+                cwd = "/trees/goblins/api", worktree = WireWorktree("api", "/trees/goblins/api")),
+            member(3, "test-runner", "qa", AgentState.WORKING, "goblins").copy(
+                cwd = "/trees/goblins/tests", worktree = WireWorktree("tests", "/trees/goblins/tests")),
             member(4, "docs-writer", "docs", AgentState.IDLE, "goblins-docs"),
-            member(5, "shell", null, AgentState.UNKNOWN, "scratch", "shell"),
+            member(5, "shell", null, AgentState.UNKNOWN, "scratch", "bash"),
         ) else listOf(
             member(1, "lead", "ui", AgentState.UNKNOWN, "web", "review-bot"),
             member(2, "frontend", "design", AgentState.WAITING_APPROVAL, "web"),
         )
-        val members = rows.filter { it.raid != null }.map {
-            RaidMemberRecord(it.id, it.agentName, it.name, it.raid?.role, "running", it.agentState,
-                null, raid.owner == it.id, null, it.options)
-        }
         fun request(n: Int, kind: PermissionRecordKind) = PermissionRecord(kind, "p$n",
             rows[n-1].id, rows[n-1].agentName, "", "", "", "pending", null, null, null, createdAt = clock())
         val requests = if (desktop) listOf(request(3, PermissionRecordKind.PACKAGE))
             else listOf(request(2, PermissionRecordKind.HOST_COMMAND))
         overview = base.copy(sessions = rows, permissions = requests,
-            raids = listOf(RaidRecord(raid.id, raid.name, raid.owner, null, raid.paused, 1uL, members)))
+            raids = listOf(RaidRecord(raid.id, raid.name, raid.owner, null, raid.paused, 1uL, rows.members())))
         fun thread(n: Int, subject: String, waiting: Boolean = true) {
             val row = rows[n-1]
             val seq = (messages.size + 1).toULong()
@@ -97,6 +97,31 @@ class FakeServer(private val clock: () -> ULong = { 1uL }) {
         }
     }
 
+    private fun List<HostSession>.members() = filter { it.raid != null }.map {
+        RaidMemberRecord(it.id, it.agentName, it.name, it.raid?.role, "running", it.agentState,
+            null, it.raid?.owner == it.id, null, it.options)
+    }
+
+    fun seedEmpty() {
+        overview = Codecs.StateSnapshotCodec.read(Json.parseToJsonElement(baseSnapshot()))
+            .copy(sessions = emptyList())
+    }
+
+    /** A second Client stops the writer, moves QA out and starts a new Member. */
+    @Synchronized fun changeDesktop() {
+        val before = checkNotNull(overview)
+        val raid = before.raids.single()
+        val rows = before.sessions.map {
+            when (it.id) {
+                "s1" -> it.copy(agentState = AgentState.IDLE)
+                "s3" -> it.copy(raid = null)
+                "s4" -> it.copy(state = SessionState.STOPPED, raid = null)
+                else -> it
+            }
+        } + before.sessions[1].copy(id = "s6", agentName = "newcomer", agentState = AgentState.WORKING)
+        overview = before.copy(sessions = rows, raids = listOf(raid.copy(members = rows.members())))
+        notifyPeers()
+    }
 
     @Synchronized fun releaseReply() {
         val reply = checkNotNull(delayed)
@@ -137,7 +162,7 @@ class FakeServer(private val clock: () -> ULong = { 1uL }) {
         if (invalidSnapshot) return "{}"
         val padding = if (oversized) "x".repeat(1048576) else ""
         return """{"instance":"i$instance","sessions":[{
-            "id":"$session","agent_name":"lead","name":"lead","description":"$padding",
+            "id":"$session","agent_name":"lead","name":"default","description":"$padding",
             "configuration":"default","integration":null,"terminal":"","attach":"",
             "docker_enabled":false,"pty_eof":false,"terminal_complete":false,"terminal_interrupted":false,
             "terminal_attached":false,"terminal_detached":false,"scope":null,"dev_shell":null,

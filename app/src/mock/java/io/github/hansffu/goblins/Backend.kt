@@ -33,6 +33,7 @@ internal class Backend {
                     "hansf-desktop" -> seedOverview(true)
                     "hetzner-1" -> seedOverview(false)
                     "newer" -> api = 2
+                    "empty" -> seedEmpty()
                 }
             }
         }.connect()

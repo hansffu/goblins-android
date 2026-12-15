@@ -16,7 +16,7 @@ class BackendTest {
             assertEquals(5, state.waiting.size)
             assertEquals(2, state.goblins.filter { it.agentName == "lead" }.map { it.id }.distinct().size)
             assertEquals(Activity.UNKNOWN, state.goblins.single { it.configuration == "review-bot" }.activity)
-            assertNull(state.goblins.single { it.configuration == "shell" }.activity)
+            assertNull(state.goblins.single { it.configuration == "bash" }.activity)
         }
     }
 }

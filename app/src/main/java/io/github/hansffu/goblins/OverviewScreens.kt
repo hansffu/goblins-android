@@ -10,14 +10,50 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.hansffu.goblins.domain.*
 
 @Composable
-internal fun ShellUi.HomeScreen(showInbox: () -> Unit) = Page {
+internal fun ShellUi.HomeScreen(showInbox: () -> Unit) {
+    // Keep the original routes and layout through scrolling, multi-touch and tap
+    // dispatch. The destination still checks IDs against the latest live state.
+    val latest by rememberUpdatedState(state)
+    var held by remember { mutableStateOf<Overview?>(null) }
+    Box(Modifier.fillMaxSize().pointerInput(Unit) {
+        try {
+            awaitPointerEventScope {
+                while (true) {
+                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                    if (event.changes.any { it.pressed }) {
+                        if (held == null) held = latest
+                    } else held = null
+                }
+            }
+        } finally {
+            held = null
+        }
+    }) {
+        ShellUi(held ?: state, open, back).HomeContent(showInbox)
+    }
+}
+
+@Composable
+private fun ShellUi.HomeContent(showInbox: () -> Unit) = Page {
     if (state.hosts.isEmpty()) {
         Heading("Goblins")
         NoHosts()
@@ -29,8 +65,12 @@ internal fun ShellUi.HomeScreen(showInbox: () -> Unit) = Page {
                 .clickable(role = Role.Button) { open(Hosts) }.heightIn(min = 48.dp)
                 .padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                Dot(if (state.connected.isEmpty()) muted else lime)
-                Text("All hosts", fontSize = 14.sp)
+                Dot(when {
+                    state.attention > 0 -> amber
+                    state.connected.size == state.hosts.size -> lime
+                    else -> muted
+                })
+                Label("All hosts", size = 14, modifier = Modifier.weight(1f, fill = false))
                 state.attentionLabel()?.let { Text("· $it", color = amber, fontSize = 14.sp) }
                 Chevron()
             }
@@ -51,54 +91,114 @@ internal fun ShellUi.HomeScreen(showInbox: () -> Unit) = Page {
             }
         }
     }
-    if (state.connected.isEmpty()) NoConnection()
+    if (state.connected.isEmpty()) NoConnection(home = true)
     else if (state.goblins.isEmpty()) {
         Text("No Goblins running on ${state.hostNames()}")
         Action("Start work") { open(Projects()) }
     }
     if (state.refreshing) Text("Updating Inbox…", color = muted)
-    val groups = state.goblins.groupBy { it.raid }
-    groups.forEach { (raid, members) ->
-        if (raid != null) Panel {
-            Link({ open(RaidPage(raid.id.entry, state.instance(raid.id), raid.id.remote)) }, raised) {
-                Icon(androidx.compose.ui.res.painterResource(R.drawable.members), null, tint = if (raid.paused) amber else lime)
+    for (section in state.home.raids) {
+        val raid = section.raid
+        Panel {
+            Link({ open(RaidPage(raid.id.entry, state.instance(raid.id), raid.id.remote)) }, raised,
+                "Manage Raid", Modifier.semantics { heading() }) {
+                Icon(androidx.compose.ui.res.painterResource(R.drawable.members), null,
+                    tint = if (raid.paused) amber else lime)
                 Column(Modifier.weight(1f)) {
-                    Label(raid.name, bold = true)
-                    Label("${state.host(raid.id).entry.label} · ${members.size} " +
-                        if (members.size == 1) "member" else "members", muted, 12)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Label(raid.name, bold = true, modifier = Modifier.align(Alignment.CenterVertically))
+                        if (raid.paused) Tag("Paused", amber, goldTint)
+                    }
+                    val count = if (section.members == 1) "1 member" else "${section.members} members"
+                    if (LocalDensity.current.fontScale > 1.3f) {
+                        Label(section.host.label, muted, 12)
+                        Label(count, muted, 12)
+                    } else Row {
+                        Label(section.host.label, muted, 12, modifier = Modifier.weight(1f, fill = false))
+                        Label("· $count", muted, 12, modifier = Modifier.padding(start = 4.dp))
+                    }
                 }
-                if (raid.paused) Tag("Paused", amber, goldTint)
-                else Label("Manage", lime, 13)
+                Label("Manage", lime, 13)
             }
-            members.groupBy { it.project }.forEach { (project, rows) ->
-                project?.let { Label(it.projectName.uppercase(), muted, 11, true, Modifier.padding(start = 44.dp, top = 10.dp, bottom = 5.dp)) }
-                rows.forEach { GoblinRow(it) }
-            }
+            ProjectRows(section.projects, inRaid = true)
         }
     }
-    groups[null]?.let { rows ->
-        Panel {
-            Label("Not in a Raid", muted, 14, true, Modifier.padding(14.dp))
-            rows.forEach { GoblinRow(it, showContext = true) }
-        }
+    if (state.home.independent.isNotEmpty()) Column(Modifier.fillMaxWidth()
+        .clip(RoundedCornerShape(20.dp)).background(panel).drawBehind {
+            val dash = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx()))
+            drawRoundRect(line, cornerRadius = CornerRadius(20.dp.toPx()), style = Stroke(2.dp.toPx(), pathEffect = dash))
+        }) {
+        Label("Not in a Raid", muted, 14, true, Modifier.semantics { heading() }
+            .padding(start = 14.dp, end = 14.dp, top = 12.dp))
+        ProjectRows(state.home.independent, inRaid = false)
     }
 }
 
 @Composable
-private fun ShellUi.GoblinRow(goblin: Goblin, showContext: Boolean = false) {
-    val waiting = state.waiting.filter { it.goblin.id == goblin.id }
+private fun ShellUi.ProjectRows(projects: List<HomeProject>, inRaid: Boolean) {
+    val collisions = projects.groupBy { it.host.id to it.path?.projectName?.uppercase() }
+    for (project in projects) {
+        val path = project.path
+        val short = inRaid && path != null && project.rows.any { it.goblin.hasCheckout } &&
+            collisions.getValue(project.host.id to path.projectName.uppercase()).size == 1
+        val inset = when {
+            !inRaid -> 14.dp
+            LocalDensity.current.fontScale > 1.3f -> 31.dp
+            else -> 53.dp
+        }
+        FlowRow(Modifier.semantics(mergeDescendants = true) {
+            heading()
+            contentDescription = when {
+                path == null && inRaid -> "Project unavailable"
+                path == null -> "${plain(project.host.label)}, Project unavailable"
+                !inRaid -> "${plain(project.host.label)}, ${plain(path.remote)}"
+                short -> "Project ${plain(path.projectName)}"
+                else -> "Project ${plain(path.remote)}"
+            }
+        }.padding(start = inset, end = 14.dp, top = 9.dp, bottom = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (!inRaid) Label(project.host.label, muted, 12)
+            when {
+                path == null -> Label("Project unavailable", muted, 12)
+                short -> Label(path.projectName.uppercase(), muted, 12, true)
+                else -> Text(plain(path.remote), color = muted, fontSize = 12.sp, lineHeight = 16.sp,
+                    fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
+            }
+        }
+        project.rows.forEach { GoblinRow(it) }
+    }
+}
+
+@Composable
+private fun ShellUi.GoblinRow(row: HomeRow) {
+    val goblin = row.goblin
+    val large = LocalDensity.current.fontScale > 1.3f
     HorizontalDivider()
-    Link({ open(state.profile(goblin.id)) }) {
-        if (!showContext) Spacer(Modifier.width(13.dp))
-        if (goblin.activity != null) Dot(goblin.activity.tint)
+    Link({ open(state.profile(goblin.id)) }, actionLabel = "Open Goblin") {
+        if (goblin.raid != null && !large) Spacer(Modifier.width(13.dp))
+        goblin.activity?.let {
+            val inset = with(LocalDensity.current) { (19.sp.toDp() - 9.dp) / 2 }
+            Box(Modifier.align(Alignment.Top).padding(top = inset)) { Dot(it.tint) }
+        }
         Column(Modifier.weight(1f)) {
             Label(goblin.agentName, bold = true)
-            Label(if (showContext) goblin.context(state.host(goblin.id).entry.label)
-                else goblin.role ?: goblin.configuration, muted, 12)
-            if (waiting.isNotEmpty()) Label(waiting.map { if (it.request != null) "Host request" else "Conversation" }
-                .distinct().joinToString(" · "), amber, 12)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Label(if (goblin.raid == null) goblin.configuration else goblin.role ?: "No role", muted, 12)
+                for (kind in listOfNotNull("Question".takeIf { row.question }, "Host request".takeIf { row.request })) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Icon(Icons.Default.Info, null, Modifier.size(13.dp), tint = amber)
+                        Label(kind, amber, 12, true)
+                    }
+                }
+                if (row.unread) Row(verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Box(Modifier.size(5.dp).background(palette.onSurface, CircleShape))
+                    Label("Unread", size = 12, bold = true)
+                }
+            }
+            if (large) ActivityLabel(goblin.activity)
         }
-        ActivityLabel(goblin.activity)
+        if (!large) ActivityLabel(goblin.activity)
     }
 }
 
@@ -109,7 +209,10 @@ internal fun Overview.attentionLabel(): String? = when {
     else -> "$attention need attention"
 }
 
-private fun Overview.hostNames() = connected.joinToString { plain(it.entry.label) }
+private fun Overview.hostNames(): String {
+    val names = connected.map { plain(it.entry.label) }
+    return if (names.size < 2) names.joinToString() else names.dropLast(1).joinToString() + " and " + names.last()
+}
 
 @Composable
 private fun ShellUi.NoHosts() {
@@ -118,12 +221,15 @@ private fun ShellUi.NoHosts() {
 }
 
 @Composable
-private fun ShellUi.NoConnection() {
-    if (state.hosts.any { it.connection is Connection.Connecting && !it.needsAttention })
-        Text("Connecting to your Hosts…")
-    else {
+private fun ShellUi.NoConnection(home: Boolean = false) {
+    if (state.hosts.any { it.connection is Connection.Connecting && !it.needsAttention }) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (home) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+            Text("Connecting to your Hosts…")
+        }
+    } else {
         Text("No Servers connected")
-        Action("Hosts") { open(Hosts) }
+        Action(if (home) "See why on Hosts" else "Hosts") { open(Hosts) }
     }
 }
 

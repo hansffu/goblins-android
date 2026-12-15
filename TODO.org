@@ -55,14 +55,18 @@ Exercise [[./ARCHITECTURE.org::*Connection and state ownership][connection manag
 * DONE 01 Hosts and connection
 [[./specs/01-hosts-and-connection.org][specs/01-hosts-and-connection.org]]
 - UX questions (decided, defaults, open): [[./specs/01-hosts-and-connection.org::*Open questions][Open questions]]
+- Design follow-up from the 00/01 screenshot review :: Show a status word on every Host card, align Manage access and use shared needs-you wording. Give the fingerprint visual priority and a visible mismatch exit. Retest first-attempt visibility, unrestricted-key guidance and saved-entry feedback.
 
-* DRAFT 02 Home: Goblins overview
+* DONE 02 Home: Goblins overview
 [[./specs/02-home.org][specs/02-home.org]]
 - UX questions (decided, defaults, open): [[./specs/02-home.org::*Open questions][Open questions]]
+- Design follow-up from the 00/01 screenshot review :: Use Question and Host request markers and coordinate their colors with Inbox.
+- Server follow-up :: Expose Goblin start time and last observed activity in the Host schema. Once available, update the pinned bindings and add elapsed times and the quiet marker per spec 02. Keep them hidden when the Server lacks this evidence.
 
 * DRAFT 03 Inbox
 [[./specs/03-inbox.org][specs/03-inbox.org]]
 - UX questions (decided, defaults, open): [[./specs/03-inbox.org::*Open questions][Open questions]]
+- Design follow-up from the 00/01 screenshot review :: Use amber for both needs-you kinds to match Home and reserve blue for Host chips. Review context truncation at double text size. Keep Host and Raid visible, use a consistent ellipsis and avoid excessive gaps.
 
 * DRAFT 04 Goblin and conversations
 [[./specs/04-goblin-and-conversations.org][specs/04-goblin-and-conversations.org]]
@@ -79,6 +83,7 @@ Exercise [[./ARCHITECTURE.org::*Connection and state ownership][connection manag
 * DRAFT 07 Raids
 [[./specs/07-raids.org][specs/07-raids.org]]
 - UX questions (decided, defaults, open): [[./specs/07-raids.org::*Open questions][Open questions]]
+- Design follow-up from the 00/01 screenshot review :: Show role and activity in words on member rows. Avoid repeating header context where redundant and check long names beside the Owner badge at double text size.
 
 * DRAFT 08 Start work
 [[./specs/08-start-work.org][specs/08-start-work.org]]

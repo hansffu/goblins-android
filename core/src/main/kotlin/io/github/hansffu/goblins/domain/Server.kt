@@ -26,7 +26,7 @@ data class Contact(val time: Long, val goblins: Int, val waiting: Int?)
 class ConnectionFailure(val state: Connection) : java.io.IOException()
 data class ItemId(val entry: String, val remote: String)
 enum class Activity { WORKING, WAITING, IDLE, UNKNOWN }
-data class Raid(val id: ItemId, val name: String, val paused: Boolean)
+data class Raid(val id: ItemId, val name: String, val paused: Boolean, val memberCount: Int? = null)
 data class Goblin(
     val id: ItemId,
     val agentName: String,
@@ -37,11 +37,12 @@ data class Goblin(
     val role: String?,
     val owner: Boolean,
     val branch: String? = null,
+    val hasCheckout: Boolean = false,
 )
 data class HostRequest(val id: ItemId, val goblin: ItemId, val state: String, val kind: RequestKind)
 enum class RequestKind { PACKAGE, DOCKER, DEV_SHELL, HOST_COMMAND, PORT, RAID_OWNER }
 data class Message(val id: ItemId, val body: String, val fromHuman: Boolean)
-data class Conversation(val id: ItemId, val goblin: ItemId, val status: String, val messages: List<Message>, val subject: String)
+data class Conversation(val id: ItemId, val goblin: ItemId, val status: String, val messages: List<Message>, val subject: String, val unread: Boolean = false)
 
 enum class Incompatibility { HANDSHAKE, SUBSCRIPTION, INVALID_SNAPSHOT, FRAME_LIMIT, INVALID_RESULT }
 
