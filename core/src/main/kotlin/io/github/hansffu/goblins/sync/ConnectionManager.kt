@@ -148,6 +148,27 @@ class ConnectionManager(
                 publish(entry.id, Connection.Incompatible(Incompatibility.SUBSCRIPTION))
                 return@use
             }
+            val activity = Channel<Unit>(Channel.CONFLATED)
+            launch {
+                val instance = client.initialization.instance
+                val log = RaidLog(entry.id, instance)
+                for (request in activity) {
+                    val history = try {
+                        log.refresh(client)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        // A malformed optional history page must not cancel state.subscribe.
+                        log.snapshot(failed = true)
+                    }
+                    synchronized(this@ConnectionManager) {
+                        ensureActive()
+                        val current = states.value[entry.id] as? Connection.Live
+                        if (clients[entry.id] === client && current?.instance == instance)
+                            states.update { it + (entry.id to current.copy(history = history)) }
+                    }
+                }
+            }
             val refresh = Channel<ULong>(Channel.CONFLATED)
             var revision: ULong? = null
             launch {
@@ -184,7 +205,8 @@ class ConnectionManager(
                     return Goblin(id(row.id), row.agentName, row.name, activity,
                         (row.checkout ?: row.cwd)?.let(::id),
                         row.raid?.let { Raid(id(it.id), it.name, it.paused, memberCounts[it.id]) },
-                        row.raid?.role, row.raid?.owner == row.id, hasCheckout = row.checkout != null, scope = row.scope)
+                        row.raid?.role, row.raid?.owner == row.id, hasCheckout = row.checkout != null, scope = row.scope,
+                        createdBy = row.createdBy?.id?.let(::id), creatorName = row.createdBy?.agentName)
                 }
                 val goblins = running.map { it.asGoblin() }
                 val readOnly = inactive.map { row ->
@@ -208,11 +230,15 @@ class ConnectionManager(
                         else if (prior.approved != null) request.copy(decidedAt = prior.decidedAt)
                         else request.copy(decidedAt = prior.decidedAt ?: System.currentTimeMillis())
                     }
-                    val live = Connection.Live(snapshot.instance, goblins, dated, old?.conversations.orEmpty(), freshness, readOnly)
+                    val rosters = snapshot.raids.map { it.roster(entry.id, snapshot.instance) }
+                    val refreshHistory = changed || old?.rosters != rosters
+                    val live = Connection.Live(snapshot.instance, goblins, dated, old?.conversations.orEmpty(),
+                        freshness, readOnly, rosters, old?.history)
                     clients[entry.id] = client
                     states.update { it + (entry.id to live) }
                     remember(live)
                     if (changed) refresh.trySend(snapshot.messaging.revision)
+                    if (refreshHistory && rosters.isNotEmpty()) activity.trySend(Unit)
                 }
                 // A terminal request settles the risk of applying another decision.
                 // Missing records and pending requests prove nothing.
@@ -331,6 +357,14 @@ class ConnectionManager(
         check(reply.id == thread.id.remote && reply.session == target.goblin.remote && reply.status == status)
         thread.id
     }
+
+    suspend fun changeRaid(expected: Roster, action: RaidAction): String = scope.async {
+        val entry = expected.raid.id.entry
+        val client = clients[entry] ?: return@async "Host disconnected. Nothing was sent."
+        RaidChanges(client, actions, expected) {
+            (states.value[entry] as? Connection.Live)?.takeIf { clients[entry] === client }
+        }.applyChange(action)
+    }.await()
 
     suspend fun stop(target: Destination): Outcome = mutate(target) { client, before ->
         val reply = client.call(Host.SessionsStop, SessionSelectorParams(target.goblin.remote), before)

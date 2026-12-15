@@ -326,7 +326,7 @@ internal fun ShellUi.ConversationScreen(route: ThreadPage, model: ConversationMo
     }
 }
 
-private fun Send.matches(route: ThreadPage) = decision == null && goblin == ItemId(route.entry, route.goblin) &&
+private fun Send.matches(route: ThreadPage) = !raidOperation && decision == null && goblin == ItemId(route.entry, route.goblin) &&
     target.orEmpty() == route.thread && (instance == null || instance == route.instance)
 
 @Composable

@@ -107,7 +107,7 @@ private fun ShellUi.HomeContent(showInbox: () -> Unit) = Page {
                 Column(Modifier.weight(1f)) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Label(raid.name, bold = true, modifier = Modifier.align(Alignment.CenterVertically))
-                        if (raid.paused) Tag("Paused", amber, goldTint)
+                        if (raid.paused) RaidTag(R.drawable.paused, "Paused", amber, goldTint)
                     }
                     val count = if (section.members == 1) "1 member" else "${section.members} members"
                     if (LocalDensity.current.fontScale > 1.3f) {

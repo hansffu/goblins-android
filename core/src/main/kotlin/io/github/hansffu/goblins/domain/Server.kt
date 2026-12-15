@@ -41,6 +41,8 @@ data class Goblin(
     val hasCheckout: Boolean = false,
     val phase: SessionPhase = SessionPhase.RUNNING,
     val scope: String? = null,
+    val createdBy: ItemId? = null,
+    val creatorName: String? = null,
 )
 // Only context shown in Review or needed to identify the operation belongs here.
 // Activity, Raid size and other incidental session updates must not reset a gesture.
@@ -101,6 +103,8 @@ sealed interface Connection {
         val conversations: List<Conversation>,
         val mailbox: MailboxFreshness,
         val inactive: List<Goblin> = emptyList(),
+        val rosters: List<Roster> = emptyList(),
+        val history: RaidHistory? = null,
     ) : Connection
 }
 

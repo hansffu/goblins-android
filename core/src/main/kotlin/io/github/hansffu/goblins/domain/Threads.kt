@@ -32,5 +32,5 @@ sealed interface Delivery {
 // Two explicit parents distinguish identical short replies to different questions.
 // With either link absent, keep guarding the same body on this target.
 fun Send.blocks(recipient: ItemId, thread: String?, replyTo: String?, text: String): Boolean =
-    decision == null && goblin == recipient && target == thread &&
+    !raidOperation && decision == null && goblin == recipient && target == thread &&
         if (parent != null && replyTo != null) parent == replyTo else body == text

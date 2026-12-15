@@ -68,7 +68,7 @@ private fun ShellUi.ProjectList(items: List<ItemId>, raid: String? = null) {
 internal fun ShellUi.ProjectScreen(route: Projects) = Page("Start work") {
     val projects = state.projects.filter { route.entry == null || it.entry == route.entry }
     if (route.entry != null) {
-        val raid = state.raid(route.entry, route.instance ?: "", route.raid ?: "") ?: return@Page Unavailable()
+        val raid = state.raid(route.entry, route.instance ?: "", route.raid ?: "")?.takeUnless { it.paused } ?: return@Page Unavailable()
         RaidChip(raid.name)
     }
     Heading("Choose a project")
@@ -85,7 +85,7 @@ internal fun ShellUi.SetupScreen(route: Setup) = Page("Start work") {
     HostChip(host.entry.label)
     Label(project.remote, muted)
     route.raid?.let {
-        val raid = state.raid(route.entry, route.instance, it) ?: return@Page Unavailable()
+        val raid = state.raid(route.entry, route.instance, it)?.takeUnless { it.paused } ?: return@Page Unavailable()
         RaidChip(raid.name)
     }
     Label("Configuration", bold = true)

@@ -96,6 +96,7 @@ private fun Shell(state: Overview, store: HostsStore, delivery: Intent?, consume
     var reviewing by remember { mutableStateOf(false) }
     val queue = viewModel { InboxModel(store.manager) }
     val chat = viewModel { ConversationModel(store.manager, store.drafts) }
+    val raids = viewModel { RaidModel(store.manager) }
     var inbox by rememberSaveable { mutableStateOf(false) }
     var openRoot by rememberSaveable { mutableStateOf(false) }
     val target = remember(delivery) { delivery?.item() }
@@ -162,10 +163,10 @@ private fun Shell(state: Overview, store: HostsStore, delivery: Intent?, consume
                                 if (!page.history) ClearVisibleWait(it, page, state, store.notifications)
                                 ui(it).RequestScreen(page, queue)
                             }
-                            composable<RaidPage> { ui(it).RaidScreen(it.toRoute()) }
-                            composable<ActivityPage> { ui(it).RaidActivity(it.toRoute()) }
-                            composable<Member> { ui(it).MemberSheet(it.toRoute()) }
-                            composable<Invite> { ui(it).InviteScreen(it.toRoute()) }
+                            composable<RaidPage> { ui(it).RaidScreen(it.toRoute(), raids) }
+                            composable<ActivityPage> { ui(it).RaidActivity(it.toRoute(), raids) }
+                            composable<Member> { ui(it).MemberSheet(it.toRoute(), raids) }
+                            composable<Invite> { ui(it).InviteScreen(it.toRoute(), raids) }
                             composable<Projects> { ui(it).ProjectScreen(it.toRoute()) }
                             composable<Setup> { ui(it).SetupScreen(it.toRoute()) }
                         }

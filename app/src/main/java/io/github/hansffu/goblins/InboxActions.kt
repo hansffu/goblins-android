@@ -31,7 +31,7 @@ internal interface Operations {
     fun consumeDraft(entry: String, instance: String, goblin: String, thread: String, body: String)
     @Transaction fun dispatch(row: Operation) {
         insert(row)
-        row.instance?.let { consumeDraft(row.entry, it, row.goblin, row.target.orEmpty(), row.body) }
+        row.instance?.takeUnless { row.key.startsWith("raid-") }?.let { consumeDraft(row.entry, it, row.goblin, row.target.orEmpty(), row.body) }
     }
     @Query("DELETE FROM Operation WHERE entry NOT IN (:entries)") fun prune(entries: List<String>)
     @Query("UPDATE Operation SET pending=0, body='', approval=NULL WHERE `key`=:key") fun resolve(key: String)

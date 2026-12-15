@@ -1,7 +1,7 @@
 #+TITLE: 07 Raids
 #+STARTUP: showall
 
-Status: DRAFT. Tracked in [[../TODO.org][TODO.org]].
+Status: DONE. Tracked in [[../TODO.org][TODO.org]].
 
 * Purpose
 
@@ -160,3 +160,39 @@ For the architect:
 2. Whether the Human can Run a Goblin directly into a Raid, and whether it then counts as Invited.
 3. Whether a Role can be cleared once set.
 4. What the Server reports after removing a Member (removed, paused, dissolved), for the outcome message.
+
+* Task 07 implementation decisions
+
+The design review retained the two tabs, inline Role editing on the Member sheet, unavailable candidates with their Raid shown, /Remove from Raid/, and an initially empty Stop Members selection with /Select all/. The Owner badge wraps separately from the Agent name. Roles describe work and confer no access. Invite accepts up to 16 running Goblins from this Server and an optional Role per Goblin. Start a new Goblin opens the project picker with the Server and Raid fixed. Configuration selection, Run and any attribution after Run belong to spec 08.
+
+** Evidence at the pinned Host API
+
+See [[../protocol/schema/upstream-revision][the revision]], [[../protocol/schema/common.json][common.json]], [[../protocol/schema/host.openrpc.json][the Host schema]] and [[https://github.com/hansffu/goblins/blob/115e51ac2b62fd1bc5258846c105e89bf0cc7b46/docs/API.org][API.org at that revision]].
+
+- The subscribed Raid record supplies identity, generation, ownership, pause state and ordered membership. The session supplies project and activity. Home and Goblin use the same subscription. A route carries Server entry, instance and remote IDs. A fresh instance invalidates the old route.
+- The current owner may stop only Members it ran in this Raid as owner. A transfer gives the successor no control over its predecessor’s Created members. The old owner loses that authority. Formation, creation and invitation are independent of current ownership. Match the Member creator ID to the session’s creator ID before displaying the recorded creator name.
+- The Member record lacks a direct invitation flag. Use retained =raid.created.owner= and the last applicable =raid.joined= event for the same Raid and session, with actor =host= and explicit null =created_by=. Exclude the founder. A leave cancels the evidence. Omit uncertain labels on missing or incomplete evidence. A null creator alone proves nothing. The invitation receipt is separate evidence for the immediate action result.
+- Activity uses =communications.list= in sequence order on this Server. Only =message.accepted= with route =raid= and the exact Raid ID enters the feed directly. A =message.replied= follows its completed parent and matching reply link, including chains. Skip orphan replies. Report gaps in the global retained log as possible missing history. Preserve recorded names and filter on session IDs, including departed participants. Activity and its preview use the same plain text data. Human threads remain separate. Each connection advances its own cursor and keeps up to 512 Raid messages. Refreshes keep the visible history while reading new events. An unreadable page leaves the previous messages visible with the incomplete-history notice. Reconnection starts with a fresh cursor.
+- Roles follow the pinned rule =[a-z][a-z0-9-]{0,31}= and cannot be cleared. Invite and setting Roles are distinct writes. Report the invitation even if a later Role change fails. Removal uses the accepted, paused and dissolved fields from =raids.kick=. Dissolution defaults to leaving Members running. The returned stop list records accepted stops, with completion coming from subscription updates.
+
+** Concurrency and recovery
+
+A changed confirmation blocks the original action. /Review changes/ starts a fresh review against the updated roster. It resets the owner choice and selected stops, and restores /Leave them running/ for dissolution. A departed target or unavailable Raid offers only /Close/. When an Agent name is reused, the confirmation distinguishes the previous and replacement session IDs. The replacement does not inherit a selection.
+
+Before dispatch, compare the reviewed roster to =raids.members= and revalidate the subscription inside the serialized write hook. Send exact ID and generation guards for =raids.set_owner= and =raids.destroy=. The [[https://github.com/hansffu/goblins/blob/115e51ac2b62fd1bc5258846c105e89bf0cc7b46/packages/daemon/src/raid.rs][pinned Raid implementation]] increments generation on pause and owner changes. It leaves generation unchanged on Role changes and ordinary joins and departures. A Goblin that joins after the final roster check may therefore be included in a dissolution with stops. The pin has no such guards for =raids.invite=, =raids.set_role=, =raids.kick= or =sessions.stop=. A concurrent change after the last check can still win. In particular an invite by name can create a new Raid if the previous one vanished. An unexpected Raid ID is unconfirmed. Selective stopping uses individual session IDs and each accepted stop can change the roster. A partial result is possible.
+
+Record each dispatched operation in the existing outstanding-action store. A lost reply remains Unconfirmed. Do not replay on reconnect or infer success from absence. The pin has no receipt lookup for these writes. Review the live state before any further action. Creator names, branch and full history may be unavailable. An event gap can also hide the evidence for Invited.
+
+** Manual checks for the Human
+
+- [ ] On a disposable test Server, compare Home, Goblin, Members and Activity with another Client. Repeat with matching names on a second Server. Check Back and TalkBack at normal and double text size on the Galaxy.
+- [ ] Invite two free Goblins, assign existing and new Roles, and check an unavailable candidate. Confirm the preset project picker stays on this Host. Verify attribution with and without retained join evidence.
+- [ ] Transfer ownership to an Invited member, verify the founder and creator labels, then remove the owner. Check the paused banner, owner picker and empty stop selection. Verify partial stops and last-member removal.
+- [ ] Check both dissolution choices with disposable Members. Compare reported results and subsequent running state.
+- [ ] Change membership elsewhere during a confirmation. Check the disabled action and explanation. Disconnect after dispatch, reconnect and verify there is no automatic repeat. Check retained replies, departed names, same-name replacements and missing-history warnings.
+
+** MVP verification
+
+Design approved round 3 with normal and doubled system text on API 36. All ten device checks passed on mock build =a9d1bfc6c250=. Independent review approved the subsequent history, invitation and mock generation fixes. The final JVM run passed 64 core, 16 mock debug and 23 real debug tests. The real debug APK starts with SHA-256 =80352b5a9105=. Live SSH and phone verification remain with the Human.
+
+The Client keeps up to 512 Raid messages per Server. Evicting a message marks history incomplete and hides Invited labels for the rest of that connection, even when join evidence survives.

@@ -119,10 +119,10 @@ class ShellTest {
         tap("Message")
         text("Pool swap + integration tests").assertIsDisplayed()
         back()
-        text("View messages with Members").assertIsDisplayed()
+        text("View messages with Members").performScrollTo().assertIsDisplayed()
         back()
         text("Invite to Raid").performScrollTo().performClick()
-        tap("Start a new Goblin in this Raid")
+        text("Start a new Goblin in this Raid").performScrollTo().performClick()
         tap("goblins-docs")
         text("release-2-4").assertIsDisplayed()
     }

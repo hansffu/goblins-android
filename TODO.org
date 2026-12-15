@@ -81,10 +81,11 @@ Exercise [[./ARCHITECTURE.org::*Connection and state ownership][connection manag
 [[./specs/06-notifications.org][specs/06-notifications.org]]
 - UX questions (decided, defaults, open): [[./specs/06-notifications.org::*Open questions][Open questions]]
 
-* DRAFT 07 Raids
+* DONE 07 Raids
 [[./specs/07-raids.org][specs/07-raids.org]]
 - UX questions (decided, defaults, open): [[./specs/07-raids.org::*Open questions][Open questions]]
 - Design follow-up from the 00/01 screenshot review :: Show role and activity in words on member rows. Avoid repeating header context where redundant and check long names beside the Owner badge at double text size.
+- [ ] At double text size, scale the Paused raid banner’s pause icon to about 1.2 em and centre it vertically on the first line so it remains recognisable.
 
 * DRAFT 08 Start work
 [[./specs/08-start-work.org][specs/08-start-work.org]]

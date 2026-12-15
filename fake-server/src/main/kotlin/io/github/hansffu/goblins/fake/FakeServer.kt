@@ -45,7 +45,8 @@ class FakeServer(private val clock: () -> ULong = { 1uL }) {
     @Synchronized fun refreshActivity(sessionId: String) {
         val data = checkNotNull(overview)
         overview = data.copy(sessions = data.sessions.map {
-            if (it.id == sessionId) it.copy(agentState = AgentState.WORKING) else it
+            if (it.id == sessionId) it.copy(agentState = AgentState.WORKING,
+                integration = it.integration ?: "mock") else it
         })
         notifyPeers()
     }
@@ -85,7 +86,7 @@ class FakeServer(private val clock: () -> ULong = { 1uL }) {
             member(2, "api-refactor", "backend", AgentState.WAITING_INPUT, "goblins").copy(
                 cwd = "/trees/goblins/api", worktree = WireWorktree("api", "/trees/goblins/api")),
             member(3, "test-runner", "qa", AgentState.WORKING, "goblins").copy(
-                cwd = "/trees/goblins/tests", worktree = WireWorktree("tests", "/trees/goblins/tests")),
+                createdBy = CreatedBy("s1", "lead"), cwd = "/trees/goblins/tests", worktree = WireWorktree("tests", "/trees/goblins/tests")),
             member(4, "docs-writer", "docs", AgentState.IDLE, "goblins-docs"),
             member(5, "shell", null, AgentState.UNKNOWN, "scratch", "bash"),
         ) else listOf(
@@ -130,6 +131,7 @@ class FakeServer(private val clock: () -> ULong = { 1uL }) {
             revision++
         }
         if (desktop) {
+            seedActivity(seededAt)
             thread(2, "Pool swap + integration tests")
             thread(4, "Keep the old settings?")
             thread(1, "Release checklist", false)
@@ -142,7 +144,169 @@ class FakeServer(private val clock: () -> ULong = { 1uL }) {
 
     private fun List<HostSession>.members() = filter { it.raid != null }.map {
         RaidMemberRecord(it.id, it.agentName, it.name, it.raid?.role, "running", it.agentState,
-            null, it.raid?.owner == it.id, null, it.options)
+            null, it.raid?.owner == it.id, if (it.id == "s3") "s1" else null, it.options)
+    }
+
+    private val events = mutableListOf<CommunicationsEvent>()
+    val historyCursors = mutableListOf<ULong>()
+    var invalidHistory = false
+    var raidWrites = 0
+        private set
+
+    private fun event(kind: String, data: JsonObject, actor: String = "host") {
+        events += CommunicationsEvent("i$instance", (events.lastOrNull()?.sequence ?: 0uL) + 1uL, clock(), kind, actor, emptyList(), data)
+    }
+
+    private fun joined(raid: String, session: String) = event("raid.joined", buildJsonObject {
+        put("raid", raid); put("session", session); put("created_by", JsonNull); put("role", JsonNull)
+    })
+
+    private fun seedActivity(now: ULong) {
+        event("raid.created", buildJsonObject {
+            put("raid", "r1"); put("name", "release-2-4"); put("owner", "s1")
+        }, "s1")
+        joined("r1", "s4")
+        fun message(n: Int, from: String, to: String, body: String, parent: String? = null) {
+            val rows = checkNotNull(overview).sessions
+            val record = MailboxMessage("a$n", "ac", from, to, rows.first { it.id == from }.agentName,
+                rows.first { it.id == to }.agentName, parent, body, n.toULong(),
+                now.coerceAtLeast(600000uL) - (10 - n).toULong() * 60000uL, MailboxState.QUEUED,
+                0uL, null, kind = Field.Present(ThreadKind.GOBLIN))
+            event(if (parent == null) "message.accepted" else "message.replied", buildJsonObject {
+                put("key", "activity-$n")
+                put("method", if (parent == null) "messages.send" else "messages.reply")
+                putJsonObject("change") {
+                    put("message", Codecs.MailboxMessageCodec.write(record))
+                    if (parent == null) { put("raid", "r1"); put("route", "raid") } else put("completed", parent)
+                }
+            }, from)
+        }
+        message(1, "s1", "s4", "Please check the **release notes**.")
+        message(2, "s2", "s3", "Pool migrated on feat/pg-pool. Please run the suite.")
+        message(3, "s3", "s2", "Tests are running. I’ll send the results here.", "a2")
+    }
+
+    /** Retained events from unrelated routes plus a second reply in the same chain. */
+    @Synchronized fun historyEdges() {
+        val prior = events.last().data.jsonObject["change"]!!.jsonObject
+        val original = Codecs.MailboxMessageCodec.read(prior.getValue("message"))
+        fun add(id: String, route: String?, raid: String?, parent: String?) {
+            val message = original.copy(id = id, sender = original.recipient, recipient = original.sender,
+                senderName = original.recipientName, recipientName = original.senderName,
+                inReplyTo = parent, raidName = Field.Present("release-2-4"))
+            event(if (parent == null) "message.accepted" else "message.replied", buildJsonObject {
+                putJsonObject("change") {
+                    put("message", Codecs.MailboxMessageCodec.write(message))
+                    if (parent != null) put("completed", parent)
+                    else { put("route", route); put("raid", raid) }
+                }
+            }, message.sender)
+        }
+        add("chain", null, null, "a3")
+        add("orphan", null, null, "absent")
+        add("other-raid", "raid", "old-r1", null)
+        add("host", "host", null, null)
+        revision++
+        notifyPeers()
+    }
+
+    @Synchronized fun historyTraffic(count: Int) {
+        repeat(count) { event("operation.completed", buildJsonObject {}) }
+        revision++
+        notifyPeers()
+    }
+
+    @Synchronized fun trimHistory(count: Int) {
+        repeat(count) { events.removeAt(0) }
+        revision++
+        notifyPeers()
+    }
+
+    @Synchronized fun changeDesktopForRaid() {
+        val raid = checkNotNull(overview).raids.first()
+        val data = checkNotNull(overview)
+        val former = data.sessions.single { it.id == "s3" }
+        val replacement = former.copy(id = "s9", createdBy = null)
+        overview = data.copy(sessions = data.sessions.filterNot { it.id == "s3" } + replacement)
+        updateRaid(raid, raid.members.filterNot { it.id == "s3" } + listOf(replacement).members())
+        notifyPeers()
+    }
+
+    @Synchronized fun raidCandidates() {
+        val data = checkNotNull(overview)
+        val free = data.sessions.last()
+        val busy = free.copy(id = "s7", agentName = "frontend",
+            raid = SessionRaid("r2", "web-revamp", "ui", "s7", false))
+        val extra = free.copy(id = "s8", agentName = "release-integration-verification")
+        overview = data.copy(sessions = data.sessions + busy + extra,
+            raids = data.raids + RaidRecord("r2", "web-revamp", "s7", null, false, 1uL, listOf(busy).members()))
+        notifyPeers()
+    }
+
+    private fun updateRaid(old: RaidRecord, members: List<RaidMemberRecord>, owner: String? = old.owner,
+        stopped: Set<String> = emptySet()): RaidRecord {
+        val data = checkNotNull(overview)
+        val next = old.copy(owner = owner, paused = owner == null,
+            formerOwner = if (owner == null) old.owner ?: old.formerOwner else null,
+            generation = if (owner == old.owner) old.generation else old.generation + 1uL, members = members.map { it.copy(owner = it.id == owner) })
+        val rows = data.sessions.map { row ->
+            val current = members.find { it.id == row.id }
+            val membership = when {
+                current != null -> SessionRaid(old.id, old.name, current.role, owner, next.paused)
+                row.raid?.id == old.id -> null
+                else -> row.raid
+            }
+            row.copy(raid = membership, state = if (row.id in stopped) SessionState.STOPPED else row.state)
+        }
+        overview = data.copy(sessions = rows, raids = data.raids.mapNotNull {
+            if (it.id == old.id) next.takeIf { members.isNotEmpty() } else it
+        })
+        return next
+    }
+
+    private fun raidRpc(method: String, params: JsonObject): JsonElement? {
+        val data = overview ?: return null
+        val raid = data.raids.singleOrNull { it.name == params.text("raid") } ?: return null
+        if (method == "raids.members") return Codecs.RaidRecordCodec.write(raid)
+        if ("id" in params && params.text("id") != raid.id ||
+            "generation" in params && params.text("generation").toULong() != raid.generation) return null
+        val members = raid.members
+        val target = members.singleOrNull { it.id == params["session"]?.jsonPrimitive?.content }
+        raidWrites++
+        val result = when (method) {
+            "raids.invite" -> {
+                val ids = Codecs.RaidInviteParamsCodec.read(params).sessions
+                val added = ids.map { id ->
+                    val row = data.sessions.singleOrNull { it.id == id && it.raid == null &&
+                        it.state == SessionState.RUNNING } ?: return null
+                    RaidMemberRecord(id, row.agentName, row.name, null, "running", row.agentState,
+                        null, false, null, row.options)
+                }
+                ids.forEach { joined(raid.id, it) }
+                updateRaid(raid, members + added)
+            }
+            "raids.set_role" -> {
+                target ?: return null
+                updateRaid(raid, members.map { if (it == target) it.copy(role = params.text("role")) else it })
+            }
+            "raids.set_owner" -> updateRaid(raid, members, target?.id ?: return null)
+            "raids.kick" -> {
+                target ?: return null
+                event("raid.left", buildJsonObject {
+                    put("raid", raid.id); put("session", target.id); put("reason", "kicked")
+                })
+                val next = updateRaid(raid, members - target, raid.owner.takeUnless { it == target.id })
+                return Codecs.RaidChangeResultCodec.write(RaidChangeResult(true, next.members.isEmpty(),
+                    next.members.isNotEmpty() && next.paused))
+            }
+            "raids.destroy" -> {
+                val stops = if (params.text("stop_members").toBoolean()) members.map { it.id } else emptyList()
+                updateRaid(raid, emptyList(), stopped = stops.toSet())
+                return Codecs.RaidDestroyResultCodec.write(RaidDestroyResult(true, stops))
+            }
+            else -> return null
+        }
+        return Codecs.RaidRecordCodec.write(result)
     }
 
     fun seedEmpty() {
@@ -366,6 +530,25 @@ class FakeServer(private val clock: () -> ULong = { 1uL }) {
                     subscribed = true
                     state()
                 }
+                "communications.list" -> {
+                    historyCursors.add(params.after())
+                    if (invalidHistory) return emit("""{"jsonrpc":"2.0","id":$id,"result":{"events":[{}]}}""")
+                    val page = events.filter { it.sequence > params.after() }.take(2)
+                    Codecs.CommunicationsPageResultCodec.write(CommunicationsPageResult(page,
+                        page.lastOrNull()?.sequence ?: params.after(), null, events.lastOrNull()?.sequence ?: 0uL,
+                        events.firstOrNull()?.sequence ?: 0uL))
+                }
+                "raids.members", "raids.invite", "raids.destroy", "raids.kick", "raids.set_owner", "raids.set_role" -> {
+                    val result = raidRpc(method, params) ?: return reject(-32009)
+                    if (method != "raids.members") {
+                        notifyPeers()
+                        if (dropNextReply) {
+                            dropNextReply = false
+                            return close()
+                        }
+                    }
+                    result
+                }
                 "threads.list" -> {
                     lists++
                     if (disconnectOnList) return close()
@@ -426,7 +609,10 @@ class FakeServer(private val clock: () -> ULong = { 1uL }) {
                     val target = data.sessions.singleOrNull { it.id == params.text("session") } ?: return reject()
                     if (refuseStop) return reject(-32009)
                     val phase = if (holdStopping) SessionState.STOPPING else SessionState.STOPPED
-                    overview = data.copy(sessions = data.sessions.map {
+                    val raid = data.raids.find { it.id == target.raid?.id }
+                    if (raid != null && !holdStopping) updateRaid(raid, raid.members.filterNot { it.id == target.id },
+                        raid.owner.takeUnless { it == target.id }, setOf(target.id))
+                    else overview = data.copy(sessions = data.sessions.map {
                         if (it == target) it.copy(state = phase) else it
                     })
                     notifyPeers()
@@ -462,7 +648,7 @@ class FakeServer(private val clock: () -> ULong = { 1uL }) {
                 else -> return reject()
             }
             val reply = """{"jsonrpc":"2.0","id":$id,"result":$result}"""
-            if (method == delayNext && params.after() == 0uL) {
+            if (method == delayNext && (params.after() == 0uL || method == "communications.list")) {
                 delayNext = null
                 check(delayed == null)
                 delayed = { if (this in peers) emit(reply) }
