@@ -13,7 +13,7 @@ class GeneratorTests(unittest.TestCase):
     def test_deterministic_host_surface(self):
         source = self.generator.generate()
         self.assertEqual(source, Generator(self.directory).generate())
-        self.assertEqual(source.count(" = Method("), 54)
+        self.assertEqual(source.count(" = Method("), 55)
         self.assertEqual(source.count(" = Notification("), 2)
         self.assertIn('Method("initialize", Codecs.InitializeParamsCodec, Codecs.InitializeResultCodec)', source)
         self.assertIn('Notification("state.changed", Codecs.StateChangedParamsCodec)', source)

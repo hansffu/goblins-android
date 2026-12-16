@@ -55,12 +55,23 @@ internal fun SetupScreen(
         }
         return
     }
-    val choices = live?.let {
+    var refresh by remember { mutableIntStateOf(0) }
+    var catalog by remember(live?.connectionId, refresh) { mutableStateOf<Configurations?>(null) }
+    LaunchedEffect(live?.connectionId, refresh) {
+        if (live != null) catalog = model.configurations(route)
+    }
+    val seen = live?.let {
         (it.goblins + it.inactive).asReversed().sortedByDescending { g -> g.project == project }
             .mapNotNull { g -> g.launch?.takeIf(Configuration::valid) }.distinct()
     }.orEmpty()
+    val available = catalog as? Configurations.Available
+    val choices = if (catalog == Configurations.Unsupported) seen.map { it.copy(seen = true) }
+        else available?.choices.orEmpty()
     LaunchedEffect(choices) {
-        if (ui.selected == null) model.select(choices.firstOrNull())
+        if (ui.selected == null) {
+            val preferred = seen.firstNotNullOfOrNull { past -> choices.find { it.name == past.name } }
+            model.select(preferred ?: choices.firstOrNull())
+        }
     }
     val config = ui.selected
     val choice = ui.raidChoice
@@ -77,11 +88,16 @@ internal fun SetupScreen(
         raid?.paused == true -> "This Raid is paused. Pick a new owner first."
         !project.remote.startsWith("/") || safeLine(project.remote) != project.remote -> "Project path unavailable."
         ui.message.toByteArray().size > 8192 -> "Shorten your message to 8 KiB or less."
+        catalog == null -> "Checking Configurations…"
+        config?.matches(catalog) == false ->
+            "Configuration changed or unavailable. Choose again."
+        work == null && catalog == Configurations.Unavailable -> "Configurations unavailable. Open Change to retry or enter one."
+        work == null && available != null && choices.isEmpty() -> "No Configurations in this manifest. Open Change to enter one."
         work == null -> "Choose a Configuration."
         pending.values.any(work::matches) -> "Waiting to confirm the last Run."
         else -> null
     }
-    SetupForm(back, route, host, project, ui, choices, roster, rosters, work, reason,
+    SetupForm(back, route, host, project, ui, choices, roster, rosters, work, reason, catalog, { refresh++ },
         onMessage = model::message, onSelect = model::select, onRaid = model::chooseRaid,
         onRole = model::role, onRaidPage = onRaidPage, submit = model::submit)
 }
@@ -148,6 +164,7 @@ private fun SetupForm(
     back: () -> Unit,
     route: Setup, host: HostOverview?, project: ItemId, ui: SetupState, choices: List<Configuration>,
     roster: Roster?, rosters: List<Roster>, work: RunWork?, reason: String?,
+    catalog: Configurations?, refresh: () -> Unit,
     onMessage: (String) -> Unit, onSelect: (Configuration) -> Unit, onRaid: (RaidChoice) -> Unit,
     onRole: (String?) -> Unit, onRaidPage: (RaidPage) -> Unit, submit: (RunWork, String) -> Unit,
 ) {
@@ -187,7 +204,7 @@ private fun SetupForm(
             enabled = !ui.busy, minLines = 3, maxLines = 7, label = { Text("First message (optional)") },
             placeholder = { Text("What should it do?") })
         Panel {
-            Link({ if (!ui.busy) editing = true }) {
+            Link({ if (!ui.busy) { refresh(); editing = true } }) {
                 Column(Modifier.weight(1f)) {
                     Text("Configuration", fontWeight = FontWeight.Bold)
                     Text(config?.summary ?: "Choose a Configuration", color = muted)
@@ -197,7 +214,7 @@ private fun SetupForm(
         }
         SetupRaid(ui, onRaid, onRole, route.raid != null, roster, rosters, project.projectName)
     }
-    if (editing) ConfigurationSheet(choices, config, { editing = false }) {
+    if (editing) ConfigurationSheet(catalog, choices, config, { editing = false }) {
         onSelect(it)
         editing = false
     }
@@ -205,24 +222,38 @@ private fun SetupForm(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ConfigurationSheet(choices: List<Configuration>, current: Configuration?,
+private fun ConfigurationSheet(catalog: Configurations?, choices: List<Configuration>, current: Configuration?,
     close: () -> Unit, choose: (Configuration) -> Unit) {
-    var selected by remember { mutableStateOf(current?.takeIf { it in choices }) }
+    var selected by remember { mutableStateOf(current?.takeIf { it.target != null || it.seen }) }
     var name by remember { mutableStateOf(current?.name.orEmpty()) }
     var manifest by remember { mutableStateOf(current?.manifest.orEmpty()) }
     var expanded by remember { mutableStateOf(false) }
     val options = remember { current?.options.orEmpty().toList().toMutableStateList() }
-    val value = Configuration(name, manifest, options.toMap())
+    val target = selected?.target
+    val value = Configuration(name, manifest, options.toMap(), target, selected?.seen == true)
+    val stale = !value.matches(catalog)
     ModalBottomSheet(onDismissRequest = close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.imePadding().padding(horizontal = 16.dp).padding(bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("Configuration", style = MaterialTheme.typography.titleLarge)
             Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Seen on this Host", color = muted)
+                when (catalog) {
+                    null -> Text("Checking Configurations…", color = muted)
+                    Configurations.Unsupported -> {
+                        Text("This Server doesn’t support discovery.", color = muted)
+                        if (choices.isNotEmpty()) Text("Seen on this Host", color = muted)
+                    }
+                    Configurations.Unavailable -> Text("Configurations unavailable. Reopen to retry.", color = amber)
+                    is Configurations.Available -> {
+                        if (choices.isEmpty()) Text("No Configurations in this manifest.")
+                        Text(safeLine(catalog.manifest), color = muted)
+                    }
+                }
                 for (item in choices + listOf(null)) {
-                    val active = item == selected
+                    val active = !stale && if (target == null) item == selected else item?.target == target
                     Link({
+                        if (active) return@Link
                         selected = item
                         name = item?.name.orEmpty()
                         manifest = item?.manifest.orEmpty()
@@ -231,19 +262,42 @@ private fun ConfigurationSheet(choices: List<Configuration>, current: Configurat
                     }, if (active) greenTint else raised) {
                         Column(Modifier.weight(1f)) {
                             Text(item?.summary ?: "Other Configuration…", fontWeight = FontWeight.Bold)
-                            item?.let { Text(safeLine(it.manifest), color = muted, style = MaterialTheme.typography.bodySmall) }
+                            item?.let {
+                                val detail = it.target?.description ?: it.manifest
+                                if (detail.isNotBlank()) Text(safeLine(detail), color = muted, style = MaterialTheme.typography.bodySmall)
+                            }
                         }
                         if (active) Text("✓", color = lime)
                     }
                 }
                 if (selected == null) {
-                    OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), singleLine = true,
+                    OutlinedTextField(name, { name = it; options.clear() }, Modifier.fillMaxWidth(), singleLine = true,
                         label = { Text("Configuration name") })
-                    OutlinedTextField(manifest, { manifest = it }, Modifier.fillMaxWidth(), singleLine = true,
+                    OutlinedTextField(manifest, { manifest = it; options.clear() }, Modifier.fillMaxWidth(), singleLine = true,
                         label = { Text("Absolute manifest path") })
                 }
-                TextButton({ expanded = !expanded }) { Text("Launch options (${options.size}) " + if (expanded) "−" else "+") }
-                if (expanded) {
+                if (target != null && !stale) {
+                    for ((key, option) in target.options) {
+                        Text(safeLine(key), fontWeight = FontWeight.Bold)
+                        option.description?.let { Text(safeLine(it), color = muted) }
+                        val chosen = value.options[key]
+                        for (choice in listOf(null) + option.choices.keys) {
+                            val active = choice == chosen
+                            Link({
+                                options.removeAll { it.first == key }
+                                if (choice != null) options.add(key to choice)
+                            }, if (active) greenTint else raised) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(choice?.let(::safeLine) ?: "No override")
+                                    option.choices[choice]?.description?.let { Text(safeLine(it), color = muted) }
+                                }
+                                if (active) Text("✓", color = lime)
+                            }
+                        }
+                    }
+                }
+                if (target == null) TextButton({ expanded = !expanded }) { Text("Launch options (${options.size}) " + if (expanded) "−" else "+") }
+                if (target == null && expanded) {
                     Text("Options sent to the Configuration when it starts.", color = muted)
                     options.forEachIndexed { index, (k, v) ->
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -260,8 +314,9 @@ private fun ConfigurationSheet(choices: List<Configuration>, current: Configurat
                 }
             }
             val valid = value.valid && options.size == value.options.size && safeLine(manifest) == manifest
-            if (!valid) Text("Enter a name, absolute path and unique option keys with values.", color = amber)
-            Button({ choose(value) }, Modifier.fillMaxWidth(), enabled = valid) { Text("Use Configuration") }
+            if (stale && catalog != null) Text("Configuration changed. Choose again.", color = amber)
+            else if (!valid) Text("Enter a name, absolute path and unique option keys with values.", color = amber)
+            Button({ choose(value) }, Modifier.fillMaxWidth(), enabled = valid && !stale && catalog != null) { Text("Use Configuration") }
         }
     }
 }

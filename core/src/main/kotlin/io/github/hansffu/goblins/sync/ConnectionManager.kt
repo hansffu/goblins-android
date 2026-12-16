@@ -27,6 +27,7 @@ class ConnectionManager(
     private val states = MutableStateFlow<Map<String, Connection>>(entries.associate { it.id to Connection.Offline })
     val connections = states.asStateFlow()
     private val clients = java.util.concurrent.ConcurrentHashMap<String, HostClient>()
+    private val connectionIds = java.util.concurrent.atomic.AtomicLong()
     private val workers = mutableMapOf<String, Job>()
     // The UI remains offline during a background attempt. Wake only workers still in backoff.
     private val sleeping = mutableSetOf<String>()
@@ -168,6 +169,7 @@ class ConnectionManager(
         val stream = open(entry)
         val connected = HostClient.connect(this, stream, conflateSnapshots = true)
         connected.use { client ->
+            val connectionId = connectionIds.incrementAndGet()
             fun remember(live: Connection.Live) {
                 val overview = HostOverview(entry, live)
                 contact(entry, Contact(System.currentTimeMillis(), live.goblins.size,
@@ -263,7 +265,7 @@ class ConnectionManager(
                     val rosters = snapshot.raids.map { it.roster(entry.id, snapshot.instance) }
                     val refreshHistory = changed || old?.rosters != rosters
                     val live = Connection.Live(snapshot.instance, goblins, dated, old?.conversations.orEmpty(),
-                        freshness, readOnly, rosters, old?.history)
+                        freshness, readOnly, rosters, old?.history, connectionId)
                     clients[entry.id] = client
                     setConnection(entry.id, live)
                     remember(live)
@@ -297,6 +299,13 @@ class ConnectionManager(
                 resolveIfPending(send)
         }
     }
+
+    suspend fun configurations(entry: String, instance: String): Configurations = scope.async {
+        val client = clients[entry] ?: return@async Configurations.Unavailable
+        if (client.initialization.instance != instance) return@async Configurations.Unavailable
+        val result = client.configurations()
+        if (clients[entry] === client) result else Configurations.Unavailable
+    }.await()
 
     suspend fun recentProjects(entry: String, instance: String): List<RecentProject> = scope.async {
         val client = clients[entry] ?: return@async emptyList()

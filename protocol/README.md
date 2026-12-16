@@ -1,7 +1,7 @@
 # Host RPC
 
 The two files in `schema/` come unchanged from
-[`libs/api/schema`](https://github.com/hansffu/goblins/tree/115e51ac2b62fd1bc5258846c105e89bf0cc7b46/libs/api/schema)
+[`libs/api/schema`](https://github.com/hansffu/goblins/tree/df2aacf421e17846809262d76605d9f2194b1f26/libs/api/schema)
 at the commit in `schema/upstream-revision`. To update, copy both files from
 one checkout, record its full SHA and review the diff against that revision's
 `docs/API.org`, `libs/jsonrpc/src/lib.rs` and Host dispatcher. Review the
@@ -82,7 +82,7 @@ uncertain. A malformed mutation result, lost reply or cancellation after
 dispatch leaves acceptance unknown.
 The caller owns reconnection, resubscription and reconciliation. There is
 no automatic retry. Idle streams have no frame deadline until the first
-byte arrives. The [pinned Rust reader](https://github.com/hansffu/goblins/blob/115e51ac2b62fd1bc5258846c105e89bf0cc7b46/libs/jsonrpc/src/lib.rs#L264-L309)
+byte arrives. The [pinned Rust reader](https://github.com/hansffu/goblins/blob/df2aacf421e17846809262d76605d9f2194b1f26/libs/jsonrpc/src/lib.rs#L264-L309)
 applies one three-second deadline to the whole reply, including progressing
 SSH transfers. Initialization and writes also have three-second deadlines.
 Internal timeouts raise `IOException`. Caller cancellation is propagated.
@@ -90,20 +90,20 @@ Larger advertised limits leave local caps unchanged. The client requires
 unlimited calls, at least the local request, header, depth and time budgets,
 and a positive response limit.
 
-The [API reference](https://github.com/hansffu/goblins/blob/115e51ac2b62fd1bc5258846c105e89bf0cc7b46/docs/API.org)
+The [API reference](https://github.com/hansffu/goblins/blob/df2aacf421e17846809262d76605d9f2194b1f26/docs/API.org)
 excludes `sessions.exec` from stdio because it needs local file descriptors.
 Its client notification `exec.signal` only applies during active exec.
 Both are represented in the contract. The stdio client refuses exec and
 only accepts server notifications for `state.changed`. The
-[Host dispatcher](https://github.com/hansffu/goblins/blob/115e51ac2b62fd1bc5258846c105e89bf0cc7b46/packages/daemon/src/controller.rs#L3360-L3389)
+[Host dispatcher](https://github.com/hansffu/goblins/blob/df2aacf421e17846809262d76605d9f2194b1f26/packages/daemon/src/controller.rs#L3360-L3389)
 allows 64 KiB request bodies for messaging and `terminals.send`. Other
 Host calls use 16 KiB. The initialized Host reports the larger overall
 body limit.
 
 
-[Host messaging](https://github.com/hansffu/goblins/blob/115e51ac2b62fd1bc5258846c105e89bf0cc7b46/docs/API.org#L481-L483)
+[Host messaging](https://github.com/hansffu/goblins/blob/df2aacf421e17846809262d76605d9f2194b1f26/docs/API.org#L481-L483)
 requires a recipient. Omit `kind` for a legacy task or use `host` for a
-Host thread. The [mailbox dispatcher](https://github.com/hansffu/goblins/blob/115e51ac2b62fd1bc5258846c105e89bf0cc7b46/packages/daemon/src/mailbox.rs#L1034-L1039)
+Host thread. The [mailbox dispatcher](https://github.com/hansffu/goblins/blob/df2aacf421e17846809262d76605d9f2194b1f26/packages/daemon/src/mailbox.rs#L1034-L1039)
 rejects explicit `goblin` from a Host sender.
 
 ## Synchronization and send outcomes
@@ -125,18 +125,18 @@ screen can stop awaiting a send while the manager continues to own it.
 
 Generate a fresh globally unique key for every new operation across all
 Host Clients, including other phones, Emacs and the CLI. A random UUID is
-suitable. The [receipt lookup](https://github.com/hansffu/goblins/blob/115e51ac2b62fd1bc5258846c105e89bf0cc7b46/packages/daemon/src/mailbox.rs#L751-L761)
+suitable. The [receipt lookup](https://github.com/hansffu/goblins/blob/df2aacf421e17846809262d76605d9f2194b1f26/packages/daemon/src/mailbox.rs#L751-L761)
 uses the actor, method and key. Host Clients share the same actor. Local
 duplicate detection only covers keys known to the store. It refuses the
 new attempt without changing the original operation’s evidence.
 
 For a **new** `messages.send`, the pinned
-[worker](https://github.com/hansffu/goblins/blob/115e51ac2b62fd1bc5258846c105e89bf0cc7b46/packages/daemon/src/messaging.rs#L382-L391)
-and [mailbox](https://github.com/hansffu/goblins/blob/115e51ac2b62fd1bc5258846c105e89bf0cc7b46/packages/daemon/src/mailbox.rs#L750-L839)
+[worker](https://github.com/hansffu/goblins/blob/df2aacf421e17846809262d76605d9f2194b1f26/packages/daemon/src/messaging.rs#L382-L391)
+and [mailbox](https://github.com/hansffu/goblins/blob/df2aacf421e17846809262d76605d9f2194b1f26/packages/daemon/src/mailbox.rs#L750-L839)
 reject invalid parameters (-32602), unavailable recipients (-32004),
 conflicts or audit failures (-32009) and capacity failures (-32010) before
-commit. The [controller](https://github.com/hansffu/goblins/blob/115e51ac2b62fd1bc5258846c105e89bf0cc7b46/packages/daemon/src/controller.rs#L3956-L3969)
-forwards the worker result. A failed [response queue](https://github.com/hansffu/goblins/blob/115e51ac2b62fd1bc5258846c105e89bf0cc7b46/packages/daemon/src/controller.rs#L841-L853)
+commit. The [controller](https://github.com/hansffu/goblins/blob/df2aacf421e17846809262d76605d9f2194b1f26/packages/daemon/src/controller.rs#L3956-L3969)
+forwards the worker result. A failed [response queue](https://github.com/hansffu/goblins/blob/df2aacf421e17846809262d76605d9f2194b1f26/packages/daemon/src/controller.rs#L841-L853)
 kills the connection. Only a matching error reply with an established
 rejection code clears that send. An unexpected code, malformed success or
 lost reply leaves it Unconfirmed. A rejection of a later attempt would

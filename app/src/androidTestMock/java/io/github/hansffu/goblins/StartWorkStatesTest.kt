@@ -36,7 +36,7 @@ class StartWorkStatesTest {
 
     @After fun stop() { manager.close(); scope.cancel() }
 
-    private fun mount(double: Boolean) {
+    private fun mount(double: Boolean, ready: String = "goblins") {
         if (double) scale = "double"
         compose.setContent {
             val live by manager.connections.collectAsState()
@@ -64,7 +64,7 @@ class StartWorkStatesTest {
                 }
             }
         }
-        await("goblins")
+        await(ready)
     }
     private fun text(label: String) = compose.onNodeWithText(label)
     private fun await(label: String) = compose.waitUntil(8000) {
@@ -86,6 +86,70 @@ class StartWorkStatesTest {
         bitmap.recycle()
     }
 
+    @Test fun newGoblinWithoutHistoryRefreshesChoicesOnReconnect() {
+        projects.pin(ItemId(entry.id, "/work/goblins"), false)
+        fake.seedEmpty()
+        manager.reconnect(entry.id)
+        mount(false, "For Hosts without recent projects, enter an absolute path above.")
+        compose.onNode(hasSetTextAction()).performTextReplacement("/work/new")
+        tap("Use /work/new on ${entry.label}")
+        await("bash")
+        tap("Configuration")
+        await("reviewer")
+        tap("codex")
+        tap("high")
+        fake.configurations = fake.configurations.copy(configuration = "/updated.json")
+        manager.reconnect(entry.id)
+        await("/updated.json")
+        text("Use Configuration").assertIsNotEnabled()
+        tap("codex")
+        tap("medium")
+        tap("No override")
+        text("Use Configuration").performClick()
+        await("codex")
+        text("Run").performClick()
+        compose.waitUntil(8000) { route.value is Profile }
+        val row = manager.overview().goblins.single()
+        Assert.assertEquals(Configuration("codex", "/updated.json", emptyMap()), row.launch)
+        Assert.assertNull(row.raid)
+    }
+
+    @Test fun inviteRefreshRequiresReselectionAndDropsOldOverrides() {
+        route.value = Projects(entry.id, "i1", "r1")
+        mount(false)
+        tap("goblins")
+        await("codex")
+        tap("Configuration")
+        await("reviewer")
+        tap("high")
+        text("Use Configuration").performClick()
+        await("codex · effort=high")
+        fake.configurations = fake.configurations.copy(configuration = "/new.json")
+        tap("Configuration")
+        await("/new.json")
+        text("Use Configuration").assertIsNotEnabled()
+        tap("reviewer")
+        text("Use Configuration").performClick()
+        await("reviewer")
+        text("Run").performClick()
+        compose.waitUntil(8000) { route.value is Profile }
+        val row = manager.overview().goblins.single { it.id.remote == "run1" }
+        Assert.assertEquals(Configuration("reviewer", "/new.json", emptyMap()), row.launch)
+        Assert.assertEquals("r1", row.raid?.id?.remote)
+    }
+
+    @Test fun unsupportedServerStillOffersSeenAndManualConfigurations() {
+        fake.configurationError = -32601
+        mount(false)
+        tap("goblins")
+        await("codex · effort=medium")
+        tap("Configuration")
+        await("Seen on this Host")
+        tap("Other Configuration…")
+        text("Configuration name").assertExists()
+        text("Absolute manifest path").assertExists()
+    }
+
     @Test fun normal() = flow(false)
     @Test fun doubleText() = flow(true)
 
@@ -95,7 +159,7 @@ class StartWorkStatesTest {
     private fun raidFlow(double: Boolean) {
         mount(double)
         tap("goblins")
-        await("codex · effort=medium")
+        await("codex")
         text("Raid · None").performScrollTo()
         capture("none")
         compose.onNode(hasSetTextAction()).performScrollTo().performClick().performTextReplacement("Keep this task")
@@ -172,12 +236,11 @@ class StartWorkStatesTest {
         await("PINNED")
         capture("projects")
         tap("goblins")
-        await("codex · effort=medium")
+        await("codex")
         capture("setup")
         compose.onAllNodesWithText("Change")[0].performScrollTo().performClick()
-        await("Launch options (1) +")
-        tap("Launch options (1) +")
-        text("+ Add option").performScrollTo()
+        await("Reasoning effort")
+        tap("high")
         capture("options")
         text("Use Configuration").performClick()
         compose.onNode(hasSetTextAction()).performTextReplacement("What changed today?")
@@ -196,7 +259,7 @@ class StartWorkStatesTest {
                 setupModel = SetupViewModel(manager)
                 route.value = Setup(entry.id, "i1", "/work/goblins", raid)
             }
-            await("codex · effort=medium")
+            await("codex")
         }
         setup()
         text("Run").performClick()
@@ -245,7 +308,7 @@ class StartWorkStatesTest {
         capture("back")
         compose.runOnIdle { setupModel = SetupViewModel(manager) }
         tap("goblins")
-        await("codex · effort=medium")
+        await("codex")
         compose.onNode(hasSetTextAction()).performTextReplacement("Confirm this")
         await("Waiting to confirm the last Run.")
         text("Run").assertIsNotEnabled()

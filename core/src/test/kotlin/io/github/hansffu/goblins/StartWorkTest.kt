@@ -2,6 +2,7 @@ package io.github.hansffu.goblins
 
 import io.github.hansffu.goblins.domain.*
 import io.github.hansffu.goblins.fake.FakeServer
+import io.github.hansffu.goblins.protocol.Field
 import io.github.hansffu.goblins.sync.ConnectionManager
 import kotlin.test.*
 import kotlinx.coroutines.test.*
@@ -15,6 +16,63 @@ class StartWorkTest {
     private fun ConnectionManager.work(): RunWork {
         val row = overview().goblins.first()
         return RunWork(row.project!!, "i1", row.launch!!, "Review this", row.raid)
+    }
+
+    @Test fun discoveryWithoutSessionsLaunchesCanonicalTargetWithoutOverrides() = runTest {
+        fake.seedEmpty()
+        val phone = phone()
+        assertTrue(phone.overview().goblins.isEmpty())
+        val list = assertIs<Configurations.Available>(phone.configurations("a", "i1"))
+        assertEquals(listOf("bash", "codex", "reviewer"), list.choices.map { it.name })
+        val work = RunWork(ItemId("a", "/work/new"), "i1", list.choices.last(), "")
+        assertIs<RunResult.Done>(phone.startWork(work))
+        val launch = assertNotNull(fake.lastLaunch)
+        assertEquals("/manifest/current.json", launch.configuration)
+        assertEquals(Field.Present("reviewer"), launch.name)
+        assertEquals(Field.Missing, launch.options)
+        assertEquals(Field.Missing, launch.scope)
+        phone.close()
+    }
+
+    @Test fun discoveryErrorsDifferFromEmptyAndOlderServersSkipTheCall() = runTest {
+        fake.supportsConfigurations = false
+        val phone = phone()
+        assertEquals(Configurations.Unsupported, phone.configurations("a", "i1"))
+        assertEquals(0, fake.discoveries)
+        val first = phone.overview().connected.single().live!!.connectionId
+        fake.supportsConfigurations = true
+        phone.reconnect("a")
+        testScheduler.runCurrent()
+        assertNotEquals(first, phone.overview().connected.single().live!!.connectionId)
+        fake.configurationError = -32601
+        assertEquals(Configurations.Unsupported, phone.configurations("a", "i1"))
+        fake.configurationError = -32009
+        assertEquals(Configurations.Unavailable, phone.configurations("a", "i1"))
+        fake.configurationError = null
+        fake.configurations = fake.configurations.copy(targets = emptyList())
+        assertTrue(assertIs<Configurations.Available>(phone.configurations("a", "i1")).choices.isEmpty())
+        assertEquals(Configurations.Unavailable, phone.configurations("a", "old"))
+        assertEquals(3, fake.discoveries)
+        phone.close()
+    }
+
+    @Test fun discoveredOverridesRequireUnchangedManifestAndTargetBeforeJoiningRaid() = runTest {
+        val phone = phone()
+        val list = assertIs<Configurations.Available>(phone.configurations("a", "i1"))
+        val codex = list.choices.single { it.name == "codex" }
+        val work = phone.work().copy(config = codex.copy(options = mapOf("effort" to "high")))
+        val original = fake.configurations
+        fake.configurations = original.copy(configuration = "/new")
+        assertIs<RunResult.Refused>(phone.startWork(work))
+        fake.configurations = original.copy(targets = original.targets.map { it.copy(options = emptyMap()) })
+        assertIs<RunResult.Refused>(phone.startWork(work))
+        fake.configurations = original
+        assertIs<RunResult.Refused>(phone.startWork(work.copy(config = codex.copy(options = mapOf("effort" to "unknown")))))
+        assertEquals(0, fake.starts)
+        assertIs<RunResult.Done>(phone.startWork(work))
+        assertEquals(Field.Present(work.config.options), fake.lastLaunch?.options)
+        assertEquals(Field.Present(work.raid!!.name), fake.lastLaunch?.raid)
+        phone.close()
     }
 
     @Test fun observedLaunchJoinsExactRaidAndMessagesOnlyNewGoblin() = runTest {

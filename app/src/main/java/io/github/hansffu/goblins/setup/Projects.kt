@@ -49,8 +49,9 @@ internal fun ProjectScreen(
         label = { Text("Search projects and paths") })
     if (route.entry == null && hosts.size < state.hosts.size)
         Text("Some Hosts aren’t connected. Their projects aren’t shown.", color = muted)
-    val matches = (pinned + recent).distinct().filter { it.remote.startsWith("/") &&
-        safeLine(it.remote) == it.remote && it.remote.contains(query.trim(), ignoreCase = true) }
+    val projects = (pinned + recent).distinct().filter { it.remote.startsWith("/") &&
+        safeLine(it.remote) == it.remote }
+    val matches = projects.filter { it.remote.contains(query.trim(), ignoreCase = true) }
     for ((title, rows) in listOf("PINNED" to matches.filter { it in pinned }, "RECENT" to matches.filterNot { it in pinned })) {
         if (rows.isEmpty()) continue
         Label(title, muted, 12, true)
@@ -71,5 +72,16 @@ internal fun ProjectScreen(
             }
         }
     }
-    if (matches.isEmpty()) Text(if (query.isBlank()) "No recent projects on connected Hosts." else "No matching projects.")
+    val emptyHosts = hosts.filter { host -> projects.none { it.entry == host.entry.id } }
+    if (emptyHosts.isNotEmpty()) {
+        Text("For Hosts without recent projects, enter an absolute path above.", color = muted)
+        if (query.startsWith("/") && safeLine(query) == query) {
+            for (host in emptyHosts) {
+                OutlinedButton({
+                    onSetup(Setup(host.entry.id, checkNotNull(host.live).instance, query, route.raid))
+                }) { Text("Use $query on ${host.entry.label}") }
+            }
+        }
+    }
+    if (matches.isEmpty() && emptyHosts.isEmpty()) Text(if (query.isBlank()) "No recent projects on connected Hosts." else "No matching projects.")
 }

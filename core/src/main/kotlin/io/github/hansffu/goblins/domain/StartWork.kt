@@ -1,6 +1,26 @@
 package io.github.hansffu.goblins.domain
 
-data class Configuration(val name: String, val manifest: String, val options: Map<String, String>) {
+import io.github.hansffu.goblins.protocol.ConfigurationTarget
+
+sealed interface Configurations {
+    data object Unsupported : Configurations
+    data object Unavailable : Configurations
+    data class Available(val manifest: String, val targets: List<ConfigurationTarget>) : Configurations {
+        val choices = targets.map { Configuration(it.name, manifest, emptyMap(), it) }
+    }
+}
+
+data class Configuration(val name: String, val manifest: String, val options: Map<String, String>,
+    val target: ConfigurationTarget? = null, val seen: Boolean = false) {
+    // A changed definition requires an explicit selection, even if the name survived.
+    fun matches(list: Configurations?): Boolean {
+        if (seen) return list == Configurations.Unsupported
+        if (target == null) return true // Manual entry uses the supplied manifest.
+        return list is Configurations.Available &&
+            list.manifest == manifest && list.targets.singleOrNull { it.name == name } == target &&
+            options.all { (key, value) -> target.options[key]?.choices?.containsKey(value) == true }
+    }
+
     val valid get() = name.matches(Regex("[A-Za-z0-9_-]{1,64}")) && manifest.startsWith("/") &&
         manifest.none(Char::isISOControl) && options.size <= 16 && options.all { (key, value) ->
             key.matches(Regex("[A-Za-z_][A-Za-z0-9_-]{0,31}")) &&

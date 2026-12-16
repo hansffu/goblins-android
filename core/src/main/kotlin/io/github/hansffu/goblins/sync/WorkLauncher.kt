@@ -17,6 +17,8 @@ internal class WorkLauncher(private val client: HostClient, private val actions:
         val unsent = if (work.message.isBlank()) "" else " First message was not sent."
         val unknown = RunResult.Incomplete("Couldn’t confirm whether it started.$unsent Check Home before trying again.", true)
         if (!work.accepts(live()) || !config.valid || !work.project.remote.startsWith("/")) return stale
+        if (config.target != null && !config.matches(client.configurations()))
+            return RunResult.Refused("Can’t confirm this Configuration. Open Change to check the current choices.")
         var recorded = false
         val reply = try {
             if (raid != null) {
@@ -113,5 +115,19 @@ internal class WorkLauncher(private val client: HostClient, private val actions:
             else -> RunResult.Incomplete("$status First message delivery is unconfirmed. It won’t be sent again.",
                 true, id.remote, name, confirmedRaid = raid)
         }
+    }
+}
+
+internal suspend fun HostClient.configurations(): Configurations {
+    if ("configurations-list" !in initialization.features) return Configurations.Unsupported
+    return try {
+        val result = call(Host.ConfigurationsList, EmptyParams)
+        Configurations.Available(result.configuration, result.targets)
+    } catch (cancel: CancellationException) {
+        throw cancel
+    } catch (error: RpcError) {
+        if (error.code == Errors.MethodNotFound) Configurations.Unsupported else Configurations.Unavailable
+    } catch (_: java.io.IOException) {
+        Configurations.Unavailable
     }
 }

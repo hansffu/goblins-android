@@ -18,6 +18,19 @@ class FakeServer(private val clock: () -> ULong = { 1uL }) {
         private set
     var starts = 0
         private set
+    var supportsConfigurations = true
+    @Volatile var configurationError: Int? = null
+    @Volatile var configurations = ConfigurationsListResult("/manifest/current.json", listOf(
+        ConfigurationTarget("bash", "Interactive shell", false, null, emptyList(), emptyMap()),
+        ConfigurationTarget("codex", "Coding agent", true, null, emptyList(), mapOf(
+            "effort" to TargetOption("Reasoning effort", mapOf(
+                "medium" to TargetChoice(null), "high" to TargetChoice("More time to reason"))))),
+        ConfigurationTarget("reviewer", "Code review", false, null, emptyList(), emptyMap()),
+    ))
+    var discoveries = 0
+        private set
+    var lastLaunch: HostLaunchParams? = null
+        private set
     var dropStartReply = false
     var stopOnStart = false
     var omitLaunchRaid = false
@@ -525,6 +538,13 @@ class FakeServer(private val clock: () -> ULong = { 1uL }) {
             )
             if (!initialized && method != "initialize") return reject()
             val result = when (method) {
+                "configurations.list" -> {
+                    discoveries++
+                    if (!supportsConfigurations) return reject(Errors.MethodNotFound)
+                    configurationError?.let { return reject(it) }
+                    if (params.isNotEmpty()) return reject()
+                    Codecs.ConfigurationsListResultCodec.write(configurations)
+                }
                 "history.list" -> {
                     val records = overview?.sessions.orEmpty().mapIndexed { index, row ->
                         val time = (index + 1).toULong()
@@ -547,6 +567,7 @@ class FakeServer(private val clock: () -> ULong = { 1uL }) {
                             null, false, 0uL, emptyList())
                     }
                     if (launch.configuration == "/missing") return reject()
+                    lastLaunch = launch
                     val n = ++starts
                     val base = Codecs.StateSnapshotCodec.read(Json.parseToJsonElement(baseSnapshot())).sessions.single()
                     val row = base.copy(state = if (stopOnStart) SessionState.STOPPED else SessionState.RUNNING,
@@ -563,8 +584,9 @@ class FakeServer(private val clock: () -> ULong = { 1uL }) {
                 "initialize" -> {
                     require(params.toString() == """{"api":1}""")
                     initialized = true
+                    val feature = if (supportsConfigurations) ",\"configurations-list\"" else ""
                     """{"api":$api,"instance":"i$instance","role":"host","configuration":null,
-                    "features":["state-subscribe"],"limits":{"header":256,"body":65536,"frame_seconds":3,
+                    "features":["state-subscribe"$feature],"limits":{"header":256,"body":65536,"frame_seconds":3,
                     "depth":32,"response_body":2097152,"calls":0,"connections":32,"sessions":64,
                     "output_queue":4194304,"snapshot":1900000,"terminal_buffer":65536}}"""
                 }

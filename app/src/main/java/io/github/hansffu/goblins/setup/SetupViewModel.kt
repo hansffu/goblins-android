@@ -25,8 +25,10 @@ internal class SetupViewModel(private val manager: ConnectionManager) : ViewMode
     val uiState = form.asStateFlow()
     val unconfirmed = manager.unconfirmed
 
+    suspend fun configurations(route: Setup) = manager.configurations(route.entry, route.instance)
+
     fun message(text: String) = form.update { it.copy(message = text) }
-    fun select(config: Configuration?) = form.update { it.copy(selected = config) }
+    fun select(config: Configuration?) = form.update { it.copy(selected = config, result = null) }
     fun role(value: String?) = form.update { it.copy(role = value) }
     fun chooseRaid(choice: RaidChoice) = form.update {
         val same = choice.existing?.id == it.raidChoice.existing?.id && choice.newName == it.raidChoice.newName

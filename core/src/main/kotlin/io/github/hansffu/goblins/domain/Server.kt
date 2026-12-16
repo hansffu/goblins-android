@@ -107,6 +107,7 @@ sealed interface Connection {
         val inactive: List<Goblin> = emptyList(),
         val rosters: List<Roster> = emptyList(),
         val history: RaidHistory? = null,
+        val connectionId: Long = 0,
     ) : Connection
 }
 
