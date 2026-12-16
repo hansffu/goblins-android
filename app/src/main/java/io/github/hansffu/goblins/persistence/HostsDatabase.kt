@@ -15,10 +15,11 @@ internal data class SavedHost(
     @Embedded val contact: Contact? = null,
     val algorithm: String? = null,
     @ColumnInfo(defaultValue = "0") val paused: Boolean = false,
+    @ColumnInfo(defaultValue = "0") val embedded: Boolean = false,
 ) {
     constructor(entry: ServerEntry, contact: Contact? = null) :
-        this(entry.id, entry.label, entry.user, entry.fingerprint, entry.keyAlias, contact, entry.algorithm)
-    fun entry() = ServerEntry(id, label, user, fingerprint, keyAlias, algorithm)
+        this(entry.id, entry.label, entry.user, entry.fingerprint, entry.keyAlias, contact, entry.algorithm, embedded = entry.embedded)
+    fun entry() = ServerEntry(id, label, user, fingerprint, keyAlias, algorithm, embedded)
 }
 
 @Entity
@@ -49,7 +50,7 @@ internal interface HostsDao {
     }
 }
 
-@Database(entities = [SavedHost::class, Initialized::class], version = 2, exportSchema = false)
+@Database(entities = [SavedHost::class, Initialized::class], version = 3, exportSchema = false)
 internal abstract class HostsDatabase : RoomDatabase() {
     abstract fun hosts(): HostsDao
 }
@@ -58,5 +59,11 @@ internal val hostsMigration = object : Migration(1, 2) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL("ALTER TABLE SavedHost ADD COLUMN algorithm TEXT")
         db.execSQL("ALTER TABLE SavedHost ADD COLUMN paused INTEGER NOT NULL DEFAULT 0")
+    }
+}
+
+internal val tailnetMigration = object : Migration(2, 3) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE SavedHost ADD COLUMN embedded INTEGER NOT NULL DEFAULT 0")
     }
 }

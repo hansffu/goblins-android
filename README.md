@@ -1,7 +1,28 @@
 # Goblins
 
-The Android client currently opens a single Compose screen without connecting
-to a Server. It requires Android 16 (API 36) or newer and targets API 36.
+The Android client connects to Goblins Servers over SSH. It requires Android
+16 (API 36) or newer and targets API 36.
+
+## Connect over built-in Tailscale
+
+In **Add Host**, choose **Sign in to Tailscale**. Complete authorization in
+your browser and return to Goblins. If device approval is enabled, approve
+the new Goblins device in Tailscale. Select a computer, enter the SSH user,
+and choose Tailscale SSH or a phone key. Test the connection and compare the
+full fingerprint against a trusted copy for that SSH endpoint before saving.
+Repeat **Add Host** for other computers on the same account.
+
+Goblins joins as its own device and resolves names internally. The phone's
+VPN and DNS settings can stay unchanged. The tailnet must allow this device
+to reach TCP port 22. Tailscale SSH requires a policy allowing noninteractive
+sign-in. The remote account needs `goblins rpc --stdio` on its SSH path.
+
+Existing Hosts and manually entered addresses continue using the phone's
+network. To move a Host, sign in, then use **Manage access → Edit → Choose
+a Tailscale computer** and retest. The saved fingerprint still has to match.
+Signing out disconnects all built-in Tailscale Hosts and preserves their
+entries. To revoke a lost phone's access, remove the Goblins device from
+Tailscale and revoke any phone keys on the Hosts.
 
 ## Build and run JVM tests
 

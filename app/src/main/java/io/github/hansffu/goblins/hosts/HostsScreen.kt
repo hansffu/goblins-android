@@ -33,7 +33,8 @@ import kotlinx.coroutines.launch
 
 private val ServerEntry.auth get() = if (keyAlias == null) "Tailscale SSH" else "SSH key"
 private val ServerEntry.revoke get() = if (keyAlias == null)
-    "From another device, remove this phone from your Tailscale network to revoke access."
+    if (embedded) "Sign out of Tailscale in Goblins or revoke the Goblins device in Tailscale."
+    else "From another device, remove this phone from your Tailscale network to revoke access."
 else "From another device, remove the line marked $keyAlias from $account’s ~/.ssh/authorized_keys."
 
 internal fun ServerEntry.trust() =
@@ -125,6 +126,9 @@ internal fun HostsScreen(
     val scope = rememberCoroutineScope()
     var removing by remember { mutableStateOf<ServerEntry?>(null) }
     Text("Each Host runs its own Goblins Server. This phone connects over SSH.", color = muted)
+    val tailnet by store.backend.tailnet.state.collectAsStateWithLifecycle()
+    if (tailnet.canSignOut || state.hosts.any { it.entry.embedded })
+        TailnetAccount(store.backend.tailnet, tailnet)
     KeepConnected(store)
     Text("Android can pause Goblins in the background. You may miss alerts until you open the app again. " +
         "Check your Inbox for anything waiting.", color = muted)
@@ -169,10 +173,10 @@ internal fun HostsScreen(
                         Text("This phone can’t see its Goblins. They may still be running.")
                         if (large) {
                             Button({ store.manager.reconnect(entry.id) }, Modifier.fillMaxWidth()) { Text("Retry") }
-                            NetworkButton(Modifier.fillMaxWidth())
+                            if (!entry.embedded) NetworkButton(Modifier.fillMaxWidth())
                         } else {
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                NetworkButton()
+                                if (!entry.embedded) NetworkButton()
                                 Button({ store.manager.reconnect(entry.id) }) { Text("Retry") }
                             }
                         }
@@ -180,6 +184,7 @@ internal fun HostsScreen(
                     TextButton(onClick = { expanded = !expanded }) { Text(if (expanded) "Hide details" else "Manage access") }
                     if (expanded) {
                         Text(entry.account)
+                        Text(if (entry.embedded) "Built-in Tailscale" else "Phone network", color = muted)
                         Text("SSH Host key · ${entry.algorithm ?: "algorithm unknown"}\n${entry.fingerprint}", fontFamily = FontFamily.Monospace)
                         Text(entry.revoke, color = muted)
                         Row {
@@ -193,7 +198,8 @@ internal fun HostsScreen(
     }
     removing?.let { entry ->
         AlertDialog(onDismissRequest = { removing = null }, title = { Text("Remove ${entry.label}?") },
-            text = { Text("This clears sign-in data on this phone. It doesn’t stop Goblins or revoke access on the Host. ${entry.revoke}") },
+            text = { Text("This removes the saved Host and its phone key, if any. " +
+                "It doesn’t stop Goblins, sign out of Tailscale or revoke access on the Host. ${entry.revoke}") },
             dismissButton = { TextButton(onClick = { removing = null }) { Text("Cancel") } },
             confirmButton = {
                 Button(onClick = {
@@ -217,9 +223,21 @@ internal fun HostEditor(
     val entry = form.entry
     val context = LocalContext.current
     LaunchedEffect(form.done) { if (form.done) back() }
-    OutlinedTextField(entry.label, { model.edit(entry.copy(label = it)) }, Modifier.fillMaxWidth(),
-        enabled = !form.saving, singleLine = true, label = { Text("Host") },
-        supportingText = { Text("Network name or address · SSH port 22") })
+    val tailnet by model.tailnet.state.collectAsStateWithLifecycle()
+    if (!form.saving) TailnetAccount(model.tailnet, tailnet)
+    if (entry.embedded) {
+        ComputerPicker(tailnet, entry.label, !form.saving) { model.edit(entry.copy(label = it)) }
+        TextButton({ model.switchRoute(embedded = false) }, enabled = !form.saving) {
+            Text("Enter address manually")
+        }
+    } else {
+        if (tailnet.connected) TextButton({ model.switchRoute(embedded = true) }, enabled = !form.saving) {
+            Text("Choose a Tailscale computer")
+        }
+        OutlinedTextField(entry.label, { model.edit(entry.copy(label = it)) }, Modifier.fillMaxWidth(),
+            enabled = !form.saving, singleLine = true, label = { Text("Host") },
+            supportingText = { Text("Network name or address · SSH port 22") })
+    }
     OutlinedTextField(entry.user, { model.edit(entry.copy(user = it)) }, Modifier.fillMaxWidth(),
         enabled = !form.saving, singleLine = true, label = { Text("User") })
     Label("SIGN IN WITH", muted, 13, true)
@@ -275,17 +293,18 @@ internal fun HostEditor(
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Status(entry, result)
             if (result is Connection.Live) Text("${entry.account} · ${count(result.goblins.size)}")
-            if (result == Connection.Offline) NetworkButton()
+            if (result == Connection.Offline && !entry.embedded) NetworkButton()
         }
     }
+    val ready = form.ready && (!entry.embedded || tailnet.connected)
     if (result is Connection.Verify) {
         Button(onClick = { model.check(true) }, modifier = revealAction) { Text("Fingerprint matches · Test") }
     } else {
         Row(revealAction.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { focus.clearFocus(); model.check() }, enabled = form.ready, modifier = Modifier.weight(1f)) {
+            OutlinedButton(onClick = { focus.clearFocus(); model.check() }, enabled = ready, modifier = Modifier.weight(1f)) {
                 Text(if (result == null) "Test connection" else "Test again")
             }
-            Button(onClick = model::save, enabled = result is Connection.Live && form.ready, modifier = Modifier.weight(1f)) {
+            Button(onClick = model::save, enabled = result is Connection.Live && ready, modifier = Modifier.weight(1f)) {
                 Text(if (model.old == null) "Add Host" else "Save changes")
             }
         }

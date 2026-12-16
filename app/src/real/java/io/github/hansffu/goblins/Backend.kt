@@ -14,7 +14,8 @@ import kotlinx.coroutines.*
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
-internal class Backend(@Suppress("UNUSED_PARAMETER") context: android.content.Context? = null) {
+internal class Backend(context: android.content.Context? = null) {
+    val tailnet = EmbeddedTailnet(context)
     val seed = emptyList<SavedHost>()
     fun publicKey(alias: String, create: Boolean) = phonePublicKey(alias, create)
     fun delete(alias: String) {
@@ -27,7 +28,7 @@ internal class Backend(@Suppress("UNUSED_PARAMETER") context: android.content.Co
     }
 
     suspend fun open(entry: ServerEntry): RpcStream = coroutineScope {
-        val transport = Ssh(entry)
+        val transport = Ssh(entry, tailnet)
         suspendCancellableCoroutine { result ->
             result.invokeOnCancellation { transport.close() }
             launch(Dispatchers.IO) {
@@ -97,18 +98,35 @@ internal suspend fun checkInitialEof(exitStatus: () -> Int, closed: () -> Boolea
     if (exitStatus() >= 0) throw ConnectionFailure(Connection.NoServer)
 }
 
-private class Ssh(private val entry: ServerEntry) : RpcStream, SocketFactory {
-    private val socket = Socket()
+private class Ssh(private val entry: ServerEntry, private val tailnet: EmbeddedTailnet) : RpcStream, SocketFactory {
+    private val direct = if (entry.embedded) null else Socket()
+    @Volatile private var streams: TailnetStreams? = null
+    @Volatile private var closed = false
     private val jsch = JSch()
     private val session = jsch.getSession(entry.user, entry.label, 22)
     private lateinit var input: InputStream
     private lateinit var output: OutputStream
 
-    override fun createSocket(host: String, port: Int) = socket.apply {
-        connect(InetSocketAddress(host, port), 15_000)
+    override fun createSocket(host: String, port: Int): Socket {
+        direct?.let {
+            it.connect(InetSocketAddress(host, port), 15_000)
+            return it
+        }
+        val channel = tailnet.connect(host, port)
+        streams = TailnetStreams(channel)
+        if (closed) {
+            streams?.close()
+            throw IOException("Connection cancelled")
+        }
+        return channel.socket()
     }
-    override fun getInputStream(socket: Socket) = socket.getInputStream()
-    override fun getOutputStream(socket: Socket) = socket.getOutputStream()
+    override fun getInputStream(socket: Socket) = streams?.input ?: socket.getInputStream()
+    override fun getOutputStream(socket: Socket) = streams?.output ?: socket.getOutputStream()
+
+    private fun closeSocket() {
+        closed = true
+        runCatching { direct?.close() ?: streams?.close() }
+    }
 
     private lateinit var exec: ChannelExec
     private var received = false
@@ -135,7 +153,7 @@ private class Ssh(private val entry: ServerEntry) : RpcStream, SocketFactory {
         val deadline = scope.launch(start = CoroutineStart.LAZY) {
             delay(20_000)
             expired = true
-            runCatching { socket.close() }
+            closeSocket()
         }
         val pin = Pin(entry.fingerprint) { deadline.start() }
         session.setHostKeyRepository(pin)
@@ -183,7 +201,7 @@ private class Ssh(private val entry: ServerEntry) : RpcStream, SocketFactory {
     }
 
     override fun close() {
-        runCatching { socket.close() }
+        closeSocket()
         session.disconnect()
     }
 }

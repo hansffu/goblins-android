@@ -22,15 +22,25 @@ internal data class FormState(
 }
 
 internal class HostFormViewModel(private val store: HostsStore, val old: ServerEntry?) : ViewModel() {
+    val tailnet = store.backend.tailnet
     private val id = UUID.randomUUID().toString()
     private val alias = "goblins-phone-$id"
-    private val form = MutableStateFlow(FormState(old ?: ServerEntry(id, "", "")))
+    private val form = MutableStateFlow(FormState(old ?: ServerEntry(id, "", "", embedded = tailnet.state.value.connected)))
     val state = form.asStateFlow()
+    private var alternateAddress = ""
     private var test: Job? = null
     private var generation: Job? = null
 
     init {
         old?.keyAlias?.let(::loadKey)
+        viewModelScope.launch {
+            tailnet.state.map { it.connected }.distinctUntilChanged().collect { connected ->
+                val entry = form.value.entry
+                if (!connected && entry.embedded) edit(entry)
+                if (connected && old == null && entry.label.isEmpty() && !entry.embedded)
+                    switchRoute(embedded = true)
+            }
+        }
     }
 
     private fun loadKey(key: String) {
@@ -49,12 +59,20 @@ internal class HostFormViewModel(private val store: HostsStore, val old: ServerE
         }
     }
 
+    fun switchRoute(embedded: Boolean) {
+        val entry = form.value.entry
+        if (entry.embedded == embedded) return
+        edit(entry.copy(embedded = embedded, label = alternateAddress))
+        alternateAddress = entry.label
+    }
+
     fun edit(next: ServerEntry) {
         val current = form.value
         if (current.saving || current.done) return
         test?.cancel()
         val keyChanged = next.keyAlias != current.entry.keyAlias
-        val pin = old?.fingerprint ?: current.entry.fingerprint.takeIf { next.label == current.entry.label }.orEmpty()
+        val sameHost = next.label == current.entry.label && next.embedded == current.entry.embedded
+        val pin = old?.fingerprint ?: current.entry.fingerprint.takeIf { sameHost }.orEmpty()
         form.value = FormState(next.copy(fingerprint = pin, algorithm = next.algorithm.takeIf { pin.isNotEmpty() }),
             publicKey = current.publicKey.takeUnless { keyChanged }, keyError = current.keyError.takeUnless { keyChanged })
         if (keyChanged) {

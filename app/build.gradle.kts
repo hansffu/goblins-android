@@ -10,6 +10,7 @@ val externalProbe = providers.gradleProperty("externalProbe").orNull == "true"
 
 android {
 
+    packaging.jniLibs.keepDebugSymbols += "**/libklethron_tsnet.so"
     packaging.resources.excludes += "META-INF/versions/9/OSGI-INF/MANIFEST.MF"
     namespace = "io.github.hansffu.goblins"
     compileSdk = 36
@@ -61,10 +62,24 @@ androidComponents {
     }
 }
 
+// The 0.18.0 binary runs on API 34+. Its only API 37 reference is an inlined
+// permission name gated on targetSdk >= 37. Keep its native code, manifest,
+// consumer rules and licenses intact until we compile against 37.2.
+val tsnetBinary by configurations.creating { isTransitive = false }
+val tsnetForApi36 by tasks.registering(Zip::class) {
+    from(tsnetBinary.elements.map { zipTree(it.single().asFile) })
+    exclude("META-INF/com/android/build/gradle/aar-metadata.properties")
+    archiveFileName.set("tsnet-api36.aar")
+    destinationDirectory.set(layout.buildDirectory.dir("tsnet"))
+}
+
 dependencies {
     implementation("androidx.datastore:datastore-preferences:1.1.7")
     implementation("androidx.room:room-runtime:2.7.2")
     ksp("androidx.room:room-compiler:2.7.2")
+    tsnetBinary("com.klethron:tsnet:0.18.0@aar")
+    "realImplementation"(files(tsnetForApi36))
+    "realImplementation"("org.jspecify:jspecify:1.0.1")
     "realImplementation"("com.github.mwiede:jsch:2.28.9")
     "realImplementation"("org.bouncycastle:bcprov-jdk15to18:1.87")
     implementation(project(":core"))

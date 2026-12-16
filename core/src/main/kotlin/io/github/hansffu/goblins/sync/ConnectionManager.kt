@@ -73,15 +73,16 @@ class ConnectionManager(
         }
     }
 
-    enum class RetryTrigger { FOREGROUND, INITIAL_NETWORK, NETWORK_CHANGED }
+    enum class RetryTrigger { FOREGROUND, INITIAL_NETWORK, NETWORK_CHANGED, TAILNET_READY }
 
     @Synchronized fun retryDisconnected(trigger: RetryTrigger) {
         // Sign-in and trust failures require a deliberate retry. Never interrupt an active sign-in.
         entries.filter {
             val state = states.value[it.id]
+            if (trigger == RetryTrigger.TAILNET_READY && !it.embedded) return@filter false
             it.id in sleeping || when (trigger) {
                 RetryTrigger.FOREGROUND -> state == Connection.NoServer || state is Connection.Incompatible
-                RetryTrigger.INITIAL_NETWORK -> false
+                RetryTrigger.INITIAL_NETWORK, RetryTrigger.TAILNET_READY -> false
                 RetryTrigger.NETWORK_CHANGED -> state is Connection.Live
             }
         }.forEach {

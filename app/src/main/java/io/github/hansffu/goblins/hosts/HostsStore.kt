@@ -19,7 +19,7 @@ import kotlinx.coroutines.sync.withLock
 
 internal class HostsStore(context: Context, private val scope: CoroutineScope) {
     private val dao = Room.databaseBuilder(context, HostsDatabase::class.java, "hosts.db")
-        .addMigrations(hostsMigration).build().hosts()
+        .addMigrations(hostsMigration, tailnetMigration).build().hosts()
     internal val backend = Backend(context)
     private val lock = Mutex()
     // Coalesce bursts per entry without dropping a quiet Host’s last update.
@@ -74,6 +74,11 @@ internal class HostsStore(context: Context, private val scope: CoroutineScope) {
     }
 
     init {
+        scope.launch {
+            backend.tailnet.state.map { it.connected }.distinctUntilChanged().filter { it }.collect {
+                manager.retryDisconnected(ConnectionManager.RetryTrigger.TAILNET_READY)
+            }
+        }
         scope.launch {
             try {
                 actions.restore()

@@ -1,6 +1,8 @@
 package io.github.hansffu.goblins
 
 import io.github.hansffu.goblins.persistence.SavedHost
+import io.github.hansffu.goblins.hosts.*
+import kotlinx.coroutines.flow.MutableStateFlow
 import io.github.hansffu.goblins.domain.*
 import io.github.hansffu.goblins.fake.FakeServer
 import io.github.hansffu.goblins.protocol.RpcStream
@@ -19,6 +21,20 @@ private val android.content.Context.snapshotStore by preferencesDataStore("mock-
     produceMigrations = { listOf(SharedPreferencesMigration(it, "mock-snapshot")) })
 
 internal class Backend(context: android.content.Context? = null) {
+    val tailnet: Tailnet = object : Tailnet {
+        override val state = MutableStateFlow(TailnetState())
+        override suspend fun signIn(): String? {
+            state.value = TailnetState("dev@example.com", connected = true, canSignOut = true,
+                computers = listOf(Computer("studio.mock.ts.net", true), Computer("lab.mock.ts.net", true),
+                    Computer("offline.mock.ts.net", false)))
+            return null
+        }
+        override suspend fun signOut() {
+            val peers = state.value.computers
+            state.value = TailnetState()
+            peers.forEach { hosts[it.name]?.disconnect() }
+        }
+    }
     // The seeded question is the same wait after a cold start. Keep its Server
     // timestamp stable while using the live clock for subsequent mutations.
     private val snapshot = context?.snapshotStore
@@ -54,6 +70,7 @@ internal class Backend(context: android.content.Context? = null) {
 
     suspend fun open(entry: ServerEntry): RpcStream {
         val name = entry.label.lowercase().trimEnd('.')
+        if (entry.embedded && tailnet.state.value.computers.none { it.name == name && it.online }) throw IOException()
         if (name == "slow") delay(32_000)
         if (name == "build-box" || name == "offline") throw IOException()
         val pin = "mock-" + if (name == "desktop-alias") "hansf-desktop" else name

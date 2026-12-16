@@ -11,6 +11,7 @@ data class ServerEntry(
     val fingerprint: String = "",
     val keyAlias: String? = null,
     val algorithm: String? = null,
+    val embedded: Boolean = false,
 ) {
     val account get() = "$user@$label"
     val valid get() = label.length in 1..253 && label.matches(Regex("[a-zA-Z0-9._:-]+")) &&
