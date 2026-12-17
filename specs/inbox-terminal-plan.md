@@ -1,14 +1,14 @@
 # Inbox and Terminal implementation plan
 
-**Planning only. Wait for the Human to authorize implementation.** The shared branch and Goblins worktree are both named `inbox-terminal-ux`, based on `3b83a4d`. Target the Galaxy S26 Ultra.
+**Development authorized by the Human.** The shared branch and Goblins worktree are both named `inbox-terminal-ux`, based on `3b83a4d`. Target the Galaxy S26 Ultra.
 
 ## How to run the work
 
-The raid owner assigns tasks 1–7 in order. Start a fresh goblin for each with `--worktree inbox-terminal-ux`. Give it the task number, accepted starting commit, this plan and any decisions made since. Read [AGENTS.md](../AGENTS.md) and the linked proposal sections including their screenshots. Work from the accepted tip. Use one writer at a time on this branch throughout, including fixes. No per-task branches or parallel implementation.
+The raid owner assigns tasks 1–7 in order. Start a fresh Codex gpt-6.3-astra goblin at medium effort for each with `--worktree inbox-terminal-ux`. Give it the task number, accepted starting commit, this plan and any decisions made since. Read [AGENTS.md](../AGENTS.md) and the linked proposal sections including their screenshots. Work from the accepted tip. Use one writer at a time on this branch throughout, including fixes. No per-task branches or parallel implementation.
 
 For each task, update affected tests and the specified docs alongside the change. Commit the scoped diff and report the commit range, checks and results, unresolved concerns and decisions to the owner via Goblins. Leave a clean worktree. **Stay alive and idle through final review** to answer questions about your commits. Do not edit again unless the owner explicitly returns the turn to you.
 
-The owner records each implementor's name and commit range for the final reviewer. Before accepting each UI task, obtain a fresh code review of that diff. Consolidate feedback and verify only affected flows. One dedicated emulator goblin keeps a single emulator running and handles exclusive test sessions for the whole raid. Stop after three review rounds and let the owner narrow scope or clarify a gap. Start the next task only after acceptance.
+The owner records each implementor's name and commit range for the final reviewer. The Human requested one final code review only, overriding the per-task review in AGENTS.md. Use focused checks at each handoff. Consolidate feedback and verify only affected flows. One dedicated emulator goblin keeps a single emulator running and handles exclusive test sessions for the whole raid. Stop after three review rounds and let the owner narrow scope or clarify a gap. Start the next task only after acceptance.
 
 The source paths below are relative to the app's `io.github.hansffu.goblins` package or the corresponding core package. Use the repo's [build instructions](../README.md), focused JVM tests and the named mock Android tests as relevant. Screenshots guide appearance. The written decisions take precedence. Exclude tablet layouts, search, new tabs and server changes.
 
@@ -72,6 +72,6 @@ Read [Terminal §§5–6](terminal-space-proposal.md). Limit changes to `Termina
 
 ## Final consolidated review
 
-After task 7, assign a fresh read-only Goblin reviewer the full branch diff from `3b83a4d`, both proposals, the owner’s decision record, implementor names, commit ranges and verification results. Keep all implementors available for direct questions through the owner or Goblins messaging. Review interactions across tasks, especially wrong-target approvals, draft loss, Back paths, keyboard insets, attachment continuity and input privacy.
+After task 7, assign a fresh read-only Claude Opus Goblin reviewer at medium effort the full branch diff from `3b83a4d`, both proposals, the owner’s decision record, implementor names, commit ranges and verification results. Keep all implementors available for direct questions through the owner or Goblins messaging. Review interactions across tasks, especially wrong-target approvals, draft loss, Back paths, keyboard insets, attachment continuity and input privacy.
 
-Return one prioritized report with reproduction steps and affected commits. The owner assigns fixes serially on this branch, gets fresh review of UI fixes and verifies only affected flows. Report remaining risks and unverified phone checks to the Human. Keep implementors alive until the owner closes the review.
+Return one prioritized report with reproduction steps and affected commits. The owner assigns fixes serially on this branch, verifies only affected flows. Report remaining risks and unverified phone checks to the Human. Keep implementors alive until the owner closes the review.
