@@ -101,6 +101,8 @@ class ConversationStatesTest {
 
     @Test fun answerAndResolve() {
         mount()
+        text("release-2-4 › goblins").assertIsDisplayed()
+        text("backend").assertIsDisplayed()
         text("Send answer").assertIsNotEnabled()
         capture("question")
         large = true

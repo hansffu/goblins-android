@@ -60,7 +60,8 @@ Decided (Human, 15 Dec): the second tab is called *Inbox*, as on the canvas.
 Every item that asks for a decision says where it comes from:
 
 - *Detail screens* (Conversation, Host request review, Goblin) show chips under the header: Host, project, branch, Raid. Host and Raid chips have their own colours (Host blue, Raid green on the canvas).
-- *Lists* show one line: =Host › project › branch=, for example =hansf-desktop › goblins › feat/pg-pool=. The line ends with the Raid when the Goblin is in one (=… › feat/pg-pool · release-2.4=). The canvas leaves the Raid out.
+- *Inbox* shows Raid › project or project · no raid, followed by the bold Goblin name and its role when present. Decision rows also show the Host and available branch, even with only one Host connected. Let location wrap before shortening the name. Conversation headers repeat the Inbox identity above the message history and retain the detail chips in history.
+- *Other lists* show one line: =Host › project › branch=, for example =hansf-desktop › goblins › feat/pg-pool=. The line ends with the Raid when the Goblin is in one (=… › feat/pg-pool · release-2.4=). The canvas leaves the Raid out.
 - *Notifications* have less room. A notification offers a decision only in its expanded form, which shows the full context including the Raid; otherwise it offers *Review* (spec 06, Context and deciding from the shade). So story 5 holds in the shade too.
 
 * Terminology
@@ -113,8 +114,8 @@ Navigation:
 
 Context:
 - [ ] Every screen where the Human decides something shows the Host, and the project, branch and Raid when they exist.
-- [ ] Every list row about a decision shows the one-line context =Host › project › branch=, leaving out parts that don't exist.
-- [ ] The line ends with =· Raid= when the Goblin is in a Raid (Open question 4).
+- [ ] Every list row about a decision identifies the Host, project, branch and Raid when available. Inbox keeps these visible even when they need several lines.
+- [ ] Outside Inbox, the line ends with =· Raid= when the Goblin is in a Raid (Open question 4).
 
 Goblin activity:
 - [ ] An agent Goblin shows the activity the Server reports: working, waiting for you, idle or unknown.
@@ -173,7 +174,7 @@ For the architect: none yet.
 ** Review decisions and follow-ups
 
 - Treat both tabs as peers. System Back at the Inbox root leaves the app as at the Goblins root. Selecting Goblins resumes its saved stack. Only the current resumed destination may handle its own Back or sheet dismissal. Ignore item intents replayed from Android task history.
-- Keep decision context on one line. Reserve Host and Raid before ellipsizing project and branch. If even the two names exceed the width, share the space between them. Preserve the complete context for TalkBack and show separate detail chips.
+- Outside Inbox, keep decision context on one line. Reserve Host and Raid before ellipsizing project and branch. If even the two names exceed the width, share the space between them. Preserve the complete context for TalkBack and show separate detail chips.
 - Use offline only for unreachable entries. Include slow Connecting and Incompatible in the general attention count. Spec 01 will add sign-in and missing Server distinctions, last-contact and retry handling.
 - Search on the displayed Project name. A checkout path identifies the observed directory within an entry for now. Multiple Worktrees may represent the same repository and different paths can have the same display name. Specs 02 and 08 must establish repository identity, group Worktrees, verify branch information and include Projects without running Goblins.
 - Follow up on real Server evidence for pending request states, agent identification, latest reply after retention and identity after restart in 02/03/05/09. Review full text scaling, TalkBack announcements and system Back on the deployment phone.

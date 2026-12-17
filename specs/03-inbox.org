@@ -103,18 +103,18 @@ See [[./inbox-hub-design-proposal.md][Inbox hub §3]] for screen examples. The f
 
 Open conversations includes answered conversations that are still marked blocking. Latest activity uses the later of the status change and last message. Decided today counts only requests with a known decision time on the phone's current local date.
 
+- Show the Raid icon and Raid › project, or a folder icon and project · no raid. Use the last path segment. Include the Host and available branch on waiting items and decided requests. Wrap the location as needed. Follow it with the bold Goblin name and an outlined role for Raid members with a role. Shorten the name with an ellipsis first. Use the same identity in History and under the conversation title.
 - Conversation rows preview the latest message with a “You:” prefix for Human messages. Unread conversations have a dot and brighter preview text. Opening a row goes to that conversation.
 - *Question card* (blocking conversation):
-  - Goblin › conversation subject, and the wait time.
-  - Context line: Host › project › branch (spec 00).
-  - The question, in plain text (spec 10).
+  - Conversation subject and wait time in amber.
+  - The question in plain text (spec 10), followed by location and Goblin (spec 00).
   - Suggested answers as buttons, when the Goblin offered them.
   - Tapping the card outside the buttons opens the conversation (spec 04).
 - *Host request card*:
-  - Kind with its own icon: Package, Port forward, Docker access, Dev shell refresh, Host command.
+  - Kind with its own icon: Package, Port forward, Docker access, Dev shell refresh, Host command or Raid owner.
   - What is asked (=pandoc=, =:5173=, the command), the Goblin and wait time, the context line.
-  - Approve and Deny for kinds that can be decided from the list; *Review* for the rest (which kinds: spec 05). A Host command always shows *Review*.
-  - Tapping the card outside the buttons opens the Host request review (spec 05).
+  - Put the Goblin and role below the location. Show round Deny and Approve controls on the right for eligible Package and Port forward requests only. Use *Review* for all others (spec 05).
+  - Tapping the card outside the buttons opens review without deciding. A new request never opens review automatically.
 
 * Life of an item
 
@@ -143,7 +143,9 @@ Content and counts:
 - [ ] The Home row markers of running Goblins add up to the number of items belonging to running Goblins. Items of a Goblin that has stopped leave the queue (Open question 5), so the markers add up to the needs-you count.
 
 Cards:
-- [ ] Every card shows the Goblin and context. Show wait time for waiting items, activity time for other open conversations and resolution or decision time for History when known.
+- [ ] Every row shows the project, Raid or no raid, Goblin and applicable role. Decision rows keep the Host and known branch visible even at large text sizes.
+- [ ] Tapping a request opens the matching review and sends no decision. Each inline action names the Host for accessibility and affects only its own request, even with identical project and request names on other Hosts.
+- [ ] Show wait time for waiting items, activity time for other open conversations and resolution or decision time for History when known.
 - [ ] Question cards and Host request cards look different, and each kind of Host request has its own icon and name.
 - [ ] A Host command card never offers approve from the list.
 - [ ] Answering from a card works as in the conversation (spec 04): nothing is pre-selected, tapping a suggested answer only picks it, and *Send* on the card sends the picked answer as a reply in the conversation (decided by the Human, 15 Dec; Open question 3). *Send* is disabled until an answer is picked, and a stray tap while scrolling sends nothing.

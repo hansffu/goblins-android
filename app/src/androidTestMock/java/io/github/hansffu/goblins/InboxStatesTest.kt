@@ -146,7 +146,7 @@ class InboxStatesTest {
         await("No history on hansf-desktop")
         compose.onNodeWithText("Requests 1").performScrollTo().performClick()
         capture("requests")
-        compose.onNodeWithContentDescription("Deny Package pandoc for test-runner").performClick()
+        compose.onNodeWithContentDescription("Deny Package pandoc for test-runner on hansf-desktop").performClick()
         await("Requests 0")
         compose.onNodeWithText("All 4").assertExists()
         compose.onNodeWithText("Already decided").assertDoesNotExist()
@@ -154,6 +154,8 @@ class InboxStatesTest {
         tap("Decided today · 1")
         compose.onNodeWithText("History").assertIsSelected()
         await("✕ Denied")
+        compose.onNodeWithText("qa").assertExists()
+        compose.onNodeWithText("release-2-4 › goblins · hansf-desktop").assertExists()
         capture("decisions")
     }
 
@@ -255,14 +257,18 @@ class InboxStatesTest {
         val first = live.conversations.first()
         val name = "api-refactor-with-a-long-agent-name"
         current.value = Overview(listOf(entry), mapOf(entry.id to live.copy(
-            goblins = live.goblins.map { if (it.id == first.goblin) it.copy(agentName = name) else it },
+            goblins = live.goblins.map { if (it.id == first.goblin) it.copy(agentName = name, branch = "feature/long-branch") else it },
             conversations = live.conversations)))
         await(name)
         capture("long")
         val overflow = mutableListOf<String>()
-        for (label in listOf(name, entry.label, "› goblins", "· release-2-4")) {
+        val nameLayouts = mutableListOf<TextLayoutResult>()
+        compose.onNodeWithText(name, useUnmergedTree = true)
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(nameLayouts) }
+        Assert.assertTrue(nameLayouts.single().isLineEllipsized(0))
+        for (label in listOf("release-2-4 › goblins · hansf-desktop · feature/long-branch", "backend")) {
             val layouts = mutableListOf<TextLayoutResult>()
-            compose.onAllNodesWithText(label, useUnmergedTree = true).onFirst().assertIsDisplayed()
+            compose.onAllNodesWithText(label, useUnmergedTree = true).onFirst().performScrollTo().assertIsDisplayed()
                 .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
             val layout = layouts.single()
             // FlowRow can reuse a paragraph measured at the full row width for a
@@ -279,6 +285,16 @@ class InboxStatesTest {
             }
         }
         Assert.assertTrue(overflow.joinToString(), overflow.isEmpty())
+    }
+
+    @Test fun outsideRaidShowsFolderWithoutRole() {
+        mount()
+        val live = manager.connections.value.getValue(entry.id) as Connection.Live
+        current.value = Overview(listOf(entry), mapOf(entry.id to live.copy(
+            goblins = live.goblins.map { it.copy(raid = null) })))
+        await("goblins · no raid · hansf-desktop")
+        compose.onNodeWithText("backend").assertDoesNotExist()
+        compose.onAllNodesWithText("goblins · no raid").assertCountEquals(2)
     }
 
     @Test fun read() {

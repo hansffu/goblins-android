@@ -6,6 +6,7 @@ import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -18,10 +19,8 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -246,9 +245,10 @@ private fun QueueCard(
         val time = age(now, if (thread != null && !waiting) thread.lastActivity else item.since)
         val enabled = busy == null && pending == null && note == null
         if (thread != null) {
-            IdentityLine(host.entry.label, item, time, done = !waiting)
+            ConversationTitle(thread, time, waiting)
             val message = thread.latest
             Preview(thread, if (waiting) 4 else 2)
+            GoblinIdentity(item.goblin, host.entry.label.takeIf { waiting })
             if (waiting && message?.fromHuman == true) {
                 Text("${plain(item.goblin.agentName)} is waiting on you", color = muted)
                 Label("Open conversation ›", muted, 13, modifier = Modifier.align(Alignment.End))
@@ -274,43 +274,12 @@ private fun QueueCard(
 }
 
 @Composable
-private fun IdentityLine(host: String, item: WaitingItem, time: String, done: Boolean = false) {
-    val large = LocalDensity.current.fontScale >= 1.5f
-    val subject = item.conversation?.subject
+private fun ConversationTitle(thread: Conversation, time: String, waiting: Boolean) {
+    val color = if (waiting) amber else palette.onSurface
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(Modifier.weight(1f).alignByBaseline(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-            val name = item.goblin.displayName
-            // Allow line breaks in hyphenated names without changing their accessible text.
-            val display = if (large) name.replace("-", "-\u200b") else name
-            Text(display, Modifier.semantics { text = AnnotatedString(name) },
-                color = if (done) palette.onSurface else amber, fontSize = 13.sp, lineHeight = 17.sp,
-                fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
-            if (!large && !subject.isNullOrBlank()) {
-                Label("›", muted, 13)
-                Label(subject, muted, 13, modifier = Modifier.weight(1f))
-            }
-        }
-        if (item.conversation?.unread == true) {
-            Box(Modifier.semantics { contentDescription = "Unread" }) { Dot(lime) }
-        }
-        Label(time, muted, 12, modifier = Modifier.alignByBaseline())
-    }
-    if (large && !subject.isNullOrBlank()) Label(subject, muted, 13)
-    Origin(host, item.goblin)
-}
-
-@Composable
-private fun Origin(host: String, goblin: Goblin) {
-    FlowRow(Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = goblin.context(host) },
-        horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            Icon(painterResource(R.drawable.server), null, Modifier.size(with(LocalDensity.current) { 13.sp.toDp() }), blue)
-            Text(plain(host), color = blue, fontSize = 12.sp, lineHeight = 16.sp)
-        }
-        goblin.raid?.let { Text("· ${plain(it.name)}", color = muted, fontSize = 12.sp, lineHeight = 16.sp) }
-        goblin.project?.let { Label("› ${it.projectName}", muted, 12) }
-        goblin.branch?.let { Text("› ${plain(it)}", color = muted, fontSize = 12.sp, lineHeight = 16.sp,
-            maxLines = 1, overflow = TextOverflow.Ellipsis, fontFamily = FontFamily.Monospace) }
+        if (thread.unread) Box(Modifier.semantics { contentDescription = "Unread" }) { Dot(lime) }
+        Label(plain(thread.subject).ifBlank { "Conversation" }, color, 14, true, Modifier.weight(1f))
+        Label(time, if (waiting) amber else muted, 12)
     }
 }
 
@@ -385,51 +354,47 @@ private fun RequestBody(host: ServerEntry, item: WaitingItem, time: String, enab
     }
     val detail = plain(request.detail)
     val quick = request.quick && item.goblin.project != null && detail == request.detail
-    val inline = request.kind == RequestKind.PACKAGE
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-        Box(Modifier.background(tint.copy(alpha = .12f), RoundedCornerShape(12.dp)).size(40.dp),
+    val parcel = request.kind == RequestKind.PACKAGE
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Box(Modifier.background(tint.copy(alpha = .12f), RoundedCornerShape(10.dp)).size(34.dp),
             contentAlignment = Alignment.Center) {
-            if (inline) Icon(painterResource(R.drawable.parcel), null, tint = tint)
-            else Text(symbol, Modifier.clearAndSetSemantics {}, tint, 19.sp)
+            if (parcel) Icon(painterResource(R.drawable.parcel), null, tint = tint)
+            else Text(symbol, Modifier.clearAndSetSemantics {}, tint, 17.sp)
         }
-        Column(Modifier.weight(1f)) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                Label(request.kind.title, if (request.kind == RequestKind.HOST_COMMAND) coral else palette.onSurface, bold = true, modifier = Modifier.alignByBaseline())
-                if (inline) Text(detail, Modifier.alignByBaseline(), fontFamily = FontFamily.Monospace,
-                    fontSize = 15.sp, lineHeight = 19.sp)
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(plain(item.goblin.agentName), Modifier.weight(1f, false), color = muted, fontSize = 13.sp,
-                    lineHeight = 17.sp)
-                Label("· $time", muted, 13)
-            }
+        FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            Text(request.kind.title, color = if (request.kind == RequestKind.HOST_COMMAND) coral else palette.onSurface,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, fontSize = 15.sp, lineHeight = 19.sp)
+            if (parcel) Text(detail, fontFamily = FontFamily.Monospace, fontSize = 15.sp, lineHeight = 19.sp)
+            Label("· $time", muted, 13)
         }
     }
     request.port?.let { Text("Port ${it.destination} · ${host.label} → Sandbox", color = muted) }
-    if (!inline && detail.isNotEmpty()) Text(detail, fontFamily = FontFamily.Monospace, fontSize = 14.sp,
+    if (!parcel && detail.isNotEmpty()) Text(detail, fontFamily = FontFamily.Monospace, fontSize = 14.sp,
         maxLines = if (quick) Int.MAX_VALUE else 1, overflow = TextOverflow.Ellipsis)
-    Origin(host.label, item.goblin)
-    if (enabled) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-        if (quick) Decisions(host, item, onDecision)
-        else Button({ showItem(item) }, colors = ButtonDefaults.buttonColors(
-            containerColor = if (request.kind == RequestKind.HOST_COMMAND) coral else lime)) { Text("Review") }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Box(Modifier.weight(1f)) { GoblinIdentity(item.goblin, host.label, stacked = true) }
+        if (enabled) {
+            if (quick) Decisions(host, item, onDecision)
+            else Button({ showItem(item) }, Modifier.heightIn(min = 48.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = if (request.kind == RequestKind.HOST_COMMAND) coral else lime)) {
+                Text("Review")
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(18.dp))
+            }
+        }
     }
 }
 
 @Composable
 private fun Decisions(host: ServerEntry, item: WaitingItem, onDecision: (Boolean) -> Unit) {
     val request = checkNotNull(item.request)
-    val target = "${request.kind.title} ${plain(request.detail)} for ${plain(item.goblin.agentName)}"
+    val target = "${request.kind.title} ${plain(request.detail)} for ${item.goblin.displayName} on ${plain(host.label)}"
     key(request, request.context(item.goblin), host.account) {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            OutlinedButton({ onDecision(false) },
-                Modifier.heightIn(min = 48.dp).semantics { contentDescription = "Deny $target" }) {
-                Text("✕ Deny")
-            }
-            Button({ onDecision(true) },
-                Modifier.heightIn(min = 48.dp).semantics { contentDescription = "Approve $target" }) {
-                Text("✓ Approve")
-            }
+        OutlinedIconButton({ onDecision(false) }, Modifier.size(48.dp)) {
+            Icon(Icons.Default.Close, "Deny $target")
+        }
+        FilledIconButton({ onDecision(true) }, Modifier.size(48.dp)) {
+            Icon(Icons.Default.Check, "Approve $target")
         }
     }
 }
@@ -451,10 +416,13 @@ private fun HistoryRow(state: Overview, item: WaitingItem, now: Long, showItem: 
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(panel)
         .clickable { showItem(item) }.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
         val host = state.host(item.id).entry.label
-        IdentityLine(host, item, item.historyTime?.let { age(now, it) } ?: "Time unknown", done = true)
+        val time = item.historyTime?.let { age(now, it) } ?: "Time unknown"
         val request = item.request
         if (request == null) {
-            Preview(checkNotNull(item.conversation), 2)
+            val thread = checkNotNull(item.conversation)
+            ConversationTitle(thread, time, waiting = false)
+            Preview(thread, 2)
+            GoblinIdentity(item.goblin)
             Label("✓ Resolved", lime, 14)
         } else {
             val ask = when (request.kind) {
@@ -464,7 +432,11 @@ private fun HistoryRow(state: Overview, item: WaitingItem, now: Long, showItem: 
                 else -> "${request.kind.title} ${request.detail}"
             }
             Text(plain(ask), fontSize = 14.sp, lineHeight = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            if (request.approved == true) Label("✓ Approved", lime, 14) else Label("✕ Denied", coral, 14)
+            GoblinIdentity(item.goblin, host, stacked = true)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                if (request.approved == true) Label("✓ Approved", lime, 14) else Label("✕ Denied", coral, 14)
+                Label(time, muted, 12)
+            }
         }
     }
 }

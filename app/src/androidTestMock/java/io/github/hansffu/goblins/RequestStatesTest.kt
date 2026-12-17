@@ -47,16 +47,20 @@ class RequestStatesTest {
 
     private fun review(id: String) = Review("lab", "i1", "s2", id, if (id == "p2") "approval-2" else "approval-$id")
 
-    private fun mount(initial: Any = review("p2"), raw: String = command, directory: String = "/work/web") {
+    private fun mount(initial: Any = review("p2"), raw: String = command, directory: String = "/work/web",
+                      other: FakeServer? = null) {
         fake.seedRequests(raw, directory)
-        manager = ConnectionManager(scope, ServerStore { listOf(entry) }, MemoryActions()) { fake.connect() }
+        val entries = if (other == null) listOf(entry) else listOf(entry, ServerEntry("desk", "desktop", "dev"))
+        manager = ConnectionManager(scope, ServerStore { entries }, MemoryActions()) {
+            if (it == entry) fake.connect() else checkNotNull(other).connect()
+        }
         val model = InboxViewModel(manager)
         chat = ConversationViewModel(manager)
         screen = initial
-        compose.waitUntil(8000) { manager.overview().waiting.size == 6 }
+        compose.waitUntil(8000) { manager.overview().waiting.size == 6 * entries.size }
         compose.setContent {
             val states by manager.connections.collectAsState()
-            val state = Overview(listOf(entry), states)
+            val state = Overview(entries, states)
             val back = { screen = Root }
             val density = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides if (large) Density(density.density, 2f) else density) {
@@ -376,6 +380,34 @@ class RequestStatesTest {
         await("Saved subject")
         text("existing").assertExists()
         Assert.assertEquals(0, fake.sends)
+    }
+
+    @Test fun portDecisionTargetsOnlyTheSelectedHost() {
+        val other = FakeServer { System.currentTimeMillis().toULong() }.apply { seedRequests() }
+        mount(Root, other = other)
+        text("Requests 10").performScrollTo().performClick()
+        for (host in listOf("desktop", "hetzner-1")) {
+            compose.onAllNodesWithText("web-revamp › web · $host").assertCountEquals(5)
+        }
+        val approve = "Approve Port forward 127.0.0.1:5173 → :5173 for frontend on desktop"
+        compose.onNodeWithContentDescription(approve).performScrollTo().performClick()
+        await("Requests 9")
+        Assert.assertEquals(1, other.decisions)
+        Assert.assertEquals(0, fake.decisions)
+        Assert.assertEquals(Root, screen)
+        Assert.assertEquals("lab", manager.overview().waiting.single { it.id.remote == "port" }.id.entry)
+    }
+
+    @Test fun tappingPackageOpensReviewWithoutDeciding() {
+        mount(Root)
+        text("pandoc").performScrollTo().performClick()
+        await("Approve")
+        Assert.assertEquals(review("package"), screen)
+        Assert.assertEquals(0, fake.decisions)
+        fake.changeRequest("package", replace = true)
+        await("A new request replaced this one. Review it in Inbox.")
+        text("Approve").assertDoesNotExist()
+        Assert.assertEquals(0, fake.decisions)
     }
 
     @Test fun cardsAndReviews() {

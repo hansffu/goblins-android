@@ -231,6 +231,7 @@ private fun ThreadContent.ThreadBody(
             resolve = {
                 if (waiting) confirm = thread else change(thread)
             }, discard = { discard(draft) })
+        Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) { GoblinIdentity(g) }
         HorizontalDivider()
         MessageHistory(Modifier.weight(1f).fillMaxWidth(), viewport, submit = ::submit, reply = ::reply,
             discard = { discard(draft) }, edit = {
@@ -288,10 +289,7 @@ private fun ConversationHeader(
             Text(plain(thread.subject).ifBlank { "Conversation" }, Modifier.semantics { heading() },
                 maxLines = if (LocalDensity.current.fontScale > 1.3f) 2 else 1,
                 overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Bold)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Label(g.displayName, muted, 13)
-                if (resolved && running) Label("Resolved", muted, 12) else ChatActivity(g)
-            }
+            if (resolved && running) Label("Resolved", muted, 12) else ChatActivity(g)
         }
         if (running && resolved) TextButton({ change() },
             enabled = canChange) { Text("Reopen") }
