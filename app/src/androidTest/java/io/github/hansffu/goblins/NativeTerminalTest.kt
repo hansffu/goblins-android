@@ -62,7 +62,7 @@ class NativeTerminalTest {
             assertEquals("😀", first.text)
             assertTrue(first.bold && first.underline)
             assertEquals(0xff010203.toInt(), first.fg)
-            assertEquals(0xff101216.toInt(), first.bg)
+            assertEquals(0xff080b09.toInt(), first.bg)
             assertEquals(2, frame.cursorX)
             vt.feed("\r\n1\r\n2\r\n3".encodeToByteArray())
             vt.scroll(1)

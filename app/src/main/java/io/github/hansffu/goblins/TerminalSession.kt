@@ -14,7 +14,10 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.*
 
-internal enum class TerminalStatus { Connecting, Starting, Live, Busy, Detached, Stopped, Lost, Restarted, Unsupported, Failed }
+internal enum class TerminalStatus {
+    Connecting, TakingOver, Reattaching, Starting, Live, Background, Detached,
+    Busy, Taken, TakenWhileAway, Cancelled, Stopped, Lost, Restarted, Unsupported, Failed
+}
 
 /** Owned by the navigation entry so rotation changes geometry without a second attach. */
 internal class TerminalSession(
@@ -22,16 +25,23 @@ internal class TerminalSession(
     private val id: ItemId,
     private val instance: String,
     restored: Boolean,
+    private val initialConnection: Long? = null,
+    takeover: Boolean = false,
 ) : ViewModel() {
     private val dimensions = MutableStateFlow<GridSize?>(null)
     private val image = MutableStateFlow<TerminalFrame?>(null)
-    private val state = MutableStateFlow(if (restored) TerminalStatus.Detached else TerminalStatus.Connecting)
+    private val state = MutableStateFlow(when {
+        restored -> TerminalStatus.Detached
+        takeover -> TerminalStatus.TakingOver
+        else -> TerminalStatus.Connecting
+    })
     private val diagnostic = MutableStateFlow<String?>(null)
     val frame = image.asStateFlow()
     val status = state.asStateFlow()
     val error = diagnostic.asStateFlow()
     private var attempt: Job? = null
-    private var background: Job? = null
+    var connectionId: Long? = initialConnection
+        private set
     private var commands: Channel<Event>? = null
 
     private sealed interface Event {
@@ -45,7 +55,8 @@ internal class TerminalSession(
 
     fun size(cols: Int, rows: Int) {
         dimensions.value = GridSize(cols.coerceIn(1, 1000), rows.coerceIn(1, 1000))
-        if (attempt == null && state.value == TerminalStatus.Connecting) reattach()
+        if (attempt == null && state.value in listOf(TerminalStatus.Connecting, TerminalStatus.TakingOver))
+            connect(state.value, initialConnection)
     }
 
     fun text(text: String) = submit(Event.Input { text.encodeToByteArray() })
@@ -63,18 +74,24 @@ internal class TerminalSession(
     }
 
     fun foreground(visible: Boolean) {
-        background?.cancel()
-        if (!visible) background = viewModelScope.launch {
-            delay(30_000)
-            detach()
+        if (visible) {
+            if (state.value == TerminalStatus.Background) connect(TerminalStatus.Reattaching)
+            return
         }
+        val next = when (state.value) {
+            TerminalStatus.Live -> TerminalStatus.Background
+            TerminalStatus.Connecting, TerminalStatus.TakingOver, TerminalStatus.Reattaching,
+            TerminalStatus.Starting -> TerminalStatus.Cancelled
+            else -> return
+        }
+        detach()
+        state.value = next
     }
 
     fun detach() {
         commands = null
         attempt?.cancel()
-        if (state.value in listOf(TerminalStatus.Connecting, TerminalStatus.Starting, TerminalStatus.Live))
-            state.value = TerminalStatus.Detached
+        state.value = TerminalStatus.Cancelled
     }
 
     private fun live() = (manager.connections.value[id.entry] as? Connection.Live)?.takeIf { it.instance == instance }
@@ -83,6 +100,7 @@ internal class TerminalSession(
     init {
         viewModelScope.launch {
             manager.connections.collect { connections ->
+                if (state.value == TerminalStatus.Cancelled) return@collect
                 val host = connections[id.entry] as? Connection.Live ?: return@collect
                 when {
                     host.instance != instance -> state.value = TerminalStatus.Restarted
@@ -95,40 +113,46 @@ internal class TerminalSession(
     }
 
     fun reattach() {
+        if (state.value in listOf(TerminalStatus.Detached, TerminalStatus.Lost, TerminalStatus.Failed))
+            connect(TerminalStatus.Connecting)
+    }
+
+    private fun connect(mode: TerminalStatus, expectedConnection: Long? = null) {
         val size = dimensions.value ?: return
         val previous = attempt
-        if (previous?.isActive == true) {
-            if (commands != null) return
-            previous.cancel()
-        }
+        val returning = mode == TerminalStatus.Reattaching
+        val occupied = if (returning) TerminalStatus.TakenWhileAway else TerminalStatus.Busy
         diagnostic.value = null
-        image.value = null
-        state.value = TerminalStatus.Connecting
+        state.value = mode
         attempt = viewModelScope.launch {
             previous?.join()
+            ensureActive()
             val target = manager.terminal(id, instance)
-            if (target == null || busy()) {
-                state.value = when {
-                    busy() -> TerminalStatus.Busy
-                    live() == null -> TerminalStatus.Lost
-                    else -> TerminalStatus.Failed
-                }
+            if (target == null || expectedConnection != null && target.connectionId != expectedConnection) {
+                state.value = if (live()?.inactive?.any { it.id == id } == true) TerminalStatus.Stopped else TerminalStatus.Lost
                 return@launch
             }
+            connectionId = target.connectionId
             val owner = currentCoroutineContext().job
-            val monitor = launch {
+            val released = CompletableDeferred<Unit>()
+            val monitor = launch(start = CoroutineStart.UNDISPATCHED) {
                 var attached = false
                 manager.connections.collect { map ->
                     val host = map[id.entry] as? Connection.Live
                     val row = host?.goblins?.find { it.id == id }
                     when {
-                        host?.connectionId != target.connectionId || row == null -> {
-                            if (state.value !in listOf(TerminalStatus.Restarted, TerminalStatus.Stopped))
-                                state.value = TerminalStatus.Lost
-                        }
+                        host != null && host.instance != instance -> state.value = TerminalStatus.Restarted
+                        host?.inactive?.any { it.id == id } == true -> state.value = TerminalStatus.Stopped
+                        host?.connectionId != target.connectionId || row == null -> state.value = TerminalStatus.Lost
                         row.terminalAttached -> { attached = true; return@collect }
-                        !attached || state.value != TerminalStatus.Live -> return@collect
-                        else -> state.value = TerminalStatus.Detached
+                        else -> {
+                            released.complete(Unit)
+                            if (!attached || state.value != TerminalStatus.Live) {
+                                attached = false
+                                return@collect
+                            }
+                            state.value = TerminalStatus.Taken
+                        }
                     }
                     owner.cancel()
                 }
@@ -141,6 +165,25 @@ internal class TerminalSession(
             val events = Channel<Event>(64)
             commands = events
             try {
+                ensureActive()
+                if (mode == TerminalStatus.TakingOver && busy()) {
+                    try {
+                        target.detachConsumer { !released.isCompleted }
+                    } catch (failure: Exception) {
+                        ensureActive()
+                        // It may have become free while the RPC was queued.
+                        if (busy() && !released.isCompleted) throw failure
+                    }
+                    // A quick competitor may hide the intervening free snapshot.
+                    withTimeoutOrNull(5000) { released.await() }
+                } else if (returning && busy()) {
+                    // The RPC update for our own EOF can trail channel close.
+                    withTimeoutOrNull(500) { released.await() }
+                }
+                if (busy()) {
+                    state.value = occupied
+                    return@launch
+                }
                 val closed = withContext(Dispatchers.IO) {
                     val channel = target.attach(size, stderr)
                     channel.use {
@@ -162,7 +205,12 @@ internal class TerminalSession(
                     channel.exitStatus
                 }
                 if (closed != 0) diagnostic.value = stderr.message().ifEmpty { null }
-                state.value = if (closed == 0) TerminalStatus.Detached else TerminalStatus.Lost
+                state.value = when {
+                    live()?.inactive?.any { it.id == id } == true -> TerminalStatus.Stopped
+                    live()?.connectionId != target.connectionId -> TerminalStatus.Lost
+                    closed == 0 -> TerminalStatus.Taken
+                    else -> TerminalStatus.Lost
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
@@ -172,9 +220,9 @@ internal class TerminalSession(
                 state.value = when {
                     live()?.connectionId != target.connectionId -> TerminalStatus.Lost
                     live()?.inactive?.any { it.id == id } == true -> TerminalStatus.Stopped
-                    failure is IllegalArgumentException -> TerminalStatus.Unsupported
                     state.value == TerminalStatus.Live -> TerminalStatus.Lost
-                    busy() || message.contains("already attached", ignoreCase = true) -> TerminalStatus.Busy
+                    failure is IllegalArgumentException -> TerminalStatus.Unsupported
+                    busy() || message.contains("already attached", ignoreCase = true) -> occupied
                     else -> TerminalStatus.Failed
                 }
             } finally {
@@ -218,7 +266,6 @@ internal class TerminalSession(
             ended.set(true)
             sizing.cancel()
             withContext(Dispatchers.Main) {
-                state.value = if (channel.exitStatus == 0) TerminalStatus.Detached else TerminalStatus.Lost
                 commands = null
             }
             events.send(Event.End)

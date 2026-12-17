@@ -77,7 +77,7 @@ class ConversationTest {
         recovered.close()
     }
 
-    @Test fun orderingAndWaitingOutsideUseCurrentQueue() = runTest {
+    @Test fun orderingUsesCurrentQueue() = runTest {
         val manager = start()
         val host = manager.overview().hosts.single()
         val g = host.goblins.getValue(goblin)
@@ -88,17 +88,13 @@ class ConversationTest {
         val answered = thread.copy(id = ItemId("d", "answered"), messages = thread.messages + answer)
         val open = thread.copy(id = ItemId("d", "open"), status = "open",
             messages = listOf(answer.copy(createdAt = answer.createdAt + 50)))
-        fun rows(vararg items: Conversation, freshness: MailboxFreshness = MailboxFreshness.CURRENT) =
-            Threads(HostOverview(host.entry, host.live!!.copy(conversations = items.toList(), mailbox = freshness)), g)
+        fun rows(vararg items: Conversation) =
+            Threads(HostOverview(host.entry, host.live!!.copy(conversations = items.toList())), g)
         val rows = rows(open, answered, resolved, thread, waiting)
         assertEquals(listOf(waiting, thread, open, answered), rows.open)
         assertEquals(listOf(resolved), rows.resolved)
         assertTrue(rows.owes(thread))
         assertFalse(rows.owes(answered))
-        assertFalse(rows(answered).outside)
-        assertFalse(rows(thread).outside)
-        assertFalse(rows(freshness = MailboxFreshness.STALE).outside)
-        assertTrue(rows(open).outside)
         manager.close()
     }
 

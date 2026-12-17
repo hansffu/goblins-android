@@ -94,7 +94,8 @@ private fun TabGraph(
             tabs.root(false)
         }
         homeGraph({ overview }, ::back, ::navigate)
-        conversationGraph({ overview }, ::back, chat, store.manager, store.notifications, ::navigate) { entry, page ->
+        conversationGraph({ overview }, ::back, chat, store.manager, store.notifications, ::navigate,
+            { nav.previousBackStackEntry }) { entry, page ->
             if (nav.currentBackStackEntry === entry) nav.navigate(page) { popUpTo<NewThread> { inclusive = true } }
         }
         inboxGraph({ overview }, ::back, queue, store.notifications, ::navigate)

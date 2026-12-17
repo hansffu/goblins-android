@@ -32,7 +32,7 @@ class TerminalTest {
         }
     }
 
-    @Test fun targetIsBoundToOneConnectionAndCannotTakeOver() = runTest {
+    @Test fun targetIsBoundToOneConnectionAndRequiresExplicitDetach() = runTest {
         val server = FakeServer().apply { seedOverview(true) }
         val store = ServerStore { listOf(ServerEntry("a", "desk", "dev")) }
         val id = ItemId("a", "s1")
@@ -69,11 +69,22 @@ class TerminalTest {
             runCurrent()
             assertFalse(live().goblins.single { it.id == id }.terminalAttached)
             assertFailsWith<IllegalStateException> { target.resize(grid) }
+            assertFailsWith<IllegalStateException> { target.detachConsumer { true } }
+            server.setTerminalAttached("s1", true)
+            runCurrent()
+            assertFailsWith<IllegalStateException> { target.detachConsumer { false } }
+            target.detachConsumer { true }
+            runCurrent()
+            assertFalse(live().goblins.single { it.id == id }.terminalAttached)
+            server.setTerminalAttached("s1", true)
+            runCurrent()
             manager.reconnect("a")
             runCurrent()
             assertNotEquals(target.connectionId, live().connectionId)
             assertFailsWith<IllegalStateException> { target.attach(grid, sink) }
             assertFails { target.resize(grid) }
+            assertFailsWith<IOException> { target.detachConsumer { true } }
+            assertTrue(live().goblins.single { it.id == id }.terminalAttached)
             assertEquals(1, opens)
         }
     }

@@ -18,11 +18,15 @@ internal class MockTransport(private val server: FakeServer) : TerminalTransport
                 pipe.flush()
             }
             private fun menu() {
-                display("\u001b[H\u001b[2J\u001b[1;36mMock terminal\u001b[0m\r\n\r\nDo you want to proceed?\r\n" +
+                display("\u001b[${(size.rows - 4).coerceAtLeast(1)};1H\u001b[J\u001b[1;36mMock terminal\u001b[0m\r\n\r\nDo you want to proceed?\r\n" +
                     (if (yes) "> 1. Yes\r\n  2. No" else "  1. Yes\r\n> 2. No"))
             }
             init {
                 pipe.write(ByteArray(4)) // onAttach has no saved screen
+                // Keep a full viewport and history to exercise panning with the IME open.
+                repeat(size.rows + 12) { index ->
+                    display("\u001b[32m  ok\u001b[0m  check ${index + 1}  expected != null\r\n")
+                }
                 menu()
             }
             override val output = object : OutputStream() {

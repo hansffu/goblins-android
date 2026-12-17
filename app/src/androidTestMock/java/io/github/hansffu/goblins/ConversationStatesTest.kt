@@ -245,7 +245,7 @@ class ConversationStatesTest {
 
     @Test fun startNew() {
         mount(profile)
-        tap("+  New conversation")
+        tap("New conversation")
         text("Send").assertIsNotEnabled()
         capture("new")
         large = true
@@ -266,28 +266,24 @@ class ConversationStatesTest {
         text("Any progress?").assertExists()
     }
 
-    @Test fun refreshKeepsConfirmedOutsideNoticeUntilContradicted() {
+    @Test fun waitingBadgeAndTerminalConfirmationFollowTheCurrentConnection() {
         mount(profile)
         val snapshot = live
-        val empty = snapshot.copy(conversations = emptyList(), requests = emptyList())
-        val stale = empty.copy(mailbox = MailboxFreshness.STALE)
-        val notice = compose.onNodeWithText("waiting at its Terminal", substring = true)
-        fixture = stale
-        notice.assertDoesNotExist()
-        fixture = empty
-        notice.performScrollTo().assertIsDisplayed()
-        val position = notice.getUnclippedBoundsInRoot()
-        capture("outside-current")
-        fixture = stale
-        Assert.assertEquals(position, notice.getUnclippedBoundsInRoot())
-        text("No open conversations").assertExists()
-        capture("outside-stale")
-        fixture = snapshot.copy(mailbox = MailboxFreshness.STALE)
-        notice.assertDoesNotExist()
-        text("No open conversations").assertDoesNotExist()
-        capture("outside-cleared")
-        fixture = stale
-        notice.assertDoesNotExist()
+        val busy = snapshot.copy(conversations = emptyList(), requests = emptyList(),
+            goblins = snapshot.goblins.map { it.copy(terminalAttached = true) })
+        fixture = busy
+        text("waiting for input").assertIsDisplayed()
+        compose.onNodeWithText("waiting at its Terminal", substring = true).assertDoesNotExist()
+        text("Terminal").assertIsEnabled()
+        text("New conversation").assertIsEnabled()
+        tap("Terminal")
+        text("Terminal is open somewhere else").assertIsDisplayed()
+        text("Cancel").performClick()
+        text("Detach and open").assertDoesNotExist()
+        tap("Terminal")
+        text("Detach and open").assertIsDisplayed()
+        fixture = busy.copy(connectionId = busy.connectionId + 1)
+        text("Detach and open").assertDoesNotExist()
     }
 
     @Test fun profileStates() {
@@ -395,6 +391,8 @@ class ConversationStatesTest {
         text("Stop").performClick()
         text("Stop").performClick()
         await("Stopped")
+        text("Terminal").assertIsNotEnabled()
+        text("New conversation").assertIsNotEnabled()
         tap("Pool swap + integration tests")
         compose.onNodeWithContentDescription("Send").assertDoesNotExist()
         text("Answer in words").assertDoesNotExist()
@@ -587,7 +585,7 @@ class ConversationStatesTest {
         compose.waitForIdle()
         fake.releaseReply()
         await("A fresh conversation")
-        tap("+  New conversation")
+        tap("New conversation")
         compose.waitForIdle()
         Assert.assertEquals(create, screen)
         text("Send").assertIsNotEnabled()

@@ -14,6 +14,112 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class TerminalSessionTest {
+    @Test fun confirmedTakeoverReleasesImmediatelyAndReturnsOnlyWhenFree() = runBlocking {
+        val host = FakeServer().apply { seedOverview(true); setTerminalAttached("s1", true) }
+        val store = ServerStore { listOf(ServerEntry("desk", "home", "dev")) }
+        ConnectionManager(this, store, MemoryActions()) { MockTransport(host) }.use { manager ->
+            withTimeout(10_000) {
+                val id = ItemId("desk", "s1")
+                suspend fun attached(value: Boolean) = manager.connections.first { connections ->
+                    (connections["desk"] as? Connection.Live)?.goblins?.single { it.id == id }?.terminalAttached == value
+                }["desk"] as Connection.Live
+                val live = attached(true)
+                val vm = TerminalSession(manager, id, live.instance, false, live.connectionId, takeover = true)
+                try {
+                    withContext(Dispatchers.Main) { vm.size(60, 30) }
+                    vm.status.first { it == TerminalStatus.Live }
+                    attached(true)
+                    withContext(Dispatchers.Main) { vm.foreground(false) }
+                    assertEquals(TerminalStatus.Background, vm.status.value)
+                    assertNotNull(vm.frame.value)
+                    withTimeout(2000) { attached(false) }
+                    withContext(Dispatchers.Main) { vm.foreground(true) }
+                    vm.status.first { it == TerminalStatus.Live }
+                    attached(true)
+                    withContext(Dispatchers.Main) { vm.foreground(false) }
+                    attached(false)
+                    host.setTerminalAttached("s1", true)
+                    attached(true)
+                    withContext(Dispatchers.Main) { vm.foreground(true) }
+                    vm.status.first { it == TerminalStatus.TakenWhileAway }
+                    attached(true)
+                    assertEquals(TerminalStatus.TakenWhileAway, vm.status.value)
+                } finally {
+                    vm.viewModelScope.cancel()
+                }
+            }
+        }
+    }
+
+    @Test fun losingTheAttachRaceRequiresFreshConsent() = runBlocking {
+        val host = FakeServer().apply { seedOverview(true); setTerminalAttached("s1", true) }
+        val store = ServerStore { listOf(ServerEntry("desk", "home", "dev")) }
+        var attempts = 0
+        ConnectionManager(this, store, MemoryActions()) {
+            object : TerminalTransport, RpcStream by host.connect() {
+                override fun attach(session: String, instance: String, size: GridSize, diagnostic: OutputStream): TerminalChannel {
+                    attempts++
+                    host.setTerminalAttached(session, true)
+                    diagnostic.write("already attached".encodeToByteArray())
+                    throw EOFException()
+                }
+            }
+        }.use { manager ->
+            withTimeout(10_000) {
+                val live = manager.connections.first { it["desk"] is Connection.Live }["desk"] as Connection.Live
+                val vm = TerminalSession(manager, ItemId("desk", "s1"), live.instance, false, live.connectionId, true)
+                try {
+                    withContext(Dispatchers.Main) { vm.size(60, 30) }
+                    vm.status.first { it == TerminalStatus.Busy }
+                    withContext(Dispatchers.Main) { vm.size(80, 30); vm.foreground(true) }
+                    assertEquals(1, attempts)
+                    assertEquals(TerminalStatus.Busy, vm.status.value)
+                } finally {
+                    vm.viewModelScope.cancel()
+                }
+            }
+        }
+    }
+
+    @Test fun cancelClosesALateChannelWithoutRevivingIt() = runBlocking {
+        val host = FakeServer().apply { seedOverview(true); setTerminalAttached("s1", true) }
+        val opening = CompletableDeferred<Unit>()
+        val proceed = CountDownLatch(1)
+        val closed = CompletableDeferred<Unit>()
+        val store = ServerStore { listOf(ServerEntry("desk", "home", "dev")) }
+        ConnectionManager(this, store, MemoryActions()) {
+            object : TerminalTransport, RpcStream by host.connect() {
+                override fun attach(session: String, instance: String, size: GridSize, diagnostic: OutputStream): TerminalChannel {
+                    opening.complete(Unit)
+                    check(proceed.await(5, TimeUnit.SECONDS))
+                    return object : TerminalChannel {
+                        override val input = ByteArrayInputStream(ByteArray(4))
+                        override val output = ByteArrayOutputStream()
+                        override val exitStatus = 0
+                        override fun close() { closed.complete(Unit) }
+                    }
+                }
+            }
+        }.use { manager ->
+            withTimeout(10_000) {
+                val live = manager.connections.first { it["desk"] is Connection.Live }["desk"] as Connection.Live
+                val vm = TerminalSession(manager, ItemId("desk", "s1"), live.instance, false, live.connectionId, true)
+                try {
+                    withContext(Dispatchers.Main) { vm.size(60, 30) }
+                    opening.await()
+                    withContext(Dispatchers.Main) { vm.detach(); vm.foreground(false); vm.foreground(true) }
+                    proceed.countDown()
+                    closed.await()
+                    assertEquals(TerminalStatus.Cancelled, vm.status.value)
+                    assertNull(vm.frame.value)
+                } finally {
+                    proceed.countDown()
+                    vm.viewModelScope.cancel()
+                }
+            }
+        }
+    }
+
     @Test fun backReleasesBlockedWriterAndKeepsRpcConnected() = runBlocking {
         val host = FakeServer().apply { seedOverview(true) }
         val writing = CompletableDeferred<Unit>()
@@ -54,7 +160,7 @@ class TerminalSessionTest {
                     writing.await()
                     withContext(Dispatchers.Main) { vm.detach() }
                     withTimeout(2500) { released.await() }
-                    assertEquals(TerminalStatus.Detached, vm.status.value)
+                    assertEquals(TerminalStatus.Cancelled, vm.status.value)
                     val after = manager.connections.value["desk"] as Connection.Live
                     assertEquals(live.connectionId, after.connectionId)
                 } finally {

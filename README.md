@@ -26,8 +26,11 @@ Tailscale and revoke any phone keys on the Hosts.
 
 ## Use a Goblin’s terminal
 
-Open a running Goblin and tap **Terminal**. If Emacs already has the
-terminal, detach there first. The app uses the existing SSH connection
+Open a running Goblin and tap **Terminal**. If it is open somewhere
+else, **Cancel** leaves that client connected. **Detach and open**
+requests one detach and attaches here when free. Cancelling after
+confirmation stops the phone from attaching, though the other client
+may already have been detached. The app uses the existing SSH connection
 to run `goblins attach` with the exact session ID, `--instance`,
 `--snapshot` and `--size`. The Host must support that command and
 libghostty-vt 1.1.0 snapshots. Opening the terminal changes its size.
@@ -37,10 +40,11 @@ Swipe the left side of the key row to reach Ctrl and Shift+Tab.
 Opening the keyboard leaves the remote grid size alone. Drag down to
 see rows hidden above it. Rotation and font changes resize the terminal.
 
-Back hides the keyboard first. Leaving the terminal or keeping the app in
-the background for 30 seconds releases the attachment. Reattach explicitly
-after a disconnect and check the last input before sending it again.
-The phone never takes over a terminal from another client.
+Back hides the keyboard first. Leaving the Terminal or backgrounding the
+app immediately releases the phone’s attachment and keeps the Goblin
+running. On return the phone reconnects automatically if the Terminal is
+free. If another client took it, the app returns to the Goblin screen.
+After a connection loss, check the last input before using **Reattach**.
 
 ## Build and run JVM tests
 

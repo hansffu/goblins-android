@@ -7,8 +7,6 @@ class Threads(host: HostOverview, val goblin: Goblin) {
         .sortedByDescending { it.messages.lastOrNull()?.createdAt }
     val resolved = all.filter { it.status == "resolved" }
     val open = owed + all.filter { it.status != "resolved" && it !in owed }
-    val mayBeOutside = goblin.activity == Activity.WAITING && waiting.isEmpty() && open.none { it.status == "blocking" }
-    val outside = mayBeOutside && host.live?.mailbox == MailboxFreshness.CURRENT
     fun owes(thread: Conversation) = thread in owed
 }
 

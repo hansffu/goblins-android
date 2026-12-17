@@ -13,6 +13,7 @@ import kotlin.math.ceil
 internal class TerminalFont(px: Float) {
     val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         typeface = Typeface.MONOSPACE
+        fontFeatureSettings = "'liga' off, 'calt' off"
         textSize = px
     }
     val width = paint.measureText("M")
@@ -39,7 +40,7 @@ internal class TerminalGrid(context: Context, private val session: TerminalSessi
         isFocusableInTouchMode = true
         isClickable = true
         contentDescription = "Terminal"
-        setBackgroundColor(0xff101216.toInt())
+        setBackgroundColor(0xff080b09.toInt())
     }
 
     fun update(font: TerminalFont, frame: TerminalFrame?, enabled: Boolean) {

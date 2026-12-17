@@ -20,7 +20,7 @@ Terms are used as defined in the [[../GLOSSARY.md][Android glossary]] and the [[
 5. As the Human, I can tell whether my message reached the Server and whether the Goblin has read it.
 6. As the Human, I can resolve a conversation that's done and reopen it later.
 7. As the Human, I never answer a question I haven't seen.
-8. As the Human, when a Goblin is waiting for me somewhere the app can't help with, such as a prompt in its Terminal, I'm told so instead of left wondering.
+8. As the Human, I can see when a Goblin is waiting for input and open its Terminal from the Goblin screen.
 
 * Screens
 
@@ -48,7 +48,7 @@ Opened from a Goblin row on Home (spec 02).
 #+CAPTION: Conversation with a structured question awaiting reply.
 [[./screenshots/conversation.png]]
 
-/MISSING ASSET: delivery states, the unseen-message prompt, the waiting outside the app notice and New conversation have no artboards; flagged for UX review./
+/MISSING ASSET: delivery states, the unseen-message prompt and New conversation have no artboards; flagged for UX review./
 
 Opened from the Goblin screen, an Inbox card (spec 03) or a notification (spec 06).
 
@@ -68,7 +68,7 @@ Differs from the canvas:
 - The header's "1 of 3 open" is dropped (Open question 4).
 - On the Goblin artboard the Resolved section shows a row although it is folded behind *Show*; in this spec, folded means no rows until *Show*.
 - The canvas row preview "You: Let's keep thiserror for now." is the Human's own message; spec 10 requires it to carry the Human's sign, not just the word "You".
-- Delivery and read state of the Human's messages, the unseen-message guard and the "waiting outside the app" notice are not on the canvas.
+- Delivery and read state of the Human's messages and the unseen-message guard are not on the canvas.
 
 * UX acceptance criteria
 
@@ -125,9 +125,10 @@ Resolving and reopening:
 - [ ] A resolved conversation can be reopened from the Goblin screen and from its own header.
 - [ ] A new message from either side in a resolved conversation reopens it, and the app shows that it was reopened.
 
-Waiting outside the app (Open question 6; needs architect question 3):
-- [ ] When an agent Goblin's activity is /waiting for you/, the Human's queue holds nothing from it, and none of its conversations is still Blocking after a reply from the Human, the Goblin screen says what the app knows: "api-refactor reports it's waiting for you, but nothing from it is waiting here. It may be waiting at its Terminal."
-- [ ] The notice never says the Human must use a computer, and disappears as soon as any of its conditions stops holding.
+Goblin activity and Terminal (see [[./terminal-design-proposal.md][Android Terminal]]):
+- [ ] Show *waiting for input* beside the Goblin name whenever its activity is waiting. Queue contents and mailbox freshness do not change the badge. Omit the separate amber notice.
+- [ ] Show outlined *Terminal* and filled *New conversation* side by side. Both are enabled for running Goblins. If the Terminal is already open somewhere else, ask before detaching the other client.
+- [ ] A stopped Goblin has a neutral badge and both buttons remain visible and disabled.
 
 Goblin no longer running:
 - [ ] A conversation with a Goblin that has stopped stays readable for as long as the Server keeps its messages. The message field says the Goblin isn't running, and sending is disabled. Its open items leave the Inbox (spec 03).
@@ -154,12 +155,12 @@ For the Human (UX):
 3. /Decided 15 Dec: nothing is pre-selected; the Human always picks, then sends. The Human's reason: pre-selection makes no sense on a touch screen./
 4. /Default (designer, 15 Dec), revisit in the task:/ *"1 of 3 open" in the header.* Dropped; the Goblin screen lists the open conversations.
 5. /Default (designer, 15 Dec), revisit in the task:/ *Resolve while a reply is owed.* Allowed after a confirmation: "api-refactor is waiting for your answer. Resolve anyway?"
-6. /Default (designer, 15 Dec), revisit in the task:/ *Waiting outside the app.* Keep the notice, as specified, where the Server makes it possible (architect question 3).
+6. /Agreed 17 Dec:/ Show the activity badge and the Terminal button together.
 
 For the architect:
 1. Whether the app can tell the Goblin read a message (for /Read/), separate from the Server accepting it.
 2. Whether a new message in a resolved conversation reopens it on the Server, or only in the app.
-3. Whether the app can tell that a Goblin waiting for the Human has nothing in the Human's queue, for the "waiting outside the app" notice.
+3. The waiting badge uses the Goblin activity from the Host.
 4. How a structured answer is sent, so it is tied to its question and can be shown as the answer chosen.
 5. How the phone learns whether an /Unconfirmed/ message arrived, and how a retry avoids a duplicate reply.
 6. How the app tells that the Server no longer keeps older messages of a conversation (bounded retention).
@@ -173,7 +174,7 @@ For the architect:
 
 Use the [[../protocol/schema/upstream-revision][pinned Host API]] through the generated bindings. A conversation is a Host thread joined by Server entry and session ID. A route and its drafts also carry the instance. Home and Inbox still join only running Goblins. Search by subject and existing detail routes can open retained threads of starting, stopping, stopped or failed sessions. If the Server drops the session record, the app cannot reliably reconstruct that Goblin from a name. It shows the item as unavailable. The pin has no separate messaging capability bit. Offer New conversation to running sessions independently of Run settings and let the Server decide. Stop uses the exact session ID. Its receipt indicates a request for teardown. The snapshot determines whether the session has stopped. Starting and stopping keep the history readable and the draft stored. Only running sessions permit sending. A correlated Stop refusal is Rejected. The pinned =ServerStopResult.accepted= enum contains only =true=. The generated codec treats a false result as malformed, leaving the post-dispatch outcome Unconfirmed. Result notes expire after five seconds.
 
-The queue projection from [[./03-inbox.org][Inbox]] determines “Your reply”, ordering, resolve confirmation and waiting outside the app. A waiting agent with a current mailbox, no queue items and no still-blocking conversation gets the Terminal notice. Read changes do not settle a question. Opening a thread calls =messages.read= for retained incoming unread IDs. Only =read_at= on an outgoing Message is evidence for Read. An accepted send is Sent. Neither state asserts that work happened.
+The queue projection from [[./03-inbox.org][Inbox]] determines “Your reply”, ordering and resolve confirmation. Read changes do not settle a question. Opening a thread calls =messages.read= for retained incoming unread IDs. Only =read_at= on an outgoing Message is evidence for Read. An accepted send is Sent. Neither state asserts that work happened.
 
 Use =messages.send= with a fresh operation key, Host kind and immutable recipient. Include =conversation= on an existing thread and =in_reply_to= when linked. The answer is the exact option string or the Human’s own text. The pin provides a list of strings, a shared context and an optional free-form recommendation. It has no per-option explanations. Only an exact match places the recommendation on a choice. Nothing starts selected. The latest unanswered structured question owns the choices. A subsequent question invalidates them. Prefer an explicit reply parent and allow an immediately following unlinked Human reply as evidence of an answer. Propose the first line as the subject on a new thread until edited. After acceptance, keep the new message visible and read-only until the Server lists the conversation ID from the validated receipt for this Goblin. After ten seconds explain the wait. Leaving the screen ends its navigation request even if the receipt comes later. For an existing thread whose tail is unchanged, append a validated reply to the shared view before releasing its send guard.
 
@@ -194,7 +195,7 @@ Task 10 owns full rich text support. The current conversation renderer handles e
 - While scrolled up, receive a new Message. Start a draft, leave and return, answer from another Client and check Send as written, Edit and Discard. Replace the question before sending a choice. Check the actual parent and the final-check race on the Server.
 - Create a conversation with an edited subject. Resolve from both Clients, confirm while waiting, reopen from the list and header, and send into a resolved conversation from each side. Confirm what the Server actually reopens.
 - Exercise a refusal, edit, retry and delete. Interrupt contact after a send, restart the app and reconnect. Check for Unconfirmed without retry or replay, including after receipt eviction. Compare with another Host using the same name.
-- Verify waiting outside the app, then add a pending request or a blocking conversation and check that the notice disappears. Stop the disposable Goblin, reuse its name, check retained history and disabled sending, and verify the old draft cannot reach the new session. Check the history warning after retention.
+- Verify the waiting badge and both actions with and without a pending request or blocking conversation. Stop the disposable Goblin, reuse its name, check retained history and disabled sending, and verify the old draft cannot reach the new session. Check the history warning after retention.
 - For deterministic mock captures run =ConversationStatesTest= with =conversationScreenshots=true= and collect =cache/chat-*.png=. These fixtures use only in-memory Host streams.
 
 * Design review follow-ups

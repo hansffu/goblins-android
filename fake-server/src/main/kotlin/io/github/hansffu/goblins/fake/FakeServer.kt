@@ -680,6 +680,13 @@ class FakeServer(private val clock: () -> ULong = { 1uL }) {
                     }
                     Codecs.PermissionDecisionResultCodec.write(PermissionDecisionResult(true, target.id, change.approved))
                 }
+                "sessions.detach" -> {
+                    val session = params.text("session")
+                    if (overview?.sessions?.none { it.id == session && it.terminalAttached } != false)
+                        return reject(-32009)
+                    setTerminalAttached(session, false)
+                    Codecs.ServerStopResultCodec.write(ServerStopResult(true))
+                }
                 "sessions.resize" -> {
                     val change = Codecs.SessionResizeParamsCodec.read(params)
                     if (overview?.sessions?.none { it.id == change.session && it.terminalAttached } != false)

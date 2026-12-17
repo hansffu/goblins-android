@@ -89,7 +89,7 @@ JNIEXPORT jlong JNICALL JNI(create)(INSTANCE, jbyteArray snapshot, jint cols, ji
     } else if (!OK(ghostty_terminal_new(NULL, &t->vt, cols, rows))) goto error;
 
     size_t history = 16 * 1024 * 1024;
-    GhosttyColorRgb bg = {16, 18, 22}, fg = {230, 230, 230};
+    GhosttyColorRgb bg = {8, 11, 9}, fg = {230, 230, 230};
     if (!OK(ghostty_terminal_set(t->vt, GHOSTTY_TERMINAL_OPT_SCROLLBACK_MAX_BYTES, &history)) ||
         !OK(ghostty_terminal_set(t->vt, GHOSTTY_TERMINAL_OPT_COLOR_BACKGROUND, &bg)) ||
         !OK(ghostty_terminal_set(t->vt, GHOSTTY_TERMINAL_OPT_COLOR_FOREGROUND, &fg)) ||
@@ -262,7 +262,7 @@ JNIEXPORT jintArray JNICALL JNI(render)(INSTANCE, jlong handle) {
                 underline = false;
             }
             jint background = argb(inverse ? fg : bg);
-            if (!length && !underline && background == (jint)0xff101216) continue;
+            if (!length && !underline && background == (jint)0xff080b09) continue;
             if (used + 6 + length > capacity) {
                 capacity = (used + 6 + length) * 2;
                 if (capacity > INT32_MAX) goto error;

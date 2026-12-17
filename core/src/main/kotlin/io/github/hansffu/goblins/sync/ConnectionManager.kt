@@ -304,6 +304,17 @@ class ConnectionManager(
         return TerminalTarget(live.connectionId, attach = { size, diagnostics ->
             check(current()?.goblins?.singleOrNull { it.id == id }?.terminalAttached == false)
             transport.attach(id.remote, instance, size, diagnostics)
+        }, detachConsumer = { stillConfirmed ->
+            // Finish a dispatched RPC even if the user cancels the pending attach.
+            val owner = currentCoroutineContext().job
+            scope.async {
+                client.call(Host.SessionsDetach, SessionSelectorParams(id.remote)) {
+                    owner.ensureActive()
+                    check(stillConfirmed())
+                    check(current()?.goblins?.singleOrNull { it.id == id }?.terminalAttached == true)
+                }.also { check(it.accepted) }
+                Unit
+            }.await()
         }, resize = { size ->
             // A cancelled in-flight HostClient call closes RPC. Finish any dispatched
             // resize in the manager, but skip queued calls if the screen has left.

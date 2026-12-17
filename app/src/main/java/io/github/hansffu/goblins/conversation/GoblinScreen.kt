@@ -55,89 +55,123 @@ internal fun GoblinScreen(
     state: Overview, back: () -> Unit, route: Profile, model: ConversationViewModel,
     onRaidPage: (RaidPage) -> Unit, onNewThread: (NewThread) -> Unit, onThreadPage: (ThreadPage) -> Unit,
     onActivityPage: (ActivityPage) -> Unit, onTerminal: (TerminalPage) -> Unit,
+    busy: Long? = null, notice: String? = null, clearResult: () -> Unit = {},
 ) {
     val ui by model.uiState.collectAsStateWithLifecycle()
     val host = state.host(route.entry, route.instance)
     val g = host?.identity(ItemId(route.entry, route.goblin))
     if (g == null) return Page(back, "Goblin") { Unavailable() }
     val running = g.id in host.goblins
-    val openTerminal = { onTerminal(TerminalPage(route.entry, route.instance, route.goblin)) }
+    val live = checkNotNull(host.live)
+    val connection = live.connectionId
+    fun openTerminal(takeover: Boolean) {
+        onTerminal(TerminalPage(route.entry, route.instance, route.goblin, connection, takeover))
+    }
+    var ask by remember(route, connection, running) { mutableStateOf(false) }
+    val snackbar = remember(route) { SnackbarHostState() }
+    LaunchedEffect(busy, notice) {
+        if (busy != null) {
+            ask = running && busy == connection
+            clearResult()
+        }
+        if (notice != null) {
+            snackbar.showSnackbar(notice)
+            clearResult()
+        }
+    }
+    if (ask) AlertDialog(
+        onDismissRequest = { ask = false },
+        icon = { Icon(painterResource(R.drawable.notice_command), null, tint = lime) },
+        title = { Text("Terminal is open somewhere else") },
+        text = { Text("Detach ${plain(g.agentName)}'s Terminal there and open it here? It opens as soon as it's free.") },
+        dismissButton = { TextButton({ ask = false }) { Text("Cancel") } },
+        confirmButton = { Button({ ask = false; openTerminal(true) }) { Text("Detach and open") } },
+    )
     val threads = Threads(host, g)
-    val mailbox = host.live?.mailbox
-    // Only a current mailbox can establish that the Goblin is waiting elsewhere.
-    var confirmedOutside by remember(route, threads.mayBeOutside) { mutableStateOf(false) }
-    if (mailbox != MailboxFreshness.STALE) SideEffect { confirmedOutside = threads.outside }
-    val outside = if (mailbox == MailboxFreshness.STALE) confirmedOutside else threads.outside
+    val mailbox = live.mailbox
     var confirm by remember { mutableStateOf(false) }
     var expanded by rememberSaveable { mutableStateOf(false) }
     if (confirm) Confirm("Stop ${plain(g.agentName)}?",
         "It runs on ${host.entry.label}. Its conversations stay readable while the Server keeps them.",
         "Stop", { confirm = false }) { model.change(route) }
     val scroll = rememberScrollState()
-    Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().background(palette.background), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
-            Box(Modifier.weight(1f)) {
-                if (scroll.value > with(LocalDensity.current) { 52.dp.roundToPx() })
-                    Label(g.agentName, size = 18, bold = true)
-            }
-            if (running || g.phase == SessionPhase.STOPPING || g.raid != null) MoreMenu { close ->
-                g.raid?.let { raid ->
-                    DropdownMenuItem({ Text("Open Raid") }, { close(); onRaidPage(RaidPage(route.entry, route.instance, raid.id.remote)) })
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize()) {
+            Row(Modifier.fillMaxWidth().background(palette.background), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
+                Box(Modifier.weight(1f)) {
+                    if (scroll.value > with(LocalDensity.current) { 52.dp.roundToPx() })
+                        Label(g.agentName, size = 18, bold = true)
                 }
-                if (running || g.phase == SessionPhase.STOPPING) DropdownMenuItem({ Text("Stop", color = palette.error) },
-                    { close(); confirm = true }, enabled = running && route !in ui.changing)
-            }
-        }
-        Column(Modifier.fillMaxWidth().weight(1f).clipToBounds().verticalScroll(scroll).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(plain(g.agentName), Modifier.semantics { heading() },
-                style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-            ChatActivity(g)
-            ChatContext(g, host.entry.label)
-            Label(listOfNotNull(g.role, g.configuration).joinToString(" · "), muted)
-            ui.notices[route]?.let { Text(it, Modifier.align(Alignment.CenterHorizontally), color = muted) }
-            if (outside) OutlinedCard(border = BorderStroke(1.dp, amber)) {
-                Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Icon(Icons.Default.Info, null, tint = amber)
-                    Text("${plain(g.agentName)} reports it's waiting for you, but nothing from it is waiting here. It may be waiting at its Terminal.")
-                }
-                if (running && !g.terminalAttached)
-                    TextButton(openTerminal, Modifier.align(Alignment.End)) { Text("Open Terminal") }
-            }
-            if (running) {
-                FilledTonalButton(openTerminal, Modifier.fillMaxWidth().heightIn(min = 52.dp),
-                    enabled = !g.terminalAttached) { Text("Terminal") }
-                if (g.terminalAttached) Text("In use in another frontend. Detach it there first.", color = muted)
-            }
-            if (running) Button({ onNewThread(NewThread(route.entry, route.instance, route.goblin)) },
-                Modifier.fillMaxWidth().heightIn(min = 52.dp)) { Text("+  New conversation") }
-            if (mailbox == MailboxFreshness.LOADING) Text("Updating conversations…", color = muted)
-            Label("OPEN · ${threads.open.size}", muted, 13, true, Modifier.semantics { heading() })
-            if (threads.open.isEmpty() && mailbox != MailboxFreshness.LOADING) Text("No open conversations", color = muted)
-            Panel {
-                threads.open.forEachIndexed { index, thread ->
-                    if (index > 0) HorizontalDivider()
-                    ThreadRow(thread, g, threads.owes(thread)) { onThreadPage(route.thread(thread.id.remote)) }
+                if (running || g.phase == SessionPhase.STOPPING || g.raid != null) MoreMenu { close ->
+                    g.raid?.let { raid ->
+                        DropdownMenuItem({ Text("Open Raid") }, { close(); onRaidPage(RaidPage(route.entry, route.instance, raid.id.remote)) })
+                    }
+                    if (running || g.phase == SessionPhase.STOPPING) DropdownMenuItem({ Text("Stop", color = palette.error) },
+                        { close(); confirm = true }, enabled = running && route !in ui.changing)
                 }
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Label("RESOLVED · ${threads.resolved.size}", muted, 13, true, Modifier.weight(1f).semantics { heading() })
-                if (threads.resolved.isNotEmpty()) TextButton({ expanded = !expanded }) { Text(if (expanded) "Hide" else "Show") }
-            }
-            if (expanded) threads.resolved.forEach { thread ->
+            Column(Modifier.fillMaxWidth().weight(1f).clipToBounds().verticalScroll(scroll).padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(plain(g.agentName), Modifier.align(Alignment.CenterVertically).semantics { heading() },
+                        style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                    Box(Modifier.align(Alignment.CenterVertically)) {
+                        when {
+                            running && g.activity == Activity.WAITING -> Tag("waiting for input", amber, goldTint)
+                            running -> Tag(g.activity?.name?.lowercase() ?: "running", g.activity.tint)
+                            else -> ChatActivity(g)
+                        }
+                    }
+                }
+                ChatContext(g, host.entry.label)
+                Label(listOfNotNull(g.role, g.configuration).joinToString(" · "), muted)
+                ui.notices[route]?.let { Text(it, Modifier.align(Alignment.CenterHorizontally), color = muted) }
+                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedButton({ if (g.terminalAttached) ask = true else openTerminal(false) },
+                        Modifier.weight(.42f).heightIn(min = 48.dp).fillMaxHeight(), enabled = running,
+                        shape = MaterialTheme.shapes.large, contentPadding = PaddingValues(6.dp),
+                        border = BorderStroke(1.dp, if (running) lime else line)) {
+                        Icon(painterResource(R.drawable.notice_command), null, Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Terminal")
+                    }
+                    Button({ onNewThread(NewThread(route.entry, route.instance, route.goblin)) },
+                        Modifier.weight(.58f).heightIn(min = 48.dp).fillMaxHeight(), enabled = running,
+                        shape = MaterialTheme.shapes.large, contentPadding = PaddingValues(6.dp)) {
+                        Icon(Icons.Default.Add, null, Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("New conversation")
+                    }
+                }
+                if (mailbox == MailboxFreshness.LOADING) Text("Updating conversations…", color = muted)
+                Label("OPEN · ${threads.open.size}", muted, 13, true, Modifier.semantics { heading() })
+                if (threads.open.isEmpty() && mailbox != MailboxFreshness.LOADING) Text("No open conversations", color = muted)
                 Panel {
-                    ThreadRow(thread, g, false) { onThreadPage(route.thread(thread.id.remote)) }
-                    if (running) OutlinedButton({ model.change(route, thread) }, Modifier.align(Alignment.End).padding(end = 12.dp),
-                        enabled = running && route !in ui.changing) { Text("Reopen") }
+                    threads.open.forEachIndexed { index, thread ->
+                        if (index > 0) HorizontalDivider()
+                        ThreadRow(thread, g, threads.owes(thread)) { onThreadPage(route.thread(thread.id.remote)) }
+                    }
                 }
-            }
-            g.raid?.let {
-                TextButton({ onActivityPage(ActivityPage(route.entry, route.instance, it.id.remote, route.goblin)) }) {
-                    Text("Messages with other Raid members are under ${plain(it.name)} › Activity")
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Label("RESOLVED · ${threads.resolved.size}", muted, 13, true, Modifier.weight(1f).semantics { heading() })
+                    if (threads.resolved.isNotEmpty()) TextButton({ expanded = !expanded }) { Text(if (expanded) "Hide" else "Show") }
+                }
+                if (expanded) threads.resolved.forEach { thread ->
+                    Panel {
+                        ThreadRow(thread, g, false) { onThreadPage(route.thread(thread.id.remote)) }
+                        if (running) OutlinedButton({ model.change(route, thread) }, Modifier.align(Alignment.End).padding(end = 12.dp),
+                            enabled = running && route !in ui.changing) { Text("Reopen") }
+                    }
+                }
+                g.raid?.let {
+                    TextButton({ onActivityPage(ActivityPage(route.entry, route.instance, it.id.remote, route.goblin)) }) {
+                        Text("Messages with other Raid members are under ${plain(it.name)} › Activity")
+                    }
                 }
             }
         }
+        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
     }
 }
 

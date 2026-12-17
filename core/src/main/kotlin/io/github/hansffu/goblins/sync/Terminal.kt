@@ -24,6 +24,7 @@ data class GridSize(val cols: Int, val rows: Int) {
 class TerminalTarget internal constructor(
     val connectionId: Long,
     val attach: (GridSize, OutputStream) -> TerminalChannel,
+    val detachConsumer: suspend (stillConfirmed: () -> Boolean) -> Unit,
     val resize: suspend (GridSize) -> Unit,
 )
 

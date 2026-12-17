@@ -1,7 +1,11 @@
 package io.github.hansffu.goblins.conversation
 
 import androidx.compose.runtime.*
+import androidx.activity.compose.LocalActivity
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleStartEffect
+import androidx.lifecycle.compose.currentStateAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavGraphBuilder
@@ -38,7 +42,9 @@ internal data class NewThread(val entry: String, val instance: String, val gobli
 internal data class ThreadPage(val entry: String, val instance: String, val goblin: String, val thread: String) : NotificationTarget, RunDestination
 
 @Serializable
-internal data class TerminalPage(val entry: String, val instance: String, val goblin: String) : AppDestination
+internal data class TerminalPage(
+    val entry: String, val instance: String, val goblin: String, val connection: Long, val takeover: Boolean,
+) : AppDestination
 
 internal fun Profile.thread(id: String) = ThreadPage(entry, instance, goblin, id)
 internal fun Profile.afterRun(confirmedThread: String?): RunDestination = confirmedThread?.let(::thread) ?: this
@@ -50,10 +56,18 @@ internal fun NavGraphBuilder.conversationGraph(
     back: (NavBackStackEntry) -> Unit,
     chat: ConversationViewModel, manager: ConnectionManager, notifications: Notifications,
     navigate: (AppDestination) -> Unit,
+    terminalParent: () -> NavBackStackEntry?,
     created: (NavBackStackEntry, ThreadPage) -> Unit,
 ) {
-    composable<Profile> {
-        GoblinScreen(overview(), { back(it) }, it.toRoute(), chat, navigate, navigate, navigate, navigate, navigate)
+    composable<Profile> { entry ->
+        val result = entry.savedStateHandle
+        val busy by result.getStateFlow<Long?>("terminalBusy", null).collectAsStateWithLifecycle()
+        val notice by result.getStateFlow<String?>("terminalNotice", null).collectAsStateWithLifecycle()
+        GoblinScreen(overview(), { back(entry) }, entry.toRoute(), chat, navigate, navigate, navigate, navigate, navigate,
+            busy, notice) {
+            result["terminalBusy"] = null
+            result["terminalNotice"] = null
+        }
     }
     composable<TerminalPage> { entry ->
         val page = entry.toRoute<TerminalPage>()
@@ -62,27 +76,42 @@ internal fun NavGraphBuilder.conversationGraph(
         val goblin = host?.identity(id)
         val session = viewModel {
             // A restored back stack must not automatically reclaim a terminal.
-            TerminalSession(manager, id, page.instance, entry.savedStateHandle.contains("opened"))
+            TerminalSession(manager, id, page.instance, entry.savedStateHandle.contains("opened"),
+                page.connection, page.takeover)
         }
         SideEffect { entry.savedStateHandle["opened"] = true }
+        val owner = LocalActivity.current
         LifecycleStartEffect(session) {
             session.foreground(true)
-            onStopOrDispose { session.foreground(false) }
+            onStopOrDispose {
+                if (owner?.isChangingConfigurations != true) session.foreground(false)
+            }
         }
-        val leave = {
-            if (session.status.value == TerminalStatus.Live && goblin?.terminalAttached == true)
-                chat.onTerminalExit(Profile(page.entry, page.instance, page.goblin))
-            session.detach()
+        val lifecycle by entry.lifecycle.currentStateAsState()
+        val status by session.status.collectAsStateWithLifecycle()
+        // Back is accepted only once the incoming navigation transition finishes.
+        LaunchedEffect(status, lifecycle) {
+            if (lifecycle != Lifecycle.State.RESUMED) return@LaunchedEffect
+            val parent = terminalParent()?.savedStateHandle
+            when (status) {
+                TerminalStatus.Busy -> parent?.set("terminalBusy", session.connectionId)
+                TerminalStatus.Taken, TerminalStatus.TakenWhileAway -> {
+                    val away = if (status == TerminalStatus.TakenWhileAway) " while you were away" else ""
+                    parent?.set("terminalNotice", "${plain(goblin?.agentName ?: page.goblin)}'s Terminal was opened somewhere else$away.")
+                }
+                TerminalStatus.Cancelled -> Unit
+                else -> return@LaunchedEffect
+            }
             back(entry)
         }
         val activity = when (goblin?.activity) {
-            Activity.WAITING -> "Waiting for input"
-            Activity.WORKING -> "Working"
-            Activity.IDLE -> "Idle"
+            Activity.WAITING -> "waiting for input"
+            Activity.WORKING -> "working"
+            Activity.IDLE -> "idle"
             else -> ""
         }
         TerminalScreen(plain(goblin?.agentName ?: page.goblin), plain(host?.entry?.label ?: page.entry),
-            activity, goblin?.exitCode, session, leave)
+            activity, goblin?.exitCode, session, session::detach)
     }
     composable<NewThread> { entry ->
         NewConversation(overview(), { back(entry) }, entry.toRoute(), chat) { created(entry, it) }
