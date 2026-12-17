@@ -1,5 +1,6 @@
 package io.github.hansffu.goblins.sync
 
+import io.github.hansffu.goblins.protocol.HostSession
 import io.github.hansffu.goblins.protocol.RpcStream
 import java.io.Closeable
 import java.io.InputStream
@@ -25,6 +26,7 @@ class TerminalTarget internal constructor(
     val connectionId: Long,
     val attach: (GridSize, OutputStream) -> TerminalChannel,
     val detachConsumer: suspend (stillConfirmed: () -> Boolean) -> Unit,
+    val readSession: suspend () -> HostSession,
     val resize: suspend (GridSize) -> Unit,
 )
 

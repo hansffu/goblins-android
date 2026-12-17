@@ -315,6 +315,14 @@ class ConnectionManager(
                 }.also { check(it.accepted) }
                 Unit
             }.await()
+        }, readSession = {
+            val owner = currentCoroutineContext().job
+            scope.async {
+                client.call(Host.SessionsGet, SessionSelectorParams(id.remote)) {
+                    owner.ensureActive()
+                    check(current()?.connectionId == live.connectionId)
+                }.also { check(it.id == id.remote && current()?.connectionId == live.connectionId) }
+            }.await()
         }, resize = { size ->
             // A cancelled in-flight HostClient call closes RPC. Finish any dispatched
             // resize in the manager, but skip queued calls if the screen has left.

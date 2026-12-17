@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import io.github.hansffu.goblins.domain.Connection
 import io.github.hansffu.goblins.domain.ItemId
 import io.github.hansffu.goblins.protocol.RpcError
+import io.github.hansffu.goblins.protocol.SessionState
 import io.github.hansffu.goblins.sync.*
 import io.github.hansffu.goblins.ui.components.plain
 import java.io.ByteArrayOutputStream
@@ -16,7 +17,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.*
 
 internal enum class TerminalStatus {
-    Connecting, TakingOver, Reattaching, Starting, Live, Background, Detached,
+    Connecting, TakingOver, Reattaching, Starting, Live, Background, Detached, Checking,
     Busy, Taken, TakenWhileAway, Cancelled, Stopped, Lost, Restarted, Unsupported, Failed
 }
 
@@ -42,6 +43,8 @@ internal class TerminalSession(
     val error = diagnostic.asStateFlow()
     private var attempt: Job? = null
     var connectionId: Long? = initialConnection
+        private set
+    var confirmedExitCode: Int? = null
         private set
     private var commands: Channel<Event>? = null
 
@@ -166,7 +169,11 @@ internal class TerminalSession(
                                 attached = false
                                 return@collect
                             }
-                            state.value = TerminalStatus.Taken
+                            // A release can precede both stdout EOF and the stopped snapshot.
+                            // Let the reader drain the final output before checking the Host.
+                            commands = null
+                            state.value = TerminalStatus.Checking
+                            return@collect
                         }
                     }
                     owner.cancel()
@@ -220,22 +227,20 @@ internal class TerminalSession(
                     channel.exitStatus
                 }
                 if (closed != 0) diagnostic.value = stderr.message().ifEmpty { null }
-                state.value = when {
-                    live()?.inactive?.any { it.id == id } == true -> TerminalStatus.Stopped
-                    live()?.connectionId != target.connectionId -> TerminalStatus.Lost
-                    closed == 0 -> TerminalStatus.Taken
-                    else -> TerminalStatus.Lost
-                }
+                resolveEnd(target, closed)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
                 ensureActive()
+                if (state.value == TerminalStatus.Live || state.value == TerminalStatus.Checking) {
+                    resolveEnd(target, -1)
+                    return@launch
+                }
                 val message = stderr.message()
                 diagnostic.value = message.ifEmpty { null }
                 state.value = when {
                     live()?.connectionId != target.connectionId -> TerminalStatus.Lost
                     live()?.inactive?.any { it.id == id } == true -> TerminalStatus.Stopped
-                    state.value == TerminalStatus.Live -> TerminalStatus.Lost
                     failure is IllegalArgumentException -> TerminalStatus.Unsupported
                     busy() || message.contains("already attached", ignoreCase = true) -> occupied
                     else -> TerminalStatus.Failed
@@ -245,6 +250,39 @@ internal class TerminalSession(
                 events.cancel()
                 if (commands === events) commands = null
             }
+        }
+    }
+
+    // The CLI reports the payload exit code, including zero for both a normal
+    // stop and a detach. The snapshot subscription can lag behind stdout EOF.
+    private suspend fun resolveEnd(target: TerminalTarget, exitStatus: Int) {
+        commands = null
+        state.value = TerminalStatus.Checking
+        val host = live()
+        if (host?.connectionId != target.connectionId) {
+            state.value = TerminalStatus.Lost
+            return
+        }
+        if (host.inactive.any { it.id == id }) {
+            state.value = TerminalStatus.Stopped
+            return
+        }
+        val row = try {
+            target.readSession()
+        } catch (failure: Exception) {
+            currentCoroutineContext().ensureActive()
+            null
+        }
+        state.value = when {
+            live()?.inactive?.any { it.id == id } == true -> TerminalStatus.Stopped
+            row == null || live()?.connectionId != target.connectionId -> TerminalStatus.Lost
+            row.state in listOf(SessionState.STOPPING, SessionState.STOPPED, SessionState.FAILED) -> {
+                confirmedExitCode = row.exitCode
+                TerminalStatus.Stopped
+            }
+            row.state == SessionState.RUNNING && !row.terminalComplete && exitStatus == 0 &&
+                (row.terminalDetached || row.terminalAttached) -> TerminalStatus.Taken
+            else -> TerminalStatus.Lost
         }
     }
 
@@ -265,6 +303,7 @@ internal class TerminalSession(
                 if (last != size) {
                     // The attach snapshot can precede the RPC status update.
                     manager.connections.first { busy() }
+                    if (state.value != TerminalStatus.Live) return@collect
                     try {
                         target.resize(size)
                     } catch (_: RpcError) {
@@ -287,12 +326,13 @@ internal class TerminalSession(
             sizing.cancel()
             withContext(Dispatchers.Main) {
                 commands = null
+                state.value = TerminalStatus.Checking
             }
             events.send(Event.End)
         }
         var redraw: Job? = null
         fun send(bytes: ByteArray) {
-            if (ended.get() || bytes.isEmpty()) return
+            if (ended.get() || state.value != TerminalStatus.Live || bytes.isEmpty()) return
             writing.set(true)
             try {
                 ensureActive()

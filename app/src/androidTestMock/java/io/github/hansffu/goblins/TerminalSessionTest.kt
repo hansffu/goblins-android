@@ -4,6 +4,7 @@ import androidx.lifecycle.viewModelScope
 import io.github.hansffu.goblins.domain.*
 import io.github.hansffu.goblins.fake.FakeServer
 import io.github.hansffu.goblins.protocol.RpcStream
+import io.github.hansffu.goblins.protocol.SessionState
 import io.github.hansffu.goblins.sync.*
 import java.io.*
 import java.util.concurrent.CountDownLatch
@@ -14,6 +15,61 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class TerminalSessionTest {
+    @Test fun streamEndChecksSessionBeforeTheStopNotification() = runBlocking {
+        suspend fun verify(state: SessionState, exit: Int?, expected: TerminalStatus) = coroutineScope {
+            val host = FakeServer().apply { seedOverview(true) }
+            val store = ServerStore { listOf(ServerEntry("desk", "home", "dev")) }
+            val input = PipedInputStream()
+            val source = PipedOutputStream(input).apply { write(ByteArray(4)) }
+            val sent = ByteArrayOutputStream()
+            ConnectionManager(this, store, MemoryActions()) {
+                object : TerminalTransport, RpcStream by host.connect() {
+                    override fun attach(session: String, instance: String, size: GridSize, diagnostic: OutputStream): TerminalChannel {
+                        host.setTerminalAttached(session, true)
+                        return object : TerminalChannel {
+                            override val input = input
+                            override val output = sent
+                            override val exitStatus = exit ?: 0
+                            override fun close() = input.close()
+                        }
+                    }
+                }
+            }.use { manager ->
+                val id = ItemId("desk", "s2")
+                val live = manager.connections.first { it["desk"] is Connection.Live }["desk"] as Connection.Live
+                val vm = TerminalSession(manager, id, live.instance, false, live.connectionId)
+                try {
+                    withContext(Dispatchers.Main) { vm.size(60, 30) }
+                    vm.status.first { it == TerminalStatus.Live }
+                    manager.connections.first { map ->
+                        (map["desk"] as? Connection.Live)?.goblins?.single { it.id == id }?.terminalAttached == true
+                    }
+                    // Exercise both orderings: release before EOF or EOF before any notification.
+                    if (state != SessionState.FAILED) {
+                        host.setTerminalAttached(id.remote, false)
+                        vm.status.first { it != TerminalStatus.Live }
+                        assertEquals(TerminalStatus.Checking, vm.status.value)
+                        withContext(Dispatchers.Main) { vm.text("ignore") }
+                    }
+                    host.endTerminalBeforeNotification(id.remote, state, exit)
+                    source.use { it.write("final".encodeToByteArray()) }
+                    vm.status.first { it != TerminalStatus.Live && it != TerminalStatus.Checking }
+                    assertEquals(expected, vm.status.value)
+                    assertEquals(exit, vm.confirmedExitCode)
+                    assertEquals("final", vm.frame.value?.cells?.joinToString("") { it.text })
+                    assertEquals(0, sent.size())
+                } finally {
+                    vm.viewModelScope.cancel()
+                }
+            }
+        }
+        withTimeout(10_000) {
+            verify(SessionState.STOPPED, 0, TerminalStatus.Stopped)
+            verify(SessionState.FAILED, 17, TerminalStatus.Stopped)
+            verify(SessionState.RUNNING, null, TerminalStatus.Taken)
+        }
+    }
+
     @Test fun automaticReturnSurvivesAnotherBackgroundDuringReconnect() = runBlocking {
         val host = FakeServer().apply { seedOverview(true) }
         val store = ServerStore { listOf(ServerEntry("desk", "home", "dev")) }

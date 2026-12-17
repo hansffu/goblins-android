@@ -75,6 +75,15 @@ class FakeServer(private val clock: () -> ULong = { 1uL }) {
         notifyPeers()
     }
 
+    // Simulate stdout EOF arriving before state.changed reaches the subscriber.
+    @Synchronized fun endTerminalBeforeNotification(sessionId: String, state: SessionState, exit: Int?) {
+        val data = checkNotNull(overview)
+        overview = data.copy(sessions = data.sessions.map {
+            if (it.id != sessionId) it else it.copy(state = state, exitCode = exit,
+                terminalAttached = false, terminalDetached = state == SessionState.RUNNING)
+        })
+    }
+
     @Synchronized fun refreshActivity(sessionId: String) {
         val data = checkNotNull(overview)
         overview = data.copy(sessions = data.sessions.map {
@@ -682,6 +691,10 @@ class FakeServer(private val clock: () -> ULong = { 1uL }) {
                         return close()
                     }
                     Codecs.PermissionDecisionResultCodec.write(PermissionDecisionResult(true, target.id, change.approved))
+                }
+                "sessions.get" -> {
+                    val row = overview?.sessions?.singleOrNull { it.id == params.text("session") } ?: return reject()
+                    Codecs.HostSessionCodec.write(row)
                 }
                 "sessions.detach" -> {
                     val session = params.text("session")

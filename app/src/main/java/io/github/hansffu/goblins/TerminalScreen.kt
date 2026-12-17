@@ -150,7 +150,7 @@ internal fun TerminalScreen(name: String, host: String, activity: String, exitCo
             if (!live || !error.isNullOrBlank()) {
                 Column(Modifier.align(Alignment.Center).padding(8.dp).verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    if (!live) TerminalNotice(status, plain(name), exitCode, session::reattach)
+                    if (!live) TerminalNotice(status, plain(name), session.confirmedExitCode ?: exitCode, session::reattach)
                     error?.takeIf { it.isNotBlank() }?.let {
                         OutlinedCard {
                             Column(Modifier.padding(12.dp)) {
@@ -259,6 +259,7 @@ private fun TerminalNotice(status: TerminalStatus, name: String, exitCode: Int?,
         TerminalStatus.Cancelled, TerminalStatus.Background -> return
         TerminalStatus.Reattaching -> "Reattaching…"
         TerminalStatus.TakingOver -> "Detaching it somewhere else…"
+        TerminalStatus.Checking -> "Checking Terminal status…"
         TerminalStatus.Detached -> "Detached"
         TerminalStatus.Stopped -> "$name stopped" + (exitCode?.let { " (exit $it)" } ?: "")
         TerminalStatus.Restarted -> "Server restarted. Go back and reopen the Goblin."
