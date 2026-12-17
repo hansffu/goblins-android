@@ -27,6 +27,7 @@ class ConnectionManager(
     private val states = MutableStateFlow<Map<String, Connection>>(entries.associate { it.id to Connection.Offline })
     val connections = states.asStateFlow()
     private val clients = java.util.concurrent.ConcurrentHashMap<String, HostClient>()
+    private val terminals = java.util.concurrent.ConcurrentHashMap<HostClient, TerminalTransport>()
     private val connectionIds = java.util.concurrent.atomic.AtomicLong()
     private val workers = mutableMapOf<String, Job>()
     // The UI remains offline during a background attempt. Wake only workers still in backoff.
@@ -238,7 +239,8 @@ class ConnectionManager(
                         row.raid?.let { Raid(id(it.id), it.name, it.paused, memberCounts[it.id]) },
                         row.raid?.role, row.raid?.owner == row.id, hasCheckout = row.checkout != null, scope = row.scope,
                         createdBy = row.createdBy?.id?.let(::id), creatorName = row.createdBy?.agentName,
-                        launch = Configuration(row.name, row.configuration, row.options))
+                        launch = Configuration(row.name, row.configuration, row.options), terminalAttached = row.terminalAttached,
+                        exitCode = row.exitCode)
                 }
                 val goblins = running.map { it.asGoblin() }
                 val readOnly = inactive.map { row ->
@@ -282,9 +284,39 @@ class ConnectionManager(
                         }) resolveIfPending(send)
                 }
             }
-            install(client.call(Host.StateSubscribe, EmptyParams).snapshot)
-            client.changes.collect { install(it.snapshot) }
+            if (stream is TerminalTransport) terminals[client] = stream
+            try {
+                install(client.call(Host.StateSubscribe, EmptyParams).snapshot)
+                client.changes.collect { install(it.snapshot) }
+            } finally {
+                terminals.remove(client)
+            }
         }
+    }
+
+    @Synchronized fun terminal(id: ItemId, instance: String): TerminalTarget? {
+        val client = clients[id.entry] ?: return null
+        val transport = terminals[client] ?: return null
+        fun current(): Connection.Live? = (states.value[id.entry] as? Connection.Live)?.takeIf { live ->
+            clients[id.entry] === client && live.instance == instance && live.goblins.any { it.id == id }
+        }
+        val live = current() ?: return null
+        return TerminalTarget(live.connectionId, attach = { size, diagnostics ->
+            check(current()?.goblins?.singleOrNull { it.id == id }?.terminalAttached == false)
+            transport.attach(id.remote, instance, size, diagnostics)
+        }, resize = { size ->
+            // A cancelled in-flight HostClient call closes RPC. Finish any dispatched
+            // resize in the manager, but skip queued calls if the screen has left.
+            val owner = currentCoroutineContext().job
+            scope.async {
+                client.call(Host.SessionsResize,
+                    SessionResizeParams(id.remote, size.rows.toUShort(), size.cols.toUShort())) {
+                    owner.ensureActive()
+                    check(current()?.goblins?.any { it.id == id && it.terminalAttached } == true)
+                }.also { check(it.accepted) }
+                Unit
+            }.await()
+        })
     }
 
     // Retire a duplicate guard only on positive evidence. A missing thread or

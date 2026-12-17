@@ -8,8 +8,11 @@ plugins {
 
 val externalProbe = providers.gradleProperty("externalProbe").orNull == "true"
 
-android {
+abstract class BuildTerminal : Exec() {
+    @get:OutputDirectory abstract val destination: DirectoryProperty
+}
 
+android {
     packaging.jniLibs.keepDebugSymbols += "**/libklethron_tsnet.so"
     packaging.resources.excludes += "META-INF/versions/9/OSGI-INF/MANIFEST.MF"
     namespace = "io.github.hansffu.goblins"
@@ -57,6 +60,15 @@ kotlin {
 }
 
 androidComponents {
+    onVariants { variant ->
+        val buildTerminal = tasks.register<BuildTerminal>("build${variant.name.replaceFirstChar { it.uppercase() }}Terminal") {
+            inputs.files("build-vt.py", "src/main/cpp/terminal.c")
+            commandLine("python3", "build-vt.py")
+            argumentProviders.add(CommandLineArgumentProvider { listOf(destination.get().asFile.path) })
+        }
+        variant.sources.jniLibs?.addGeneratedSourceDirectory(buildTerminal, BuildTerminal::destination)
+    }
+
     beforeVariants(selector().withBuildType("release").withFlavor("backend" to "mock")) {
         it.enable = false
     }

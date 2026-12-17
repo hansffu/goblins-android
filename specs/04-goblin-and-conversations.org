@@ -141,7 +141,7 @@ Goblin no longer running:
 
 * Out of scope
 
-- Terminal attach and snapshots (deferred in the design doc).
+- Named terminal attachments. The main Terminal is described in [[../README.md][Use a Goblin’s terminal]].
 - Messages between Goblins (spec 07, Raid Activity).
 - How Goblin content is rendered and protected (spec 10).
 - Asking for automatic progress updates: progress is asked for in the conversation, and the design doc rejected "Ask for update" buttons and follow toggles.

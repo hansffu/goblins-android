@@ -24,6 +24,24 @@ Signing out disconnects all built-in Tailscale Hosts and preserves their
 entries. To revoke a lost phone's access, remove the Goblins device from
 Tailscale and revoke any phone keys on the Hosts.
 
+## Use a Goblin’s terminal
+
+Open a running Goblin and tap **Terminal**. If Emacs already has the
+terminal, detach there first. The app uses the existing SSH connection
+to run `goblins attach` with the exact session ID, `--instance`,
+`--snapshot` and `--size`. The Host must support that command and
+libghostty-vt 1.1.0 snapshots. Opening the terminal changes its size.
+
+Use the arrows and Enter to answer a prompt, or tap the grid to type.
+Swipe the left side of the key row to reach Ctrl and Shift+Tab.
+Opening the keyboard leaves the remote grid size alone. Drag down to
+see rows hidden above it. Rotation and font changes resize the terminal.
+
+Back hides the keyboard first. Leaving the terminal or keeping the app in
+the background for 30 seconds releases the attachment. Reattach explicitly
+after a disconnect and check the last input before sending it again.
+The phone never takes over a terminal from another client.
+
 ## Build and run JVM tests
 
 From the repository root on x86_64 Linux with Nix flakes enabled, run
@@ -37,7 +55,12 @@ nix develop .#build
 Both development shells provide Python 3 for [Host RPC generation](protocol/README.md),
 JDK 21, the Android SDK and a Nix-compatible
 AAPT2. The Gradle wrapper pins Gradle and checks its distribution checksum.
-Gradle needs network access on the first build.
+The first APK build needs network access. [build-vt.py](app/build-vt.py)
+downloads checksum-pinned libghostty-vt 1.1.0 sources and dependencies,
+Zig 0.17.0 and the Android NDK r28c archive (about 750 MiB total).
+It caches the tools and Android sysroot in `.gradle/goblinvt`, then
+builds the JNI library for arm64-v8a and x86_64. Gradle’s `--offline`
+flag only controls Gradle dependency resolution.
 
 The real application ID and Kotlin namespace are `io.github.hansffu.goblins`.
 The mock app adds `.mock` to the application ID so the two debug apps can

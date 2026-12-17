@@ -67,7 +67,7 @@ private fun TabGraph(
     val top by nav.currentBackStackEntryAsState()
     val destination = top?.destination
     SideEffect {
-        chrome(destination?.hasRoute<Review>() == true, destination?.let {
+        chrome(destination?.hasRoute<Review>() == true || destination?.hasRoute<TerminalPage>() == true, destination?.let {
             it.hasRoute<ThreadPage>() || it.hasRoute<NewThread>() || it.hasRoute<Setup>()
         } == true)
     }
@@ -94,7 +94,7 @@ private fun TabGraph(
             tabs.root(false)
         }
         homeGraph({ overview }, ::back, ::navigate)
-        conversationGraph({ overview }, ::back, chat, store.notifications, ::navigate) { entry, page ->
+        conversationGraph({ overview }, ::back, chat, store.manager, store.notifications, ::navigate) { entry, page ->
             if (nav.currentBackStackEntry === entry) nav.navigate(page) { popUpTo<NewThread> { inclusive = true } }
         }
         inboxGraph({ overview }, ::back, queue, store.notifications, ::navigate)

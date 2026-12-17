@@ -8,6 +8,8 @@ import io.github.hansffu.goblins.persistence.Draft
 import io.github.hansffu.goblins.persistence.Drafts
 import io.github.hansffu.goblins.persistence.ShadeDraft
 import io.github.hansffu.goblins.sync.ConnectionManager
+import io.github.hansffu.goblins.ui.components.plain
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
@@ -117,6 +119,26 @@ internal class ConversationViewModel(private val manager: ConnectionManager, pri
             } finally {
                 mutableState.update { it.copy(sending = it.sending - route) }
             }
+        }
+    }
+
+    fun onTerminalExit(profile: Profile) {
+        expiration.remove(profile)?.cancel()
+        expiration[profile] = viewModelScope.launch {
+            val id = ItemId(profile.entry, profile.goblin)
+            withTimeoutOrNull(5000) {
+                manager.connections.map { connections ->
+                    val host = connections[profile.entry] as? Connection.Live
+                    host?.takeIf { it.instance == profile.instance }?.goblins?.find { it.id == id }
+                }.distinctUntilChanged().collect { row ->
+                    if (row != null && !row.terminalAttached) {
+                        val name = plain(row.agentName)
+                        mutableState.update { it.copy(notices = it.notices + (profile to "Released. Open $name in Emacs.")) }
+                    } else mutableState.update { it.copy(notices = it.notices - profile) }
+                }
+            }
+            mutableState.update { it.copy(notices = it.notices - profile) }
+            expiration.remove(profile)
         }
     }
 

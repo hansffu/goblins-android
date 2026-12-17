@@ -62,7 +62,7 @@ class ConversationStatesTest {
                         Column(Modifier.safeDrawingPadding()) {
                             Box(Modifier.weight(1f)) {
                                 when (val route = screen) {
-                                    is Profile -> GoblinScreen(overview, back, route, model, { screen = it }, { screen = it }, { screen = it }, { screen = it })
+                                    is Profile -> GoblinScreen(overview, back, route, model, { screen = it }, { screen = it }, { screen = it }, { screen = it }, {})
                                     is ThreadPage -> ConversationScreen(overview, back, route, model, { screen = it }, ui = model.uiState.collectAsState().value.let { state ->
                                         sending?.let { state.copy(sending = mapOf(page to it)) } ?: state
                                     })

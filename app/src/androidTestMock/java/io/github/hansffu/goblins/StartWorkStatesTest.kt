@@ -53,7 +53,7 @@ class StartWorkStatesTest {
                                         is Projects -> ProjectScreen(state, back, p, projects, { route.value = it })
                                         is Setup -> SetupScreen(state, back, p, setupModel, chat, { route.value = it }) { route.value = it }
                                         is ThreadPage -> ConversationScreen(state, back, p, chat, { route.value = it })
-                                        is Profile -> GoblinScreen(state, back, p, chat, { route.value = it }, { route.value = it }, { route.value = it }, { route.value = it })
+                                        is Profile -> GoblinScreen(state, back, p, chat, { route.value = it }, { route.value = it }, { route.value = it }, { route.value = it }, {})
                                     }
                                 }
                             }

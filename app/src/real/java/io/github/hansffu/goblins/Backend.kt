@@ -1,6 +1,7 @@
 package io.github.hansffu.goblins
 
 import io.github.hansffu.goblins.persistence.SavedHost
+import io.github.hansffu.goblins.sync.*
 import com.jcraft.jsch.*
 import io.github.hansffu.goblins.domain.*
 import io.github.hansffu.goblins.protocol.RpcStream
@@ -98,7 +99,7 @@ internal suspend fun checkInitialEof(exitStatus: () -> Int, closed: () -> Boolea
     if (exitStatus() >= 0) throw ConnectionFailure(Connection.NoServer)
 }
 
-private class Ssh(private val entry: ServerEntry, private val tailnet: EmbeddedTailnet) : RpcStream, SocketFactory {
+private class Ssh(private val entry: ServerEntry, private val tailnet: EmbeddedTailnet) : TerminalTransport, SocketFactory {
     private val direct = if (entry.embedded) null else Socket()
     @Volatile private var streams: TailnetStreams? = null
     @Volatile private var closed = false
@@ -131,6 +132,38 @@ private class Ssh(private val entry: ServerEntry, private val tailnet: EmbeddedT
     private lateinit var exec: ChannelExec
     private var received = false
     @Volatile private var expired = false
+
+    override fun attach(session: String, instance: String, size: GridSize, diagnostic: OutputStream): TerminalChannel {
+        val command = terminalCommand(session, instance, size)
+        val channel = this.session.openChannel("exec") as ChannelExec
+        try {
+            channel.setPty(false)
+            channel.setCommand(command)
+            channel.setErrStream(diagnostic, true)
+            val terminal = object : TerminalChannel {
+                override val input = channel.inputStream
+                override val output = channel.outputStream
+                override val exitStatus get() = channel.exitStatus
+                override fun abort() = channel.disconnect()
+                override fun close() {
+                    try {
+                        output.close() // EOF releases only this attachment.
+                        val deadline = System.nanoTime() + 2_000_000_000L
+                        while (!channel.isClosed && channel.exitStatus < 0 && System.nanoTime() < deadline)
+                            Thread.sleep(20)
+                    } finally {
+                        channel.disconnect()
+                    }
+                }
+            }
+            channel.connect(10_000)
+            return terminal
+        } catch (failure: Exception) {
+            channel.disconnect()
+            throw failure
+        }
+    }
+
 
     fun connect(scope: CoroutineScope) {
         session.setSocketFactory(this)

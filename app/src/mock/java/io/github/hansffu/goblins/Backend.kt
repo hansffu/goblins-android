@@ -90,7 +90,7 @@ internal class Backend(context: android.content.Context? = null) {
             }
         }
         val seededAt = snapshotTime()
-        return hosts.computeIfAbsent(name) {
+        val server = hosts.computeIfAbsent(name) {
             FakeServer { System.currentTimeMillis().toULong() }.apply {
                 when (name) {
                     "hansf-desktop" -> {
@@ -102,6 +102,7 @@ internal class Backend(context: android.content.Context? = null) {
                     "empty" -> seedEmpty()
                 }
             }
-        }.connect()
+        }
+        return MockTransport(server)
     }
 }

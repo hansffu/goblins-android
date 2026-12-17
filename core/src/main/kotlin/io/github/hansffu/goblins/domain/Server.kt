@@ -45,6 +45,8 @@ data class Goblin(
     val createdBy: ItemId? = null,
     val creatorName: String? = null,
     val launch: Configuration? = null,
+    val terminalAttached: Boolean = false,
+    val exitCode: Int? = null,
 )
 // Only context shown in Review or needed to identify the operation belongs here.
 // Activity, Raid size and other incidental session updates must not reset a gesture.

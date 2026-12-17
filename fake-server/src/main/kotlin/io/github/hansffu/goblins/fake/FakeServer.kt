@@ -62,6 +62,16 @@ class FakeServer(private val clock: () -> ULong = { 1uL }) {
         notifyPeers()
     }
 
+    @Synchronized fun setTerminalAttached(sessionId: String, attached: Boolean) {
+        val data = checkNotNull(overview)
+        val target = data.sessions.single { it.id == sessionId }
+        check(!attached || (!target.terminalAttached && target.state == SessionState.RUNNING))
+        overview = data.copy(sessions = data.sessions.map {
+            if (it == target) it.copy(terminalAttached = attached) else it
+        })
+        notifyPeers()
+    }
+
     @Synchronized fun refreshActivity(sessionId: String) {
         val data = checkNotNull(overview)
         overview = data.copy(sessions = data.sessions.map {
@@ -669,6 +679,12 @@ class FakeServer(private val clock: () -> ULong = { 1uL }) {
                         return close()
                     }
                     Codecs.PermissionDecisionResultCodec.write(PermissionDecisionResult(true, target.id, change.approved))
+                }
+                "sessions.resize" -> {
+                    val change = Codecs.SessionResizeParamsCodec.read(params)
+                    if (overview?.sessions?.none { it.id == change.session && it.terminalAttached } != false)
+                        return reject(-32009)
+                    Codecs.ServerStopResultCodec.write(ServerStopResult(true))
                 }
                 "sessions.stop" -> {
                     val data = overview ?: return reject()

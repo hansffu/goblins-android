@@ -54,13 +54,14 @@ internal fun Confirm(title: String, body: String, action: String, dismiss: () ->
 internal fun GoblinScreen(
     state: Overview, back: () -> Unit, route: Profile, model: ConversationViewModel,
     onRaidPage: (RaidPage) -> Unit, onNewThread: (NewThread) -> Unit, onThreadPage: (ThreadPage) -> Unit,
-    onActivityPage: (ActivityPage) -> Unit,
+    onActivityPage: (ActivityPage) -> Unit, onTerminal: (TerminalPage) -> Unit,
 ) {
     val ui by model.uiState.collectAsStateWithLifecycle()
     val host = state.host(route.entry, route.instance)
     val g = host?.identity(ItemId(route.entry, route.goblin))
     if (g == null) return Page(back, "Goblin") { Unavailable() }
     val running = g.id in host.goblins
+    val openTerminal = { onTerminal(TerminalPage(route.entry, route.instance, route.goblin)) }
     val threads = Threads(host, g)
     val mailbox = host.live?.mailbox
     // Only a current mailbox can establish that the Goblin is waiting elsewhere.
@@ -101,6 +102,13 @@ internal fun GoblinScreen(
                     Icon(Icons.Default.Info, null, tint = amber)
                     Text("${plain(g.agentName)} reports it's waiting for you, but nothing from it is waiting here. It may be waiting at its Terminal.")
                 }
+                if (running && !g.terminalAttached)
+                    TextButton(openTerminal, Modifier.align(Alignment.End)) { Text("Open Terminal") }
+            }
+            if (running) {
+                FilledTonalButton(openTerminal, Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                    enabled = !g.terminalAttached) { Text("Terminal") }
+                if (g.terminalAttached) Text("In use in another frontend. Detach it there first.", color = muted)
             }
             if (running) Button({ onNewThread(NewThread(route.entry, route.instance, route.goblin)) },
                 Modifier.fillMaxWidth().heightIn(min = 52.dp)) { Text("+  New conversation") }
