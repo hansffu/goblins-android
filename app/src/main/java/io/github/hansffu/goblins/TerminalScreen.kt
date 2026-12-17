@@ -177,6 +177,8 @@ internal fun TerminalScreen(name: String, host: String, activity: String, exitCo
                 TerminalButton("Tab", live, 46.dp) { grid.key("Tab") }
                 TerminalButton("⇧Tab", live, 54.dp) { grid.key("ShiftTab") }
                 TerminalButton("Ctrl", live, 48.dp, control) { control = !control }
+                TerminalButton("PgUp", live, 54.dp) { grid.key("PageUp") }
+                TerminalButton("PgDn", live, 54.dp) { grid.key("PageDown") }
             }
             TerminalButton("Up", live, 40.dp) { grid.key("Up") }
             TerminalButton("Down", live, 40.dp) { grid.key("Down") }

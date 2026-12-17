@@ -9,6 +9,7 @@ import android.view.*
 import android.view.inputmethod.*
 import android.widget.OverScroller
 import kotlin.math.ceil
+import kotlin.math.roundToInt
 
 internal class TerminalFont(px: Float) {
     val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -33,6 +34,9 @@ internal class TerminalGrid(context: Context, private val session: TerminalSessi
     private val fling = OverScroller(context)
     private var pan = 0
     private var remainder = 0f
+    private var wheelGesture = false
+    private var touchX = 0f
+    private var touchY = 0f
     private val live get() = session.status.value == TerminalStatus.Live
     private val hidden get() = ((frame?.rows ?: 0) - (height / font.height).toInt()).coerceAtLeast(0)
 
@@ -44,6 +48,10 @@ internal class TerminalGrid(context: Context, private val session: TerminalSessi
     }
 
     fun update(font: TerminalFont, frame: TerminalFrame?, enabled: Boolean) {
+        if (!enabled || frame?.acceptsWheel != this.frame?.acceptsWheel) {
+            fling.forceFinished(true)
+            wheelGesture = false
+        }
         this.font = font
         this.frame = frame
         pan = pan.coerceAtMost(hidden)
@@ -54,11 +62,14 @@ internal class TerminalGrid(context: Context, private val session: TerminalSessi
         invalidate()
     }
 
+    private fun gridTop(rows: Int) =
+        (height - (rows - pan.coerceAtMost(hidden)) * font.height).coerceAtMost(0f)
+
     override fun onDraw(canvas: Canvas) {
         val screen = frame ?: return
         val w = font.width
         val h = font.height
-        val top = (height - (screen.rows - pan.coerceAtMost(hidden)) * h).coerceAtMost(0f)
+        val top = gridTop(screen.rows)
         val paint = font.paint
         // Paint backgrounds first so a wide glyph can span two cells.
         for (cell in screen.cells) {
@@ -106,7 +117,15 @@ internal class TerminalGrid(context: Context, private val session: TerminalSessi
         onScrolled(pan != 0)
         invalidate()
         val extra = lines - (pan - previous)
-        if (extra > 0 && live) session.scroll(extra)
+        if (extra == 0 || !live) return
+        val screen = frame ?: return
+        if (wheelGesture && screen.acceptsWheel) {
+            // Keep a fling in the pane where the drag began. Account for any
+            // rows hidden above the keyboard when locating the touched cell.
+            val col = (touchX / font.width).toInt().coerceIn(0, screen.cols - 1)
+            val row = ((touchY - gridTop(screen.rows)) / font.height).toInt().coerceIn(0, screen.rows - 1)
+            session.wheel(extra, col, row, font.width.roundToInt(), font.height.toInt())
+        } else if (extra > 0) session.scroll(extra)
     }
 
     private var lastY = 0
@@ -126,7 +145,8 @@ internal class TerminalGrid(context: Context, private val session: TerminalSessi
         }
         override fun onFling(e1: MotionEvent?, e2: MotionEvent, vx: Float, vy: Float): Boolean {
             lastY = 0
-            fling.fling(0, 0, 0, vy.toInt(), 0, 0, Int.MIN_VALUE, Int.MAX_VALUE)
+            val limit = if (wheelGesture) height else Int.MAX_VALUE
+            fling.fling(0, 0, 0, vy.toInt(), 0, 0, -limit, limit)
             postInvalidateOnAnimation()
             return true
         }
@@ -135,6 +155,9 @@ internal class TerminalGrid(context: Context, private val session: TerminalSessi
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (event.actionMasked == MotionEvent.ACTION_DOWN) {
             fling.forceFinished(true)
+            wheelGesture = live && frame?.acceptsWheel == true
+            touchX = event.x
+            touchY = event.y
             pinching = false
             remainder = 0f
         }
@@ -183,6 +206,8 @@ internal class TerminalGrid(context: Context, private val session: TerminalSessi
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         val name = when (keyCode) {
+            KeyEvent.KEYCODE_PAGE_UP -> "PageUp"
+            KeyEvent.KEYCODE_PAGE_DOWN -> "PageDown"
             KeyEvent.KEYCODE_DPAD_UP -> "Up"
             KeyEvent.KEYCODE_DPAD_DOWN -> "Down"
             KeyEvent.KEYCODE_DPAD_LEFT -> "Left"

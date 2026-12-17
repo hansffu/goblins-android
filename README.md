@@ -36,7 +36,11 @@ to run `goblins attach` with the exact session ID, `--instance`,
 libghostty-vt 1.1.0 snapshots. Opening the terminal changes its size.
 
 Use the arrows and Enter to answer a prompt, or tap the grid to type.
-Swipe the left side of the key row to reach Ctrl and Shift+Tab.
+Drag down to read earlier output and up to return. In fullscreen apps that
+request mouse tracking, swipes send wheel events. In a regular shell,
+swipes scroll local history. Swipe left over the Esc and Tab keys to reveal
+Ctrl, PgUp and PgDn. Try the page keys if a fullscreen app ignores swipes.
+
 Opening the keyboard leaves the remote grid size alone. Drag down to
 see rows hidden above it. Rotation and font changes resize the terminal.
 

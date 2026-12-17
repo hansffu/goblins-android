@@ -136,7 +136,9 @@ names are labels only.
   and bell. Copy only on a user action.
 - Drag or fling through history. Preserve the scroll position as output
   arrives. Typing or tapping **Live** returns to the bottom. On the
-  alternate screen, pan hidden rows only. Omit mouse reporting.
+  alternate screen, pan hidden rows first, then forward wheel events at
+  the touched cell if the program requests mouse tracking. Keep taps local.
+  Include PgUp and PgDn on the scrolling key strip.
 - Start at 11 sp with a 9–16 sp range. For rotation or font changes,
   debounce 300 ms and allow one `sessions.resize` at a time after restore.
   Resize locally on acceptance. Cancel queued resizes on release.

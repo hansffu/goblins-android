@@ -7,6 +7,30 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class NativeTerminalTest {
+    @Test fun wheelFollowsFullscreenTrackingAndRespectsCellPosition() {
+        NativeTerminal(byteArrayOf(), 80, 24).use { vt ->
+            fun wheel(lines: Int) = vt.wheel(lines, 6, 9, 18, 32).decodeToString()
+            fun feed(modes: String) { vt.feed(modes.encodeToByteArray()) }
+            assertFalse(vt.frame().acceptsWheel)
+            feed("\u001b[?1002h\u001b[?1006h")
+            assertEquals("", wheel(1)) // Primary scrollback remains local.
+            feed("\u001b[?1049h")
+            assertTrue(vt.frame().acceptsWheel)
+            assertEquals("\u001b[<64;7;10M".repeat(2), wheel(2))
+            assertEquals("\u001b[<65;7;10M", wheel(-1))
+            feed("\u001b[?1002l")
+            assertFalse(vt.frame().acceptsWheel)
+            assertEquals("", wheel(1))
+            feed("\u001b[?1000h\u001b[?1006l")
+            assertEquals("\u001b[M\u0060'*", wheel(1))
+            feed("\u001b[?1049l")
+            assertFalse(vt.frame().acceptsWheel)
+            assertEquals("", wheel(-1))
+            assertEquals("\u001b[5~", vt.key("PageUp", false).decodeToString())
+            assertEquals("\u001b[6~", vt.key("PageDown", false).decodeToString())
+        }
+    }
+
     @Test
     fun restoresSnapshotAndApplicationCursorModeAtNewSize() {
         // libghostty-vt 1.1.0 snapshot of a 20x3 terminal after "hello" and CSI ? 1 h.

@@ -51,6 +51,7 @@ internal class TerminalSession(
     private sealed interface Event {
         class Feed(val bytes: ByteArray) : Event
         class Scroll(val lines: Int) : Event
+        class Wheel(val lines: Int, val col: Int, val row: Int, val width: Int, val height: Int) : Event
         class Input(val encode: (NativeTerminal) -> ByteArray) : Event
         class Resize(val size: GridSize) : Event
         data object Draw : Event
@@ -67,6 +68,8 @@ internal class TerminalSession(
     fun key(name: String, ctrl: Boolean = false) = submit(Event.Input { it.key(name, ctrl) })
     fun paste(text: String) = submit(Event.Input { it.paste(text) })
     fun scroll(lines: Int) = submit(Event.Scroll(lines))
+    fun wheel(lines: Int, col: Int, row: Int, width: Int, height: Int) =
+        submit(Event.Wheel(lines, col, row, width, height))
 
     private fun submit(event: Event) {
         if (state.value != TerminalStatus.Live) return
@@ -347,6 +350,10 @@ internal class TerminalSession(
             when (event) {
                 is Event.Feed -> send(terminal.feed(event.bytes))
                 is Event.Scroll -> terminal.scroll(event.lines)
+                is Event.Wheel -> {
+                    send(terminal.wheel(event.lines, event.col, event.row, event.width, event.height))
+                    continue // The remote redraw arrives in Feed.
+                }
                 is Event.Input -> {
                     terminal.scroll(Int.MIN_VALUE)
                     send(event.encode(terminal))

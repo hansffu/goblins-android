@@ -13,6 +13,8 @@ typedef struct {
     GhosttyRenderStateRowIterator rows;
     GhosttyRenderStateRowCells cells;
     GhosttyKeyEncoder encoder;
+    GhosttyMouseEncoder mouse;
+    GhosttyMouseEvent wheel;
     uint8_t *reply;
     size_t used, capacity;
     bool failed;
@@ -54,6 +56,8 @@ static void reply(GhosttyTerminal vt, void *userdata, const uint8_t *data, size_
 
 static void release(Terminal *t) {
     if (!t) return;
+    ghostty_mouse_event_free(t->wheel);
+    ghostty_mouse_encoder_free(t->mouse);
     ghostty_key_encoder_free(t->encoder);
     ghostty_render_state_row_cells_free(t->cells);
     ghostty_render_state_row_iterator_free(t->rows);
@@ -99,6 +103,8 @@ JNIEXPORT jlong JNICALL JNI(create)(INSTANCE, jbyteArray snapshot, jint cols, ji
         !OK(ghostty_render_state_new(NULL, &t->state)) ||
         !OK(ghostty_render_state_row_iterator_new(NULL, &t->rows)) ||
         !OK(ghostty_render_state_row_cells_new(NULL, &t->cells)) ||
+        !OK(ghostty_mouse_encoder_new(NULL, &t->mouse)) ||
+        !OK(ghostty_mouse_event_new(NULL, &t->wheel)) ||
         !OK(ghostty_key_encoder_new(NULL, &t->encoder))) goto error;
     return (jlong)(intptr_t)t;
 error:
@@ -137,6 +143,47 @@ JNIEXPORT jbyteArray JNICALL JNI(resizeGrid)(INSTANCE, jlong handle, jint cols, 
     return bytes(env, t->reply, t->used);
 }
 
+// A fullscreen application owns its history only when it requests mouse input.
+// Check again during encoding: a queued gesture can outlive the screen it saw.
+static bool accepts_wheel(Terminal *t) {
+    GhosttyTerminalScreen screen;
+    bool tracking;
+    return OK(ghostty_terminal_get(t->vt, GHOSTTY_TERMINAL_DATA_ACTIVE_SCREEN, &screen)) &&
+        screen == GHOSTTY_TERMINAL_SCREEN_ALTERNATE &&
+        OK(ghostty_terminal_get(t->vt, GHOSTTY_TERMINAL_DATA_MOUSE_TRACKING, &tracking)) && tracking;
+}
+
+JNIEXPORT jbyteArray JNICALL JNI(encodeWheel)(INSTANCE, jlong handle, jint lines, jint col,
+                                            jint row, jint width, jint height) {
+    Terminal *t = (Terminal *)(intptr_t)handle;
+    uint16_t cols, rows;
+    if (!accepts_wheel(t) || !lines || width <= 0 || height <= 0 ||
+        !OK(ghostty_terminal_get(t->vt, GHOSTTY_TERMINAL_DATA_COLS, &cols)) ||
+        !OK(ghostty_terminal_get(t->vt, GHOSTTY_TERMINAL_DATA_ROWS, &rows)) ||
+        col < 0 || col >= cols || row < 0 || row >= rows) return bytes(env, NULL, 0);
+
+    GhosttyMouseEncoderSize size = {
+        .size = sizeof(size), .cell_width = width, .cell_height = height,
+        .screen_width = cols * width, .screen_height = rows * height,
+    };
+    GhosttyMousePosition pos = { (col + 0.5f) * width, (row + 0.5f) * height };
+    GhosttyMouseButton button = lines > 0 ? GHOSTTY_MOUSE_BUTTON_FOUR : GHOSTTY_MOUSE_BUTTON_FIVE;
+    uint8_t buffer[64 * 12];
+    size_t len = 0;
+    if (!OK(ghostty_mouse_encoder_set_from_terminal(t->mouse, t->vt)) ||
+        !OK(ghostty_mouse_encoder_set(t->mouse, GHOSTTY_MOUSE_ENCODER_OPT_SIZE, &size)) ||
+        !OK(ghostty_mouse_event_set_action(t->wheel, GHOSTTY_MOUSE_ACTION_PRESS)) ||
+        !OK(ghostty_mouse_event_set_button(t->wheel, button)) ||
+        !OK(ghostty_mouse_event_set_position(t->wheel, pos)) ||
+        !OK(ghostty_mouse_encoder_encode(t->mouse, t->wheel, buffer, 64, &len)))
+        return bytes(env, NULL, 0);
+
+    // Batch notches in one SSH write and limit bursts from fast flings.
+    int count = lines > 12 || lines < -12 ? 12 : abs(lines);
+    for (int i = 1; i < count; i++) memcpy(buffer + i * len, buffer, len);
+    return bytes(env, buffer, len * count);
+}
+
 JNIEXPORT void JNICALL JNI(scrollViewport)(INSTANCE, jlong handle, jint lines) {
     Terminal *t = (Terminal *)(intptr_t)handle;
     GhosttyTerminalScrollViewport scroll = {.tag = GHOSTTY_TERMINAL_SCROLL_VIEWPORT_BOTTOM};
@@ -168,6 +215,7 @@ JNIEXPORT jbyteArray JNICALL JNI(encodePaste)(INSTANCE, jlong handle, jbyteArray
 JNIEXPORT jbyteArray JNICALL JNI(encodeKey)(INSTANCE, jlong handle, jstring name, jboolean ctrl) {
     Terminal *t = (Terminal *)(intptr_t)handle;
     static const struct { const char *name; GhosttyKey key; } special[] = {
+        {"PageUp", GHOSTTY_KEY_PAGE_UP}, {"PageDown", GHOSTTY_KEY_PAGE_DOWN},
         {"Up", GHOSTTY_KEY_ARROW_UP}, {"Down", GHOSTTY_KEY_ARROW_DOWN},
         {"Left", GHOSTTY_KEY_ARROW_LEFT}, {"Right", GHOSTTY_KEY_ARROW_RIGHT},
         {"Enter", GHOSTTY_KEY_ENTER}, {"Tab", GHOSTTY_KEY_TAB}, {"ShiftTab", GHOSTTY_KEY_TAB},
@@ -229,9 +277,9 @@ JNIEXPORT jintArray JNICALL JNI(render)(INSTANCE, jlong handle) {
         !OK(STATE(ROW_ITERATOR, &t->rows)) ||
         !OK(ghostty_terminal_get(t->vt, GHOSTTY_TERMINAL_DATA_VIEWPORT_ACTIVE, &bottom))) goto error;
 
-    // NativeTerminal.frame reads five header ints, then six ints per cell
+    // NativeTerminal.frame reads six header ints, then six ints per cell
     // followed by the grapheme's Unicode codepoints (including the base).
-    size_t used = 5, capacity = used + (size_t)cols * rows * 7;
+    size_t used = 6, capacity = used + (size_t)cols * rows * 7;
     if (capacity > INT32_MAX) goto error;
     data = malloc(capacity * sizeof(*data));
     if (!data) goto error;
@@ -240,6 +288,7 @@ JNIEXPORT jintArray JNICALL JNI(render)(INSTANCE, jlong handle) {
     data[2] = cursor.visible && cursor.viewport_has_value ? cursor.viewport_x : -1;
     data[3] = data[2] >= 0 ? cursor.viewport_y : -1;
     data[4] = bottom;
+    data[5] = accepts_wheel(t);
 
     int y = -1;
     while (ghostty_render_state_row_iterator_next(t->rows)) {
