@@ -273,7 +273,7 @@ class RequestStatesTest {
         text("Hold cancelled. Nothing was sent.").assertExists()
         both("changed")
         tap("Back to Inbox")
-        await("Host requests 5")
+        await("Requests 5")
         Assert.assertEquals(0, fake.decisions)
     }
 
@@ -302,7 +302,7 @@ class RequestStatesTest {
         compose.onNodeWithText("Nothing was sent", substring = true).assertDoesNotExist()
         both("missing")
         tap("Back to Inbox")
-        await("Host requests 4")
+        await("Requests 4")
         Assert.assertEquals(1, fake.decisions)
     }
 
@@ -312,7 +312,7 @@ class RequestStatesTest {
         await("Goblin stopped or unavailable. This request can no longer be reviewed.")
         both("inactive")
         tap("Back to Inbox")
-        await("Host requests 0")
+        await("Requests 0")
         Assert.assertEquals(0, fake.decisions)
     }
 
@@ -380,7 +380,7 @@ class RequestStatesTest {
 
     @Test fun cardsAndReviews() {
         mount(Root)
-        tap("Host requests 5")
+        text("Requests 5").performScrollTo().performClick()
         both("cards")
         for (label in listOf("Port forward", "Docker access", "Dev shell refresh")) {
             text(label).performScrollTo()
@@ -395,8 +395,8 @@ class RequestStatesTest {
             both("$id-approved")
         }
         screen = Root
-        await("Done")
-        tap("Done")
+        await("History")
+        compose.onNodeWithText("History").performScrollTo().performClick()
         both("done")
         compose.onAllNodesWithText("✓ Approved").onFirst().performClick()
         text("Approve").assertDoesNotExist()

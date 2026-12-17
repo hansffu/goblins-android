@@ -2,6 +2,8 @@ package io.github.hansffu.goblins.inbox
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -40,7 +42,7 @@ import io.github.hansffu.goblins.ui.components.*
 import io.github.hansffu.goblins.ui.theme.*
 import kotlinx.coroutines.delay
 
-private enum class Filter { QUESTIONS, REQUESTS, DONE }
+private enum class Filter { ALL, NEEDS_YOU, CONVERSATIONS, REQUESTS, HISTORY }
 
 internal fun age(now: Long, time: Long): String {
     val minutes = (now - time).coerceAtLeast(0) / 60000
@@ -74,7 +76,7 @@ internal fun InboxScreen(state: Overview, model: InboxViewModel, links: InboxLin
 
 @Composable
 private fun Queue(state: Overview, model: InboxViewModel, links: InboxLinks, notifications: Notifications?) {
-    var filter by rememberSaveable { mutableStateOf<Filter?>(null) }
+    var filter by rememberSaveable { mutableStateOf(Filter.ALL) }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) {
         while (true) { delay(30000); now = System.currentTimeMillis() }
@@ -92,92 +94,117 @@ private fun Queue(state: Overview, model: InboxViewModel, links: InboxLinks, not
         leaving.remove(key)
     }
     val showItem = { item: WaitingItem -> show(state, item, model, links) }
-    key(filter) {
-        Page {
-            Heading("Inbox")
-            notifications?.let { NotificationSettings(it) }
-            if (state.hosts.isEmpty()) return@Page NoHosts(links.onAddHost)
-            if (state.connected.isEmpty()) return@Page NoConnection(state, onHosts = links.onHosts)
-            val questions = state.waiting.count { it.conversation != null }
-            QueueFilters(state, filter, questions) { filter = it }
-            if (state.loadingMailbox) Text("Updating Inbox…", color = muted)
-            if (filter == Filter.DONE) {
-                Text("Retained answers and decisions from connected Hosts. Some records or times may be missing.",
-                    color = muted, fontSize = 13.sp)
-                if (state.done.isEmpty() && !state.loadingMailbox) Text("No retained answers or decisions")
-                for (done in state.done) DoneRow(state, done, now, showItem)
-                return@Page
-            }
-            if (!state.loadingMailbox) FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                val total = state.waiting.size
-                val title = when {
-                    filter == null -> "BLOCKING ON YOU · $total"
-                    total == 1 -> "1 needs you overall"
-                    else -> "$total need you overall"
+    Column(Modifier.fillMaxSize().imePadding().padding(horizontal = 16.dp)) {
+        Spacer(Modifier.height(16.dp))
+        Heading("Inbox")
+        if (state.connected.isNotEmpty()) QueueFilters(state, filter) { filter = it }
+        key(filter) {
+            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                notifications?.let { NotificationSettings(it) }
+                when {
+                    state.hosts.isEmpty() -> NoHosts(links.onAddHost)
+                    state.connected.isEmpty() -> NoConnection(state, onHosts = links.onHosts)
+                    else -> {
+                        if (state.loadingMailbox) Text("Updating Inbox…", color = muted)
+                        InboxRows(state, filter, leaving, now, { filter = Filter.HISTORY }, showItem) { item, note ->
+                            val key = state.keyOf(item)
+                            QueueCard(state.host(item.id), item, now, ui.busy[key], ui.picks[key], ui.errors[key],
+                                pending.values.firstOrNull(item::matches), note, showItem,
+                                onPick = { model.pick(key, it) },
+                                onAnswer = { model.submit(key, item, it) },
+                                onDecision = { model.submit(key, item, approve = it) })
+                        }
+                    }
                 }
-                Label(title, muted, 12, true, Modifier.semantics { heading() })
-                val count = when (filter) {
-                    Filter.QUESTIONS -> questions
-                    Filter.REQUESTS -> total - questions
-                    else -> total
-                }
-                if (count > 1) Label("longest wait first", muted, 12)
-            }
-            WaitingRows(state, filter, leaving) { item, note ->
-                val key = state.keyOf(item)
-                QueueCard(state.host(item.id), item, now, ui.busy[key], ui.picks[key], ui.errors[key],
-                    pending.values.firstOrNull(item::matches), note, showItem,
-                    onPick = { model.pick(key, it) },
-                    onAnswer = { model.submit(key, item, it) },
-                    onDecision = { model.submit(key, item, approve = it) })
             }
         }
     }
 }
 
 @Composable
-private fun QueueFilters(state: Overview, filter: Filter?, questions: Int, select: (Filter?) -> Unit) {
-    val questionLabel = if (state.loadingMailbox) "Questions" else "Questions $questions"
-    val requests = state.waiting.size - questions
-    val requestLabel = if (state.loadingMailbox && requests == 0) "Host requests" else "Host requests $requests"
-    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        for ((type, label) in listOf(Filter.QUESTIONS to questionLabel,
-            Filter.REQUESTS to requestLabel, Filter.DONE to "Done")) {
-            FilterChip(filter == type, { select(type.takeUnless { filter == it }) },
-                { Label(label, if (filter == type) lime else muted, 13) },
+private fun QueueFilters(state: Overview, filter: Filter, select: (Filter) -> Unit) {
+    val inbox = state.inbox
+    fun count(name: String, n: Int) = if (state.loadingMailbox) name else "$name $n"
+    val requests = inbox.requests.size
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        for ((type, label) in listOf(
+            Filter.ALL to count("All", inbox.allCount),
+            Filter.NEEDS_YOU to count("Needs you", inbox.needsYou.size),
+            Filter.CONVERSATIONS to count("Conversations", inbox.conversationCount),
+            Filter.REQUESTS to if (state.loadingMailbox && requests == 0) "Requests" else "Requests $requests",
+            Filter.HISTORY to "History",
+        )) {
+            val bring = remember { BringIntoViewRequester() }
+            val selected = filter == type
+            if (selected) LaunchedEffect(Unit) { bring.bringIntoView() }
+            FilterChip(selected, { select(type) }, { Label(label, if (selected) lime else muted, 13) },
+                modifier = Modifier.bringIntoViewRequester(bring),
                 colors = FilterChipDefaults.filterChipColors(selectedContainerColor = greenTint))
         }
     }
 }
 
 @Composable
-private fun WaitingRows(
-    state: Overview,
-    filter: Filter?, leaving: Map<CardKey, Leaving>, card: @Composable (WaitingItem, String?) -> Unit,
+private fun Section(title: String, count: Int, order: String) {
+    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Label("$title · $count", muted, 12, true, Modifier.semantics { heading() })
+        if (count > 1) Label(order, muted, 12)
+    }
+}
+
+@Composable
+private fun InboxRows(
+    state: Overview, filter: Filter, leaving: Map<CardKey, Leaving>, now: Long,
+    history: () -> Unit, showItem: (WaitingItem) -> Unit,
+    card: @Composable (WaitingItem, String?) -> Unit,
 ) {
-    val items = state.waiting.toMutableList()
+    val inbox = state.inbox
+    if (filter == Filter.HISTORY) {
+        Text("Resolved conversations and decisions from connected Hosts. Some records or times may be missing.",
+            color = muted, fontSize = 13.sp)
+        if (inbox.history.isEmpty() && !state.loadingMailbox)
+            Text("No history on ${state.hostNames()}")
+        for (item in inbox.history) key(state.keyOf(item)) {
+            HistoryRow(state, item, now, showItem)
+        }
+        return
+    }
+
+    val items = inbox.needsYou.toMutableList()
     val notes = leaving.filter { (key, _) -> state.host(key.item.entry, key.instance) != null &&
-        state.waiting.none { state.keyOf(it) == key } }
-    for ((_, removed) in notes.entries.sortedBy { it.value.index }) {
+        inbox.needsYou.none { state.keyOf(it) == key } }
+    for (removed in notes.values.sortedBy { it.index }) {
         items.add(removed.index.coerceAtMost(items.size), removed.item)
     }
-    val visible = items.filter { when (filter) {
-        Filter.QUESTIONS -> it.conversation != null
-        Filter.REQUESTS -> it.request != null
-        else -> true
-    } }
-    if (visible.isEmpty() && !state.loadingMailbox) Text(when (filter) {
-        Filter.QUESTIONS -> "No questions waiting on ${state.hostNames()}"
-        Filter.REQUESTS -> "No Host requests waiting on ${state.hostNames()}"
-        else -> "Nothing waiting on ${state.hostNames()}"
-    })
+    val visible = when (filter) {
+        Filter.CONVERSATIONS -> items.filter { it.conversation != null }
+        Filter.REQUESTS -> items.filter { it.request != null }
+        else -> items
+    }
+    if (visible.isNotEmpty() && !state.loadingMailbox) when (filter) {
+        Filter.CONVERSATIONS -> Section("WAITING FOR AN ANSWER", inbox.waitingForAnswer.size, "longest wait first")
+        Filter.REQUESTS -> Section("HOST REQUESTS", inbox.requests.size, "oldest first")
+        else -> Section("NEEDS YOU", inbox.needsYou.size, "longest wait first")
+    }
     for (item in visible) key(state.keyOf(item)) {
         card(item, notes[state.keyOf(item)]?.note)
     }
-    val answered = state.answered.filter { state.keyOf(it) !in notes }
-    if (filter != Filter.REQUESTS && answered.isNotEmpty()) {
-        Label("ANSWERED", muted, 12, true, Modifier.semantics { heading() })
-        answered.forEach { card(it, null) }
+    val open = if (filter == Filter.ALL || filter == Filter.CONVERSATIONS)
+        inbox.openConversations.filter { state.keyOf(it) !in notes } else emptyList()
+    if (open.isNotEmpty()) {
+        if (!state.loadingMailbox) Section("OPEN CONVERSATIONS", inbox.openConversations.size, "latest first")
+        for (item in open) key(state.keyOf(item)) { card(item, null) }
+    }
+    if (visible.isEmpty() && open.isEmpty() && !state.loadingMailbox) Text(when (filter) {
+        Filter.CONVERSATIONS -> "No open conversations on ${state.hostNames()}"
+        Filter.REQUESTS -> "No Host requests waiting on ${state.hostNames()}"
+        else -> "Nothing waiting on ${state.hostNames()}"
+    })
+    if (filter == Filter.REQUESTS && !state.loadingMailbox) {
+        Panel { Link(history, actionLabel = "Show History") {
+            Label("Decided today · ${inbox.decidedToday(now)}", modifier = Modifier.weight(1f))
+        } }
     }
 }
 
@@ -199,39 +226,33 @@ private fun QueueCard(
     onAnswer: (String) -> Unit, onDecision: (Boolean) -> Unit,
 ) {
     val thread = item.conversation
-    val answered = thread?.answered == true
+    val waiting = thread?.status == "blocking" && !thread.answered
     val command = item.request?.kind == RequestKind.HOST_COMMAND
     val shape = RoundedCornerShape(18.dp)
     val background = when {
         command -> Color(0xFF251814)
-        thread != null && !answered -> Color(0xFF211D13)
+        waiting -> Color(0xFF211D13)
         else -> panel
     }
     val border = when {
         command -> Color(0xFF693629)
-        thread != null && !answered -> Color(0xFF55411B)
+        waiting -> Color(0xFF55411B)
         else -> line
     }
     Column(Modifier.fillMaxWidth().clip(shape).background(background).border(1.dp, border, shape)
         .clickable(enabled = note == null, onClickLabel = if (thread == null) "Review" else "Open conversation") {
             showItem(item)
         }.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        val time = age(now, if (answered) checkNotNull(thread?.latest).createdAt else item.since)
+        val time = age(now, if (thread != null && !waiting) thread.lastActivity else item.since)
         val enabled = busy == null && pending == null && note == null
         if (thread != null) {
-            IdentityLine(host.entry.label, item, time)
+            IdentityLine(host.entry.label, item, time, done = !waiting)
             val message = thread.latest
-            if (answered) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Icon(Icons.Default.Check, null, tint = lime, modifier = Modifier.size(20.dp))
-                    Text("Sent · waiting for ${plain(item.goblin.agentName)} to pick it up", color = muted)
-                }
-            } else if (message == null) Text("Latest message unavailable", color = muted)
-            else if (message.fromHuman) {
+            Preview(thread, if (waiting) 4 else 2)
+            if (waiting && message?.fromHuman == true) {
                 Text("${plain(item.goblin.agentName)} is waiting on you", color = muted)
                 Label("Open conversation ›", muted, 13, modifier = Modifier.align(Alignment.End))
-            } else {
-                Text(plain(message.body), fontSize = 15.sp, lineHeight = 21.sp, maxLines = 4, overflow = TextOverflow.Ellipsis)
+            } else if (waiting && message != null) {
                 if (thread.earlier > 0) Label("+${thread.earlier} earlier question" +
                     if (thread.earlier == 1) "" else "s", muted, 12)
                 val mailbox = host.live?.mailbox
@@ -269,9 +290,8 @@ private fun IdentityLine(host: String, item: WaitingItem, time: String, done: Bo
                 Label(subject, muted, 13, modifier = Modifier.weight(1f))
             }
         }
-        if (item.conversation?.unread == false && item.conversation?.answered == false) {
-            Label("Read", muted, 12, modifier = Modifier.alignByBaseline())
-            Label("·", muted, 12, modifier = Modifier.alignByBaseline())
+        if (item.conversation?.unread == true) {
+            Box(Modifier.semantics { contentDescription = "Unread" }) { Dot(lime) }
         }
         Label(time, muted, 12, modifier = Modifier.alignByBaseline())
     }
@@ -415,22 +435,36 @@ private fun Decisions(host: ServerEntry, item: WaitingItem, onDecision: (Boolean
 }
 
 @Composable
-private fun DoneRow(state: Overview, done: Done, now: Long, showItem: (WaitingItem) -> Unit) {
+private fun Preview(thread: Conversation, lines: Int) {
+    val message = thread.latest
+    val preview = when {
+        message == null -> "Latest message unavailable"
+        message.fromHuman -> "You: ${plain(message.body)}"
+        else -> plain(message.body)
+    }
+    Text(preview, color = if (thread.unread) palette.onSurface else muted,
+        fontSize = 15.sp, lineHeight = 21.sp, maxLines = lines, overflow = TextOverflow.Ellipsis)
+}
+
+@Composable
+private fun HistoryRow(state: Overview, item: WaitingItem, now: Long, showItem: (WaitingItem) -> Unit) {
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(panel)
-        .clickable { showItem(done.item) }.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-        val host = state.host(done.item.id).entry.label
-        IdentityLine(host, done.item, done.time?.let { age(now, it) } ?: "Time unknown", done = true)
-        val request = done.item.request
-        val ask = when (request?.kind) {
-            RequestKind.DOCKER -> "Docker access · $host"
-            RequestKind.DEV_SHELL -> "Dev shell refresh · ${done.item.goblin.project?.projectName ?: host}"
-            RequestKind.PORT -> "Port ${request.port?.destination ?: "forward"} · $host → Sandbox"
-            null -> "Asked: ${done.asked}"
-            else -> "${request.kind.title} ${done.asked}"
+        .clickable { showItem(item) }.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        val host = state.host(item.id).entry.label
+        IdentityLine(host, item, item.historyTime?.let { age(now, it) } ?: "Time unknown", done = true)
+        val request = item.request
+        if (request == null) {
+            Preview(checkNotNull(item.conversation), 2)
+            Label("✓ Resolved", lime, 14)
+        } else {
+            val ask = when (request.kind) {
+                RequestKind.DOCKER -> "Docker access · $host"
+                RequestKind.DEV_SHELL -> "Dev shell refresh · ${item.goblin.project?.projectName ?: host}"
+                RequestKind.PORT -> "Port ${request.port?.destination ?: "forward"} · $host → Sandbox"
+                else -> "${request.kind.title} ${request.detail}"
+            }
+            Text(plain(ask), fontSize = 14.sp, lineHeight = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (request.approved == true) Label("✓ Approved", lime, 14) else Label("✕ Denied", coral, 14)
         }
-        Text(plain(ask), fontSize = 14.sp, lineHeight = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        if (done.item.request != null) Label(if (done.item.request?.approved == true) "✓ Approved" else "✕ Denied",
-            if (done.item.request?.approved == true) lime else coral, 14)
-        else Label("You answered: ${done.answer}", lime, 14)
     }
 }

@@ -5,7 +5,7 @@ Status: DONE. Tracked in [[../TODO.org][TODO.org]].
 
 * Purpose
 
-The second tab shows the [[../GLOSSARY.md][Human's queue]]: everything that has a Goblin stuck until the Human acts, across all connected Servers. Questions from Goblins and Host requests are different things in Goblins and stay different on screen, but they share one list and one count, because both mean "a Goblin is waiting for you".
+The Inbox brings together the [[../GLOSSARY.md][Human's queue]], other open conversations and retained history across connected Servers. The queue contains blocking conversations waiting for a Human reply and pending Host requests. Only the queue contributes to the needs-you badge.
 
 The tab is labelled *Inbox* (decided by the Human, 15 Dec). In this spec, "the Inbox" means the tab; where the difference matters it says /Human's queue/, which is never a Goblin's own Inbox of Messages and Notices ([[../GLOSSARY.md][Android glossary]]; spec 00, Terminology).
 
@@ -27,7 +27,7 @@ What one item is. This does not depend on any open question.
 
 ** Removal rule
 
-When an item stops counting. Decided by the Human, 15 Dec (Open question 2: option (a)): a conversation stops counting as soon as the Server accepts the Human's reply, and its card moves to /Answered/.
+When an item stops counting. Decided by the Human, 15 Dec (Open question 2: option (a)): a conversation stops counting as soon as the Server accepts the Human's reply, and its card moves to /Open conversations/ if still unresolved.
 
 A pending Host request stops counting when it is decided (on any Client), withdrawn or expires.
 
@@ -64,9 +64,9 @@ Scenario 1, a reply before the Goblin unblocks. =api-refactor= has one blocking 
 |------------------------------------------------------------+--------------------+-------------------|
 | Start                                                      |                  2 | Waiting           |
 | Human reads the conversation in Emacs                      |                  2 | Waiting, read     |
-| Human replies on the phone; Server accepts; still blocking |                  1 | /Answered/        |
-| Goblin unblocks the conversation                           | 1 (no second drop) | Leaves            |
-| Human approves the request in the CLI                      |                  0 | (none)            |
+| Human replies on the phone; Server accepts; still blocking |                  1 | Open conversations |
+| Goblin unblocks the conversation                           | 1 (no second drop) | Open conversations |
+| Human approves the request in the CLI                      |                  0 | Open conversations |
 
 Scenario 2, the Goblin unblocks before any reply. =docs-writer= has one blocking conversation and nothing else.
 
@@ -82,22 +82,28 @@ Scenario 2, the Goblin unblocks before any reply. =docs-writer= has one blocking
 2. As the Human, I can tell a question from a Host request at a glance, and among Host requests, a Host command from the rest.
 3. As the Human, I can answer a simple question or decide a low-risk Host request straight from the list, and open anything else in full.
 4. As the Human, I know where each item comes from (Goblin, conversation, Host, project, branch) before I act on it.
-5. As the Human, once I've answered, the item stops counting as waiting on me, even before the Goblin has picked up my answer, and I can still see that it's on its way.
+5. As the Human, once I've answered, the item stops counting as waiting on me, even before the Goblin has picked up my answer, and I can still see the latest reply.
 6. As the Human, when I handle an item in Emacs or the CLI, it leaves the queue on the phone too.
 7. As the Human, when some Hosts aren't connected, the queue shows only items it can confirm, and the Hosts pill on Home tells me something needs attention.
-8. As the Human, I can look back at what I've answered and decided, under *Done*.
+8. As the Human, I can look back at resolved conversations and decided Host requests under *History*.
 
 * Screens
 
 ** Inbox
 
-#+CAPTION: The queue with two questions and three Host requests.
-[[./screenshots/inbox.png]]
+See [[./inbox-hub-design-proposal.md][Inbox hub §3]] for screen examples. The five chips scroll horizontally under the title. The selected filter and list position return on Back from a conversation or Host request review.
 
-/MISSING ASSET: the Answered section, the Unconfirmed marking and the "Already answered" note have no artboards; flagged for UX review./
+| Filter | Count and contents | Order |
+|--------+--------------------+-------|
+| All (default) | Needs you followed by Open conversations, counting both sections | As below |
+| Needs you | Blocking conversations awaiting an answer mixed with pending Host requests | Longest wait first |
+| Conversations | All unresolved conversations, split into Waiting for an answer and Open conversations | Waiting first by longest wait, then other conversations by latest activity first |
+| Requests | Pending Host requests, followed by a Decided today · N link to History | Oldest first |
+| History | Resolved conversations and decided Host requests, no chip count | Newest first, unknown times last |
 
-- Title (the tab's name) and filter chips. The canvas has All, Questions, Approvals, History; this spec has *Questions*, *Host requests* and *Done* (decided by the Human, 15 Dec; Open question 1).
-- Section header "Blocking on you · 5", sorted "longest wait first".
+Open conversations includes answered conversations that are still marked blocking. Latest activity uses the later of the status change and last message. Decided today counts only requests with a known decision time on the phone's current local date.
+
+- Conversation rows preview the latest message with a “You:” prefix for Human messages. Unread conversations have a dot and brighter preview text. Opening a row goes to that conversation.
 - *Question card* (blocking conversation):
   - Goblin › conversation subject, and the wait time.
   - Context line: Host › project › branch (spec 00).
@@ -110,12 +116,6 @@ Scenario 2, the Goblin unblocks before any reply. =docs-writer= has one blocking
   - Approve and Deny for kinds that can be decided from the list; *Review* for the rest (which kinds: spec 05). A Host command always shows *Review*.
   - Tapping the card outside the buttons opens the Host request review (spec 05).
 
-Differs from the canvas:
-- The chips read "All 7" while the section reads "Blocking on you · 5". This spec has one count and no *All* chip: with no chip selected the Inbox shows everything waiting. *Approvals* is *Host requests*, and *History* is *Done*, because in Goblins History means records of Goblins kept for Resume.
-- On the canvas a suggested answer is a button that answers at once. In this spec it only picks; *Send* on the card sends.
-- No /Answered/ state (story 5) on the canvas. Like the canvas, the Inbox shows nothing about Hosts that aren't connected (story 7; the Hosts pill is on Home).
-- The canvas card shows Host › project › branch but not the Raid (spec 00, Open question 4).
-
 * Life of an item
 
 How the card looks through the removal rule above.
@@ -124,46 +124,38 @@ How the card looks through the removal rule above.
 |---------------------------------------------------------+---------------------------------------------------------------|
 | Goblin marks a conversation blocking / makes a request  | New card, counted                                             |
 | Human reads it, on any Client                           | Stays, marked read                                            |
-| Human's reply accepted, on any Client                   | Moves to /Answered/, no longer counted                        |
-| Host request decided, on any Client                     | Leaves                                                        |
-| Goblin unblocks the conversation                        | Leaves (from the waiting list or /Answered/)                  |
-| Conversation resolved, on any Client                    | Leaves                                                        |
+| Human's reply accepted, on any Client                   | Moves to Open conversations, no longer counted                        |
+| Host request decided, on any Client                     | Moves to History                                                        |
+| Goblin unblocks the conversation                        | Stays in or moves to Open conversations                  |
+| Conversation resolved, on any Client                    | Moves to History                                                        |
 | Goblin writes again while still blocking                | Back as waiting, counted                                      |
 | Request withdrawn or expires                            | Leaves                                                        |
 | Its Server loses contact                                | Hidden and not counted; on reconnect, back only if still current |
 | Its Goblin stops                                        | Leaves with a "Goblin stopped" note; never counted again         |
 
-The /Answered/ section sits below the waiting items, with copy like "Sent · waiting for api-refactor to pick it up".
-
 * UX acceptance criteria
 
 Content and counts:
 - [ ] The queue holds exactly the items defined above, from every connected Server, ordered longest wait first.
-- [ ] The tab badge, Home's "need you" badge and the section header show the same number: the needs-you count.
+- [ ] The tab badge, Home's "need you" badge and the Needs you chip and section header show the same number: the needs-you count.
 - [ ] A conversation with several questions is one item; the card shows the latest question and how many earlier ones are unanswered.
 - [ ] A Goblin with several items (for example two distinct blocking conversations and one Host request) has one card per item, three here, and its Home row marker shows the number and kinds ("2 questions · 1 Host request").
 - [ ] The Home row markers of running Goblins add up to the number of items belonging to running Goblins. Items of a Goblin that has stopped leave the queue (Open question 5), so the markers add up to the needs-you count.
 
 Cards:
-- [ ] Every card names the Goblin, the context line and the wait time.
+- [ ] Every card shows the Goblin and context. Show wait time for waiting items, activity time for other open conversations and resolution or decision time for History when known.
 - [ ] Question cards and Host request cards look different, and each kind of Host request has its own icon and name.
 - [ ] A Host command card never offers approve from the list.
 - [ ] Answering from a card works as in the conversation (spec 04): nothing is pre-selected, tapping a suggested answer only picks it, and *Send* on the card sends the picked answer as a reply in the conversation (decided by the Human, 15 Dec; Open question 3). *Send* is disabled until an answer is picked, and a stray tap while scrolling sends nothing.
 - [ ] Suggested answers belong to one question. When the Goblin writes again in that conversation, the card shows the new message and the old answers go away, along with any pick; a *Send* that lands during that change sends nothing and the card says why.
 - [ ] Tapping a card outside its buttons opens the conversation or Host request review.
 
-Chips and Done:
-- [ ] The chips are *Questions*, *Host requests* and *Done*. With none selected, the Inbox shows every waiting item and the /Answered/ section. Selecting a chip filters to it; tapping it again clears the filter.
-- [ ] *Questions* shows blocking conversations, including /Answered/ ones; *Host requests* shows pending Host requests. If they show counts, those count only items in the needs-you count, and together they equal it.
-- [ ] *Done* lists the Human's past answers and Host request decisions, newest first, each with the Goblin, context line, what was asked, what was answered or decided, and when. It has no count and never adds to any badge.
-- [ ] Tapping a *Done* entry opens its conversation, or the Host request review in read-only form.
-- [ ] A *Done* entry is a record of one past answer or decision, separate from the conversation's current card. An answer appears in *Done* once the Server has accepted it, at the same moment its card moves to /Answered/. If the Goblin then writes again and the conversation counts again, its card goes back to waiting, but the earlier answer stays in *Done*. Answering again adds a second entry.
-- [ ] Nothing /Sending/ or /Unconfirmed/ appears in *Done*.
-- [ ] Whether *Done* includes answers and decisions made in other Clients depends on where it is kept (spec 09, architect question 6); it never claims to be complete when it can't be.
-
-Answering:
-- [ ] After the Server accepts the Human's answer, the card stops counting at once and moves to /Answered/, showing that the answer was sent and is waiting for the Goblin.
-- [ ] After a Host request's decision is accepted, its card leaves the queue and the decision appears under *Done*.
+Filters and History:
+- [ ] The chips, counts and section order match the table above. Each conversation appears only once in a filter, even after multiple answers.
+- [ ] A Server-accepted reply removes the conversation from Needs you immediately. Its latest message appears in Open conversations until it is resolved or needs an answer again.
+- [ ] A resolved conversation appears in History even if it has no reply. Opening it shows the intended thread. A decided request opens read-only review.
+- [ ] Decided today opens History. History excludes drafts, outstanding actions and individual answers, contributes nothing to badges and indicates that retention can be incomplete.
+- [ ] During initial mailbox loading, show Updating Inbox and suppress incomplete counts and empty states.
 
 Messages the Human hasn't seen:
 - [ ] If the Goblin writes in a conversation after the Human opened its card or the conversation, and before the Human sends, the new message appears before sending completes, and the app asks whether to send the reply as written, edit it, or discard it.
@@ -177,8 +169,8 @@ Unconfirmed actions:
 - [ ] An /Unconfirmed/ card never offers an action that could apply the same reply or decision twice, and leaves that state only on evidence.
 
 Handled elsewhere:
-- [ ] When an item stops counting because of something done outside the phone (per the removal rule), its card updates or leaves as in Life of an item, and every count drops by one, without any action on the phone.
-- [ ] No sequence of events lowers the count by more than one for one item.
+- [ ] When an item stops counting because of something done outside the phone (per the removal rule), its card updates or leaves as in Life of an item, and the needs-you count drops by one, without any action on the phone.
+- [ ] No sequence of events lowers the needs-you count by more than one for one item.
 - [ ] If the Human is looking at the queue when that happens, the card shows a short note before it leaves ("Already answered", "Already decided", "Withdrawn"), instead of vanishing silently. It says "in another Client" only when the Server gives evidence of that.
 - [ ] If the Human acts on a card that was already handled elsewhere, the app says so and doesn't apply the action a second time.
 - [ ] The Goblin's Home row marker updates at the same moment as the queue.
@@ -186,7 +178,7 @@ Handled elsewhere:
 Coverage and empty states:
 - [ ] With no Server entries, the queue shows the empty state from spec 01.
 - [ ] With entries but none connected, the queue says either that it is still connecting (while any entry is /Connecting/) or "No Servers connected" with a link to Hosts for the reasons (when every entry needs attention, spec 01), and in neither case claims that nothing is waiting.
-- [ ] With no items, the queue says nothing is waiting on the connected Hosts, naming them.
+- [ ] With no matching rows, name the connected Hosts. All and Needs you say nothing is waiting. Conversations says there are no open conversations, Requests says no Host requests are waiting and History says there is no history. Keep the Decided today link even when no requests are pending.
 - [ ] Items of an entry that isn't connected are left out of the queue entirely, with no card or notice. The Hosts pill on Home is the only sign (spec 01, Losing contact; decided by the Human, 15 Dec).
 - [ ] "Connecting" and "No Servers connected" are the whole queue's empty states, shown only when no entry is connected; they are not per-entry notices. The Inbox notice about notifications Android won't show (spec 06) is separate and says nothing about connections.
 
@@ -204,16 +196,16 @@ Covered under "Handled elsewhere" above. Read state is shared across Clients, so
 * Open questions
 
 For the Human (UX):
-1. /Decided 15 Dec: chips Questions · Host requests · Done, with no All. The past list is called Done./
-2. /Decided 15 Dec: (a). After the Human's reply is accepted, the card moves to an Answered section and stops counting, until the Goblin unblocks the conversation or writes again./
+1. /Updated 17 Dec in Inbox hub §3. All, Needs you, Conversations, Requests and History replace the original chips./
+2. /Updated 17 Dec. An accepted answer still stops counting immediately. The conversation moves to Open conversations./
 3. /Decided 15 Dec: as in the conversation. Tapping a suggested answer picks it, then Send on the card sends it./
 4. /Default (designer, 15 Dec), revisit in the task:/ *Wait time.* Since the conversation became blocking (or the Host request was made): how long the Goblin has actually been stuck on the Human, which is what the sort is for.
 
 5. /Default (designer, 15 Dec), revisit in the task:/ *Items outliving their Goblin.* When a Goblin stops, its conversations and Host requests leave the queue with a short "Goblin stopped" note, like other items that leave (spec 09). Nothing can unblock them, so they never count.
-6. /Default (designer, 15 Dec), revisit in the task:/ *Unread conversations that aren't blocking.* Not in the Inbox. They show as unread on the Goblin screen, and the Home row shows that a Goblin has unread messages.
+6. /Updated 17 Dec. Unread nonblocking conversations appear under Open conversations without adding to the badge./
 
 For the architect:
-1. How the app knows a blocking conversation has been answered by the Human but not yet unblocked by the Goblin, for the /Answered/ state and the count.
+1. How the app knows a blocking conversation has been answered by the Human but not yet unblocked by the Goblin, for the Open conversations section and the count.
 2. Whether a withdrawn or expired Host request can be told apart from one decided in another Client, for the note on the card.
 3. Whether a conversation can hold several unanswered questions, and how to count them for the card.
 4. What happens on the Server to a blocking conversation and a pending Host request when their Goblin stops (UX question 5).
@@ -227,27 +219,24 @@ Evidence comes from [[../protocol/schema/upstream-revision][the pin]], [[../prot
 1. Join Host threads and permissions to running sessions by Server entry and exact session ID. Scope navigation and picks to the connected instance. A blocking thread is Answered when the retained last Message is from =host= and its =created_at= is at or after =status_changed_at=. A status-only re-block after that reply returns the thread to waiting. The card invites opening the conversation and never attributes Human text to a Goblin. A same-millisecond tie counts as Answered because the pin has no status-change sequence for a finer comparison. Every other blocking thread counts once. Reading changes =unread= only. Opening a card records the displayed incoming IDs through =messages.read=. When =last_message= is absent from the page tail, count conservatively and suppress choices. The pin cannot prove the sender of a missing Message.
 2. Use =PermissionRecord.approved= for decisions. The open state string supports explicit withdrawal or expiry when supplied. Disappearance alone shows “Request unavailable”. No Client attribution is inferred. The request key includes the immutable approval identity. Only Package and Port with a concrete value, project context and approval identity allow a card decision. Show the full port mapping and send no port override. Commands, Docker, Dev shell refresh, Raid owner and requests lacking context go to review. The pin refuses Raid owner through =permissions.decide=. Port and Host command previews use their generated codecs at the record boundary in sync. A malformed preview leaves the Host connected and the request review-only. The surrounding permission envelope is still required. Full review and the conversation composer remain tasks 05 and 04.
 3. Sort across Hosts by =status_changed_at= for blocking threads (assumed Unix milliseconds like Messages) and =created_at= for permissions (Unix seconds). The ordering assumes synchronized Host clocks. A later question in the same blocking period keeps that period's start. Count structured questions in the retained suffix after the last Human reply. Only the latest Message supplies choices. A changed pick becomes a draft requiring Send as written, Edit or Discard. No choice is preselected.
-4. A stopped session immediately fails the running-session join even when its records remain. The schema supplies no promise of simultaneous request removal and conversation resolution. A missing session also fails this join. After a disconnect, omit the entry without inferring an outcome. The live queue, Home markers and both badges use the same projection. Under a filter, the header says how many need you overall and the chip shows the subset. Infer conversation departure notes only between current mailboxes. A local acceptance suppresses the note only for the matching parent and returned Message ID or the same approval and decision. A new wait has independent notes.
-5. Dispatch through the connection manager and recheck the current instance, session, item and freshness at the serialized write boundary. Store each operation in Room before writing. Use =messages.send= with Host kind, conversation, recipient, fresh UUID and =in_reply_to=. Check the returned identities and text. A decision acknowledgement confirms the decision only. A lost or malformed reply stays Unconfirmed without replay. A matching terminal permission settles the decision risk. A Message with matching text alone cannot confirm an operation key. A retained Human answer can therefore move the conversation to Answered while the local operation remains Unconfirmed. There is no read-only receipt query. An identical retry with the same key can return a retained receipt before routing checks. After eviction it can commit a new send. This version never retries an Unconfirmed operation. Its duplicate guard applies only to its original parent or the accepted Human reply to that parent. An explicit open or resolved thread or a retained later Goblin Message after that parent retires the guard without claiming the operation succeeded. Missing history alone never clears it. The phone prunes operations for explicitly removed entries on saved-list installation and startup. A disconnected entry remains saved. For decisions, only correlated -32602, -32004 and -32009 errors are treated as definite rejection. Capacity error -32010 stays Unconfirmed for decisions and is a definite rejection for a new Message send. Picks live in the screen ViewModel and do not survive process death.
+4. A stopped session immediately fails the running-session join even when its records remain. The schema supplies no promise of simultaneous request removal and conversation resolution. A missing session also fails this join. After a disconnect, omit the entry without inferring an outcome. The live queue, Home markers and both badges use the same projection. Each section header counts the items in that section. Infer conversation departure notes only between current mailboxes. A local acceptance suppresses the note only for the matching parent and returned Message ID or the same approval and decision. A new wait has independent notes.
+5. Dispatch through the connection manager and recheck the current instance, session, item and freshness at the serialized write boundary. Store each operation in Room before writing. Use =messages.send= with Host kind, conversation, recipient, fresh UUID and =in_reply_to=. Check the returned identities and text. A decision acknowledgement confirms the decision only. A lost or malformed reply stays Unconfirmed without replay. A matching terminal permission settles the decision risk. A Message with matching text alone cannot confirm an operation key. A retained Human answer can therefore move the conversation to Open conversations while the local operation remains Unconfirmed. There is no read-only receipt query. An identical retry with the same key can return a retained receipt before routing checks. After eviction it can commit a new send. This version never retries an Unconfirmed operation. Its duplicate guard applies only to its original parent or the accepted Human reply to that parent. An explicit open or resolved thread or a retained later Goblin Message after that parent retires the guard without claiming the operation succeeded. Missing history alone never clears it. The phone prunes operations for explicitly removed entries on saved-list installation and startup. A disconnected entry remains saved. For decisions, only correlated -32602, -32004 and -32009 errors are treated as definite rejection. Capacity error -32010 stays Unconfirmed for decisions and is a definite rejection for a new Message send. Picks live in the screen ViewModel and do not survive process death.
 6. Retain F3's coalesced revision refresh and repage the complete retained Host mailbox after reconnect. =threads.list.after= is a creation cursor and can miss edits to earlier threads. =messages.list.after= cannot report changes to older read markers. Neither provides a gap-free mailbox delta or retention watermark. Compare the last Message ID to the retained tail. Earlier gaps can undercount earlier questions. A scalable incremental reader needs a durable change cursor, deletion records and a reset signal after retention or restart.
 
-Done is a projection of retained records on connected Hosts with running Goblins. A reply pairs with its explicit parent or, absent a parent, the previous unanswered incoming Message. Include replies only to an explicit question or when a retained Message in the pair carries blocking status at send time. Exclude ordinary chat and omit ambiguous pairs. Include evidence from other Clients and exclude local drafts and outstanding operations. Permission records lack a decision time. Use the time this connection first observed the change, show “Time unknown” for pre-existing decisions and put unknown times last. The optional retained =communications.list= audit includes =operation.decided= events, but has retention gaps, open payloads and no approval identity in that event. This version does not import that log. It cannot reconstruct every historical decision or distinguish automatic grants from Human decisions from the approval Boolean alone.
+History uses retained records on connected Hosts with running Goblins. A resolved conversation contributes one row dated by the resolution status change. A decided request contributes one row. Permission records lack a decision time. Use the time this connection first observed the change, show “Time unknown” for pre-existing decisions and put unknown times last. The optional retained =communications.list= audit includes =operation.decided= events, but has retention gaps, open payloads and no approval identity in that event. This version does not import that log. It cannot reconstruct every historical decision or distinguish automatic grants from Human decisions from the approval Boolean alone.
 
 * Manual checklist
 
-- Launch mockDebug on API 36. Compare both badges, Home markers, Inbox and Hosts. Check Questions, Host requests and Done, clearing each filter, at normal and double text size. Check the Host, project and Raid, TalkBack action labels and the command's Review-only path.
+- Launch mockDebug on API 36. Compare both badges, Home markers, Inbox and Hosts. Check all five filters and the Decided today link, at normal and double text size. Check the Host, project and Raid, TalkBack action labels and the command's Review-only path.
 - Open a question and check shared read state. Pick an answer and scroll. Confirm only Send dispatches. On a test Host, write a newer Message from another Client before Send and during a delayed send. Verify the draft, new text and confirmation choices. Inspect the actual parent ID and record any race after the final check. Repeat when the Server gains atomic support.
-- Answer twice with an intervening Goblin question. Verify separate Done rows, one waiting card and no second decrement on unblock. Decide a Package or Port elsewhere, withdraw a request, stop and reuse a Goblin name, then disconnect and reconnect one Host.
+- Answer twice with an intervening Goblin question. Verify a single moving row, no second decrement on unblock and one History row after resolution. Decide a Package or Port elsewhere, withdraw a request, stop and reuse a Goblin name, then disconnect and reconnect one Host.
 - On a test Host, let a Port approval exceed the three-second reply deadline. Check that it stays Unconfirmed until a terminal record arrives and that no second decision is sent.
-- After an accepted answer, unblock and mark the same conversation blocking again without a new Message. Check the count and the Open conversation hint. After an Unconfirmed reply, ask a new question and verify that its choices are available. Check that ordinary chat stays out of Done.
-- Interrupt delivery after dispatch and restart the phone app. Verify no replay, hidden disconnected items, retained Unconfirmed marking until evidence, and no enabled duplicate action. Exercise definite rejection, retained pick, all empty states and Back from Done.
+- After an accepted answer, unblock and mark the same conversation blocking again without a new Message. Check the count and the Open conversation hint. After an Unconfirmed reply, ask a new question and verify that its choices are available. Check that unresolved chat stays out of History.
+- Interrupt delivery after dispatch and restart the phone app. Verify no replay, hidden disconnected items, retained Unconfirmed marking until evidence, and no enabled duplicate action. Exercise definite rejection, retained pick, all empty states and Back from a History detail.
 - For deterministic mock captures run =InboxStatesTest= with instrumentation argument =inboxScreenshots=true=. Collect =cache/inbox-*.png= in the mock application. Test Samsung-specific behavior separately on the target device.
 
 * Non-blocking design follow-ups from rounds 4, 5 and 5b
 
-- Prioritize readability in Done at double text size. Let “You answered” wrap to at least three lines when needed and allow two lines for “Asked”.
-- Consider showing only Unread on question cards to leave more room for the subject. Preserve the distinction between reading and answering.
 - Scale the Unconfirmed clock with text.
 - At double text size, scale the shared connecting ring and align it with the first line of the status.
 - In task 05, show the full Host command in Review even when the Inbox preview ends in an ellipsis.
-- At large text sizes, consider wrapping the filters onto a second row to keep Done visible. If the row scrolls, keep the selected chip in view.

@@ -16,7 +16,7 @@ class BackgroundDisclosureTest {
         compose.onNodeWithText("All hosts").performClick()
         compose.onNodeWithText(disclosure).assertIsDisplayed()
         compose.onNodeWithText("Inbox").performClick()
-        compose.onNodeWithText("Questions ", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Needs you ", substring = true).assertIsDisplayed()
         compose.onNodeWithText(disclosure).assertDoesNotExist()
         compose.onNodeWithText("Notifications may be missing").assertDoesNotExist()
     }

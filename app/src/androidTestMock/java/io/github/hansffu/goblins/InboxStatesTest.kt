@@ -13,6 +13,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.test.platform.app.InstrumentationRegistry
+import io.github.hansffu.goblins.conversation.ThreadPage
 import io.github.hansffu.goblins.domain.*
 import io.github.hansffu.goblins.fake.FakeServer
 import io.github.hansffu.goblins.home.HomeLinks
@@ -40,11 +41,12 @@ class InboxStatesTest {
     private val model = InboxViewModel(manager)
     private val current = mutableStateOf<Overview?>(null)
     private val search = mutableStateOf(false)
+    private var opened: ThreadPage? = null
     private val home = mutableStateOf(false)
 
     @After fun stop() { manager.close(); scope.cancel() }
 
-    private fun mount(double: Boolean = false, initialLabel: String = "Questions 2") {
+    private fun mount(double: Boolean = false, initialLabel: String = "All 5") {
         compose.setContent {
             val live by manager.connections.collectAsState()
             val state = current.value ?: Overview(listOf(entry), live)
@@ -58,7 +60,7 @@ class InboxStatesTest {
                                 when {
                                     search.value -> SearchScreen(state, back, {}, {}, {})
                                     home.value -> HomeScreen(state, HomeLinks({})) {}
-                                    else -> InboxScreen(state, model, InboxLinks({}))
+                                    else -> InboxScreen(state, model, InboxLinks({}, {}, { opened = it }, {}))
                                 }
                             }
                         }
@@ -113,28 +115,44 @@ class InboxStatesTest {
         } finally { db.close() }
     }
 
-    @Test fun pickSendAnsweredAndDone() {
+    @Test fun pickSendOpenAndHistory() {
         mount()
-        tap("Questions 2")
-        compose.onNodeWithText("3 need you overall").assertIsDisplayed()
-        capture("questions")
+        compose.onNodeWithText("All 5").assertIsSelected()
+        compose.onNodeWithText("Needs you 3").assertExists()
+        compose.onNodeWithText("OPEN CONVERSATIONS · 2").assertExists()
+        tap("Needs you 3")
+        compose.onNodeWithText("Release checklist").assertDoesNotExist()
+        compose.onNodeWithText("pandoc").assertExists()
+        tap("Conversations 4")
+        compose.onNodeWithText("WAITING FOR AN ANSWER · 2").assertIsDisplayed()
+        compose.onNodeWithText("pandoc").assertDoesNotExist()
+        capture("conversations")
         compose.onAllNodesWithText("Send")[0].assertIsNotEnabled()
         tap("SQLite in-memory")
         compose.onAllNodesWithText("Send")[0].assertIsEnabled().performClick()
-        await("ANSWERED", 950)
+        await("You: SQLite in-memory")
         compose.onNodeWithText("Already answered").assertDoesNotExist()
-        compose.onNodeWithText("ANSWERED").performScrollTo()
-        capture("answered")
-        tap("Done")
-        await("You answered: SQLite in-memory")
-        capture("done")
-        tap("Done")
-        tap("Host requests 1")
+        compose.onNodeWithText("Needs you 2").assertExists()
+        compose.onNode(hasStateDescription("2 waiting")).assertExists()
+        compose.onNodeWithText("All 5").assertExists()
+        compose.onNodeWithText("Conversations 4").assertIsSelected()
+        compose.onNodeWithText("WAITING FOR AN ANSWER · 1").assertExists()
+        compose.onNodeWithText("OPEN CONVERSATIONS · 3").performScrollTo()
+        compose.onAllNodesWithText("Pool swap + integration tests").assertCountEquals(1)
+        capture("open")
+        compose.onNodeWithText("You: SQLite in-memory").performScrollTo().performClick()
+        Assert.assertEquals(ThreadPage("desk", "i1", "s2", "c1"), opened)
+        compose.onNodeWithText("History").performScrollTo().performClick()
+        await("No history on hansf-desktop")
+        compose.onNodeWithText("Requests 1").performScrollTo().performClick()
         capture("requests")
         compose.onNodeWithContentDescription("Deny Package pandoc for test-runner").performClick()
-        await("Host requests 0", 950)
+        await("Requests 0")
+        compose.onNodeWithText("All 4").assertExists()
         compose.onNodeWithText("Already decided").assertDoesNotExist()
-        tap("Done")
+        await("Decided today · 1")
+        tap("Decided today · 1")
+        compose.onNodeWithText("History").assertIsSelected()
         await("✕ Denied")
         capture("decisions")
     }
@@ -147,9 +165,7 @@ class InboxStatesTest {
         tap("Edit")
         compose.onNode(hasSetTextAction()).performTextReplacement("Migration too")
         compose.onAllNodesWithText("Send")[0].performClick()
-        await("ANSWERED")
-        tap("Done")
-        await("You answered: Migration too")
+        await("You: Migration too")
         Assert.assertEquals(1, fake.sends)
     }
 
@@ -269,8 +285,10 @@ class InboxStatesTest {
         mount()
         val thread = manager.overview().conversations.first()
         manager.markRead("i1", thread)
-        await("Read")
-        compose.onNodeWithText("BLOCKING ON YOU · 3").assertIsDisplayed()
+        compose.waitUntil(5000) { !manager.overview().conversations.first().unread }
+        compose.onNodeWithText("Pool swap + integration tests").assert(
+            !hasContentDescription("Unread"))
+        compose.onNodeWithText("NEEDS YOU · 3").assertIsDisplayed()
         capture("read")
     }
 
@@ -279,15 +297,15 @@ class InboxStatesTest {
         val live = manager.connections.value.getValue(entry.id) as Connection.Live
         val cold = live.copy(mailbox = MailboxFreshness.LOADING, conversations = emptyList(), requests = emptyList())
         current.value = Overview(listOf(entry), mapOf(entry.id to cold))
-        mount(initialLabel = "Questions")
-        compose.onNodeWithText("Host requests").assertExists()
+        mount(initialLabel = "Conversations")
+        compose.onNodeWithText("Requests").assertExists()
         compose.onNodeWithText("Updating Inbox…").assertExists()
-        compose.onNodeWithText("BLOCKING ON YOU", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("NEEDS YOU", substring = true).assertDoesNotExist()
         compose.onNodeWithTag("inbox-badge", useUnmergedTree = true).assertDoesNotExist()
         capture("cold")
         current.value = null
-        await("Questions 2")
-        compose.onNodeWithText("BLOCKING ON YOU · 3").assertExists()
+        await("All 5")
+        compose.onNodeWithText("NEEDS YOU · 3").assertExists()
     }
 
     @Test fun refreshDoesNotInferMissingConversations() {
@@ -297,7 +315,7 @@ class InboxStatesTest {
             current.value = Overview(listOf(entry), mapOf(entry.id to snapshot))
             compose.waitForIdle()
         }
-        val heading = compose.onNodeWithText("BLOCKING ON YOU · 3")
+        val heading = compose.onNodeWithText("NEEDS YOU · 3")
         val option = compose.onNodeWithText("SQLite in-memory")
         option.performScrollTo().performClick()
         val send = compose.onAllNodesWithText("Send")[0]
@@ -315,9 +333,9 @@ class InboxStatesTest {
         }
         val loading = live.copy(mailbox = MailboxFreshness.LOADING, conversations = emptyList())
         show(loading)
-        compose.onNodeWithText("Questions").assertExists()
-        compose.onNodeWithText("Host requests 1").assertExists()
-        compose.onNodeWithText("BLOCKING ON YOU", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Conversations").assertExists()
+        compose.onNodeWithText("Requests 1").assertExists()
+        compose.onNodeWithText("NEEDS YOU", substring = true).assertDoesNotExist()
         capture("loading")
         compose.onNodeWithText("Updating Inbox…").assertExists()
         compose.onNodeWithText("Conversation unavailable").assertDoesNotExist()
@@ -335,7 +353,7 @@ class InboxStatesTest {
         capture("search-empty")
     }
 
-    @Test fun reblockedAndDoneHistory() {
+    @Test fun reblockedAndResolvedHistory() {
         mount()
         val live = manager.connections.value.getValue(entry.id) as Connection.Live
         val first = live.conversations.first()
@@ -353,20 +371,24 @@ class InboxStatesTest {
         compose.onNodeWithText("Yes").assertDoesNotExist()
         compose.onNodeWithText("Open conversation ›").assertExists()
         capture("reblocked")
-        compose.onNodeWithText("Done").performScrollTo().assertIsDisplayed().performClick()
-        await("You answered: Yes")
-        compose.onNodeWithText("You answered: SQLite in-memory").assertExists()
+        compose.onNodeWithText("History").performScrollTo().assertIsDisplayed().performClick()
+        compose.onNodeWithText("You: Yes").assertDoesNotExist()
         compose.onNodeWithText("Time unknown").assertExists()
-        capture("done-twice")
+        current.value = Overview(listOf(entry), mapOf(entry.id to live.copy(
+            requests = listOf(decided), conversations = listOf(changed.copy(status = "resolved")))))
+        await("✓ Resolved")
+        compose.onNodeWithText("You: Yes").assertExists()
+        compose.onNodeWithText("You: SQLite in-memory").assertDoesNotExist()
+        compose.onAllNodesWithText("Pool swap + integration tests").assertCountEquals(1)
         compose.onNodeWithText("✕ Denied").performScrollTo()
-        capture("done-last")
+        capture("history")
     }
 
     @Test fun firstLocalThenRemoteAnswerInSameConversation() {
         mount()
         tap("SQLite in-memory")
         compose.onAllNodesWithText("Send")[0].performClick()
-        await("ANSWERED", 950)
+        await("You: SQLite in-memory")
         fake.askAgain()
         await("Yes")
         val live = manager.connections.value.getValue(entry.id) as Connection.Live
@@ -379,13 +401,13 @@ class InboxStatesTest {
         await("Already answered")
         capture("outside-answer")
         compose.mainClock.advanceTimeBy(3100)
-        await("ANSWERED")
+        await("You: No")
         capture("outside-settled")
     }
 
     @Test fun handledElsewhere() {
         mount()
-        tap("Host requests 1")
+        compose.onNodeWithText("Requests 1").performScrollTo().performClick()
         val live = manager.connections.value.getValue(entry.id) as Connection.Live
         current.value = Overview(listOf(entry), mapOf(entry.id to live.copy(
             requests = live.requests.map { it.copy(state = "withdrawn") })))
