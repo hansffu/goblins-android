@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.hansffu.goblins.domain.Connection
 import io.github.hansffu.goblins.domain.ItemId
+import io.github.hansffu.goblins.protocol.RpcError
 import io.github.hansffu.goblins.sync.*
 import io.github.hansffu.goblins.ui.components.plain
 import java.io.ByteArrayOutputStream
@@ -79,19 +80,20 @@ internal class TerminalSession(
             return
         }
         val next = when (state.value) {
-            TerminalStatus.Live -> TerminalStatus.Background
-            TerminalStatus.Connecting, TerminalStatus.TakingOver, TerminalStatus.Reattaching,
+            TerminalStatus.Live, TerminalStatus.Reattaching -> TerminalStatus.Background
+            TerminalStatus.Connecting, TerminalStatus.TakingOver,
             TerminalStatus.Starting -> TerminalStatus.Cancelled
             else -> return
         }
-        detach()
-        state.value = next
+        release(next)
     }
 
-    fun detach() {
+    fun detach() = release(TerminalStatus.Cancelled)
+
+    private fun release(next: TerminalStatus) {
         commands = null
         attempt?.cancel()
-        state.value = TerminalStatus.Cancelled
+        state.value = next
     }
 
     private fun live() = (manager.connections.value[id.entry] as? Connection.Live)?.takeIf { it.instance == instance }
@@ -127,6 +129,19 @@ internal class TerminalSession(
         attempt = viewModelScope.launch {
             previous?.join()
             ensureActive()
+            if (returning) {
+                // The Host can still be reconnecting when the Activity starts.
+                val host = withTimeoutOrNull(30_000) {
+                    manager.connections.first { map ->
+                        val connection = map[id.entry]
+                        connection !is Connection.Connecting && connection != Connection.Offline
+                    }[id.entry] as? Connection.Live
+                }
+                if (host == null || host.instance != instance) {
+                    state.value = if (host == null) TerminalStatus.Lost else TerminalStatus.Restarted
+                    return@launch
+                }
+            }
             val target = manager.terminal(id, instance)
             if (target == null || expectedConnection != null && target.connectionId != expectedConnection) {
                 state.value = if (live()?.inactive?.any { it.id == id } == true) TerminalStatus.Stopped else TerminalStatus.Lost
@@ -250,7 +265,12 @@ internal class TerminalSession(
                 if (last != size) {
                     // The attach snapshot can precede the RPC status update.
                     manager.connections.first { busy() }
-                    target.resize(size)
+                    try {
+                        target.resize(size)
+                    } catch (_: RpcError) {
+                        // Only a correlated refusal leaves the current grid usable.
+                        return@collect
+                    }
                     events.send(Event.Resize(size))
                     last = size
                 }

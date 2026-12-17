@@ -14,6 +14,84 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class TerminalSessionTest {
+    @Test fun automaticReturnSurvivesAnotherBackgroundDuringReconnect() = runBlocking {
+        val host = FakeServer().apply { seedOverview(true) }
+        val store = ServerStore { listOf(ServerEntry("desk", "home", "dev")) }
+        val reconnect = CompletableDeferred<Unit>()
+        var first = true
+        ConnectionManager(this, store, MemoryActions()) {
+            if (!first) reconnect.await()
+            first = false
+            MockTransport(host)
+        }.use { manager ->
+            withTimeout(10_000) {
+                val id = ItemId("desk", "s1")
+                val live = manager.connections.first { it["desk"] is Connection.Live }["desk"] as Connection.Live
+                val vm = TerminalSession(manager, id, live.instance, false, live.connectionId)
+                try {
+                    withContext(Dispatchers.Main) { vm.size(60, 30) }
+                    vm.status.first { it == TerminalStatus.Live }
+                    vm.frame.first { !it?.cells.isNullOrEmpty() }
+                    suspend fun attached(value: Boolean) = manager.connections.first { map ->
+                        (map["desk"] as? Connection.Live)?.goblins?.single { it.id == id }?.terminalAttached == value
+                    }
+                    attached(true)
+                    withContext(Dispatchers.Main) { vm.foreground(false) }
+                    attached(false)
+                    val frame = vm.frame.value
+                    manager.reconnect("desk")
+                    assertTrue(manager.connections.value["desk"] is Connection.Connecting)
+                    withContext(Dispatchers.Main) {
+                        vm.foreground(true)
+                        assertEquals(TerminalStatus.Reattaching, vm.status.value)
+                        vm.foreground(false)
+                        assertEquals(TerminalStatus.Background, vm.status.value)
+                        assertSame(frame, vm.frame.value)
+                        vm.foreground(true)
+                        assertEquals(TerminalStatus.Reattaching, vm.status.value)
+                    }
+                    reconnect.complete(Unit)
+                    vm.status.first { it == TerminalStatus.Live }
+                    attached(true)
+                    assertNotEquals(live.connectionId, vm.connectionId)
+                } finally {
+                    vm.viewModelScope.cancel()
+                }
+            }
+        }
+    }
+
+    @Test fun refusedResizeKeepsTheGridLiveAndAllowsTheNextResize() = runBlocking {
+        val host = FakeServer().apply { seedOverview(true); refuseResize = true }
+        val store = ServerStore { listOf(ServerEntry("desk", "home", "dev")) }
+        ConnectionManager(this, store, MemoryActions()) { MockTransport(host) }.use { manager ->
+            withTimeout(10_000) {
+                val live = manager.connections.first { it["desk"] is Connection.Live }["desk"] as Connection.Live
+                val vm = TerminalSession(manager, ItemId("desk", "s1"), live.instance, false, live.connectionId)
+                try {
+                    withContext(Dispatchers.Main) { vm.size(60, 30) }
+                    vm.status.first { it == TerminalStatus.Live }
+                    withContext(Dispatchers.Main) { vm.size(80, 40) }
+                    while (host.refusedResizes == 0) delay(10)
+                    withContext(Dispatchers.Main) { vm.text("still-live") }
+                    val frame = vm.frame.first { it?.cells?.joinToString("") { cell -> cell.text }?.contains("still-live") == true }
+                    assertEquals(60, frame?.cols)
+                    assertEquals(30, frame?.rows)
+                    assertEquals(TerminalStatus.Live, vm.status.value)
+                    host.refuseResize = false
+                    withContext(Dispatchers.Main) { vm.size(72, 32) }
+                    vm.frame.first { it?.cols == 72 && it.rows == 32 }
+                    assertEquals(TerminalStatus.Live, vm.status.value)
+                    manager.reconnect("desk")
+                    vm.status.first { it == TerminalStatus.Lost }
+                    assertEquals(1, host.refusedResizes)
+                } finally {
+                    vm.viewModelScope.cancel()
+                }
+            }
+        }
+    }
+
     @Test fun confirmedTakeoverReleasesImmediatelyAndReturnsOnlyWhenFree() = runBlocking {
         val host = FakeServer().apply { seedOverview(true); setTerminalAttached("s1", true) }
         val store = ServerStore { listOf(ServerEntry("desk", "home", "dev")) }

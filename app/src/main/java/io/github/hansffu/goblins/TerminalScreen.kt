@@ -19,8 +19,9 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.platform.LocalConfiguration
@@ -163,18 +164,25 @@ internal fun TerminalScreen(name: String, host: String, activity: String, exitCo
         }
         Row(Modifier.fillMaxWidth().padding(top = 8.dp).height(44.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+            val modifiers = rememberScrollState()
+            Row(Modifier.weight(1f).drawWithContent {
+                drawContent()
+                if (modifiers.canScrollForward) {
+                    drawRect(Brush.horizontalGradient(listOf(Color.Transparent, palette.background),
+                        startX = this.size.width - 24.dp.toPx(), endX = this.size.width))
+                }
+            }.horizontalScroll(modifiers),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 TerminalButton("Esc", live, 46.dp) { grid.key("Escape") }
                 TerminalButton("Tab", live, 46.dp) { grid.key("Tab") }
                 TerminalButton("⇧Tab", live, 54.dp) { grid.key("ShiftTab") }
                 TerminalButton("Ctrl", live, 48.dp, control) { control = !control }
             }
-            TerminalButton("↑", live, 40.dp) { grid.key("Up") }
-            TerminalButton("↓", live, 40.dp) { grid.key("Down") }
-            TerminalButton("←", live, 40.dp) { grid.key("Left") }
-            TerminalButton("→", live, 40.dp) { grid.key("Right") }
-            TerminalButton("↵", live, 52.dp, true) { grid.key("Enter") }
+            TerminalButton("Up", live, 40.dp) { grid.key("Up") }
+            TerminalButton("Down", live, 40.dp) { grid.key("Down") }
+            TerminalButton("Left", live, 40.dp) { grid.key("Left") }
+            TerminalButton("Right", live, 40.dp) { grid.key("Right") }
+            TerminalButton("Enter", live, 52.dp, true) { grid.key("Enter") }
         }
         if (!keyboard) {
             Spacer(Modifier.height(10.dp))
@@ -211,19 +219,33 @@ internal fun TerminalScreen(name: String, host: String, activity: String, exitCo
     }
     if (showSize) AlertDialog(onDismissRequest = { showSize = false },
         title = { Text("Font size · $sp sp") },
-        text = { Slider(sp.toFloat(), { size = it }, valueRange = 9f..16f, steps = 6) },
+        text = {
+            Slider(sp.toFloat(), { size = it }, valueRange = 9f..16f, steps = 6,
+                colors = SliderDefaults.colors(inactiveTrackColor = line, inactiveTickColor = muted))
+        },
         confirmButton = { TextButton({ showSize = false }) { Text("Done") } })
 }
 
 @Composable
 private fun TerminalButton(label: String, live: Boolean, width: Dp, selected: Boolean = false, action: () -> Unit) {
     Surface(onClick = action, enabled = live, shape = RoundedCornerShape(10.dp),
-        modifier = Modifier.width(width).fillMaxHeight().alpha(if (live) 1f else .38f)
-            .semantics { if (label == "↵") contentDescription = "Enter" },
+        modifier = Modifier.width(width).fillMaxHeight().alpha(if (live) 1f else .38f),
         border = BorderStroke(1.dp, line), color = if (selected) greenTint else panel,
         contentColor = if (selected) lime else palette.onSurface) {
         Box(contentAlignment = Alignment.Center) {
-            Text(label, maxLines = 1, fontFamily = FontFamily.Monospace, fontSize = if (label.length == 1) 18.sp else 13.sp)
+            when (label) {
+                "Enter" -> Icon(painterResource(R.drawable.terminal_return), label, Modifier.size(20.dp))
+                "Up", "Down", "Left", "Right" -> {
+                    val rotation = when (label) {
+                        "Down" -> 180f
+                        "Left" -> -90f
+                        "Right" -> 90f
+                        else -> 0f
+                    }
+                    Icon(painterResource(R.drawable.terminal_arrow), label, Modifier.size(18.dp).rotate(rotation))
+                }
+                else -> Text(label, maxLines = 1, fontFamily = FontFamily.Monospace, fontSize = 13.sp)
+            }
         }
     }
 }

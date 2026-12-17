@@ -55,6 +55,9 @@ class FakeServer(private val clock: () -> ULong = { 1uL }) {
     @Volatile var delayNext: String? = null
     @Volatile var holdStopping = false
     @Volatile var refuseStop = false
+    @Volatile var refuseResize = false
+    @Volatile var refusedResizes = 0
+        private set
     @Volatile var holdSendNotification = false
 
     @Synchronized fun releaseSendNotification() {
@@ -689,6 +692,10 @@ class FakeServer(private val clock: () -> ULong = { 1uL }) {
                 }
                 "sessions.resize" -> {
                     val change = Codecs.SessionResizeParamsCodec.read(params)
+                    if (refuseResize) {
+                        refusedResizes++
+                        return reject(-32009)
+                    }
                     if (overview?.sessions?.none { it.id == change.session && it.terminalAttached } != false)
                         return reject(-32009)
                     Codecs.ServerStopResultCodec.write(ServerStopResult(true))
