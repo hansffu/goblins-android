@@ -3,10 +3,77 @@ package io.github.hansffu.goblins
 import io.github.hansffu.goblins.domain.*
 import io.github.hansffu.goblins.fake.FakeServer
 import io.github.hansffu.goblins.sync.ConnectionManager
+import java.time.Instant
+import java.time.ZoneId
 import kotlin.test.*
 import kotlinx.coroutines.test.*
 
 class InboxTest {
+    @Test fun inboxSectionsKeepMatchingIdsOnDifferentHostsSeparate() {
+        fun host(entry: String, offset: Long): Connection.Live {
+            fun id(remote: String) = ItemId(entry, remote)
+            val goblin = Goblin(id("g"), "dev", "", null, null, null, null, false)
+            val waiting = Conversation(id("c"), goblin.id, "blocking", emptyList(), "", changedAt = 10 + offset)
+            val message = Message(id("m"), "Update", false, createdAt = 100 - offset)
+            val chat = Conversation(id("chat"), goblin.id, "open", listOf(message), "", changedAt = offset)
+            val request = HostRequest(id("p"), goblin.id, "pending", RequestKind.PORT, createdAt = 15 + offset)
+            return Connection.Live("instance-$entry", listOf(goblin), listOf(request), listOf(waiting, chat),
+                MailboxFreshness.CURRENT)
+        }
+        val entries = listOf("a", "b", "offline").map { ServerEntry(it, it, "dev") }
+        val a = host("a", 10)
+        val b = host("b", 0)
+        fun overview(first: Connection.Live) = Overview(entries,
+            mapOf("a" to first, "b" to b, "offline" to Connection.Offline))
+        val state = overview(a)
+        val inbox = state.inbox
+        assertSame(state.waiting, inbox.needsYou)
+        assertEquals(listOf(ItemId("b", "c"), ItemId("b", "p"), ItemId("a", "c"), ItemId("a", "p")),
+            inbox.needsYou.map { it.id })
+        assertEquals(listOf("b", "a"), inbox.requests.map { it.id.entry })
+        assertEquals(listOf("b", "a"), inbox.waitingForAnswer.map { it.id.entry })
+        assertEquals(listOf(ItemId("b", "chat"), ItemId("a", "chat")), inbox.openConversations.map { it.id })
+        assertEquals(6, inbox.allCount)
+        assertEquals(4, inbox.conversationCount)
+
+        val reply = Message(ItemId("a", "reply"), "Yes", true, createdAt = 120)
+        val answered = a.conversations.first().copy(messages = listOf(reply))
+        fun withThread(thread: Conversation) = overview(a.copy(conversations = listOf(thread, a.conversations.last())))
+        val updated = withThread(answered)
+        val open = updated.inbox
+        assertEquals(ItemId("b", "c"), open.waitingForAnswer.single().id)
+        assertEquals(3, open.needsYou.size)
+        assertEquals(listOf(answered.id, ItemId("b", "chat"), ItemId("a", "chat")), open.openConversations.map { it.id })
+        assertEquals("instance-a", updated.connected.single { it.entry.id == open.openConversations.first().id.entry }.live?.instance)
+        assertEquals(6, open.allCount)
+        assertEquals(4, open.conversationCount)
+        assertTrue(open.history.isEmpty())
+
+        val resolved = withThread(answered.copy(status = "resolved", changedAt = 150)).inbox
+        assertEquals(5, resolved.allCount)
+        assertEquals(3, resolved.conversationCount)
+        assertEquals(answered.id, resolved.history.single().id)
+        assertFalse(resolved.openConversations.any { it.id == answered.id })
+    }
+
+    @Test fun historyUsesResolutionAndDecisionTimesAcrossLocalMidnight() {
+        val zone = ZoneId.of("America/Los_Angeles")
+        val midnight = Instant.parse("2026-12-17T08:00:00Z").toEpochMilli()
+        val goblin = Goblin(ItemId("a", "g"), "dev", "", null, null, null, null, false)
+        val resolved = Conversation(ItemId("a", "c"), goblin.id, "resolved", emptyList(), "", changedAt = midnight + 1)
+        fun decision(id: String, at: Long?, approved: Boolean) = HostRequest(ItemId("a", id), goblin.id,
+            "decided", RequestKind.PACKAGE, approved = approved, decidedAt = at)
+        val requests = listOf(decision("unknown", null, true), decision("before", midnight - 1, true),
+            decision("at", midnight, false), decision("after", midnight + 2, true))
+        val host = Connection.Live("instance", listOf(goblin), requests, listOf(resolved), MailboxFreshness.CURRENT)
+        val inbox = Overview(listOf(ServerEntry("a", "desktop", "dev")), mapOf("a" to host)).inbox
+        assertEquals(listOf("after", "c", "at", "before", "unknown"), inbox.history.map { it.id.remote })
+        assertEquals(1, inbox.decidedToday(midnight - 1, zone))
+        assertEquals(2, inbox.decidedToday(midnight + 3, zone))
+        assertEquals(0, inbox.allCount)
+        assertTrue(inbox.requests.isEmpty())
+    }
+
     private var now = 2_000_000uL
     private val fake = FakeServer { now }.apply { seedOverview(true) }
     private val store = MemoryActions()
