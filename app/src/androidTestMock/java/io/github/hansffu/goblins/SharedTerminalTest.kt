@@ -14,8 +14,8 @@ class SharedTerminalTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
 
     private fun text(label: String) = compose.onNodeWithText(label)
-    private fun waitFor(label: String) {
-        compose.waitUntil(10_000) { compose.onAllNodesWithText(label).fetchSemanticsNodes().isNotEmpty() }
+    private fun waitFor(label: String, step: String = label) {
+        compose.waitUntil(step, 10_000) { compose.onAllNodesWithText(label).fetchSemanticsNodes().isNotEmpty() }
         compose.waitForIdle()
     }
     private fun back() = compose.onNodeWithContentDescription("Back").performClick()
@@ -73,17 +73,19 @@ class SharedTerminalTest {
             text("Create").assertIsNotEnabled()
             compose.onNode(hasSetTextAction()).performTextClearance()
             text("Create").performClick()
-            waitFor("Live")
-            assertEquals(creates + 1, server.sharedCreates)
-            val shell = server.shared("s2").single { it.attached }
+            compose.waitUntil("Create accepted once", 5000) { server.sharedCreates == creates + 1 }
+            val shell = server.shared("s2").single { it.id != first.id && it.id != second.id }
             created = shell.id
             assertNull(shell.name)
-            text("api-refactor · ${shell.id} · by you").assertExists()
+            waitFor("api-refactor · ${shell.id} · by you")
+            waitFor("Live", "New shell attached")
+            assertEquals(creates + 1, server.sharedCreates)
+            assertEquals(shell.id, server.shared("s2").single { it.attached }.id)
             more()
             text("Detach").performClick()
             waitFor("TERMINALS · 3")
             text("Terminal").performScrollTo().performClick()
-            waitFor("Live")
+            waitFor("Live", "Main attached after Detach")
             more()
             text("Close terminal…").assertDoesNotExist()
             text("Detach").performClick()

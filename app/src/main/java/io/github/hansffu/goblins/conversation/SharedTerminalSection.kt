@@ -112,21 +112,26 @@ internal fun SharedTerminalSection(g: Goblin, route: Profile, connection: Long, 
         dialog = false
         creating = true
         problem = null
-        scope.launch {
-            try {
+        // The RPC completes on IO. Navigation must update the entry lifecycle
+        // on Android main, including when Compose uses a test dispatcher.
+        scope.launch(Dispatchers.Main.immediate) {
+            val created = try {
                 val api = model.terminals(route, connection) ?: return@launch
-                val created = api.create(name)
-                open(created, false)
+                api.create(name)
             } catch (failure: RpcError) {
                 problem = if (failure.code == -32010) "Terminal limit reached. Close one first."
                     else "Could not create terminal."
+                return@launch
             } catch (_: Exception) {
                 ensureActive()
                 // An unconfirmed create may have succeeded. Require a new subscription.
                 model.refreshTerminals(route, connection)
+                return@launch
             } finally {
                 creating = false
             }
+            // A navigation failure cannot change the confirmed create outcome.
+            open(created, false)
         }
     }
 }
