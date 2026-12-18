@@ -58,7 +58,7 @@ internal fun TerminalScreen(name: String, host: String, activity: String, exitCo
     var showSize by remember { mutableStateOf(false) }
     var control by remember(session, live) { mutableStateOf(false) }
     var pending by remember(session, live) { mutableStateOf<String?>(null) }
-    // The shell already accounts for system bars and IME. Measure inside the grid padding.
+    // Measure inside the grid padding after the shell consumes the IME and cutout.
     var bounds by remember(grid) { mutableStateOf(IntSize.Zero) }
     val cols = (bounds.width / font.width).toInt()
     val rows = (bounds.height / font.height).toInt()
@@ -130,7 +130,9 @@ internal fun TerminalScreen(name: String, host: String, activity: String, exitCo
     val takeover = status == TerminalStatus.TakingOver
     val returning = status == TerminalStatus.Reattaching || status == TerminalStatus.Background
     val connecting = takeover || returning || status == TerminalStatus.Connecting || status == TerminalStatus.Starting
-    Column(Modifier.fillMaxSize().padding(horizontal = if (fullScreen) 0.dp else 8.dp)) {
+    // Transient bars can linger after IME dismissal. Let them overlay the immersive grid.
+    val chrome = if (fullScreen) Modifier else Modifier.systemBarsPadding().padding(horizontal = 8.dp)
+    Column(Modifier.fillMaxSize().then(chrome)) {
         if (!fullScreen) Row(Modifier.fillMaxWidth().height(64.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
             Column(Modifier.weight(1f)) {

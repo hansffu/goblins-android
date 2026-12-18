@@ -35,7 +35,14 @@ internal fun AppNavHost(state: Overview, store: HostsStore, delivery: Intent?, c
     val raids = viewModel { RaidViewModel(store.manager) }
     val nav = rememberNavController()
     val top by nav.currentBackStackEntryAsState()
-    val showTabs = top?.destination?.hasRoute<TerminalPage>() != true && !WindowInsets.isImeVisible
+    val terminal = top?.destination?.hasRoute<TerminalPage>() == true
+    val showTabs = !terminal && !WindowInsets.isImeVisible
+    // Terminal reserves system bars only when its own controls are visible.
+    val insets = when {
+        terminal -> WindowInsets.displayCutout.union(WindowInsets.ime)
+        showTabs -> WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
+        else -> WindowInsets.safeDrawing
+    }
     val focus = LocalFocusManager.current
     fun reset(tab: TabRoot) {
         focus.clearFocus()
@@ -44,9 +51,8 @@ internal fun AppNavHost(state: Overview, store: HostsStore, delivery: Intent?, c
     }
     MaterialTheme(colorScheme = palette) {
         Surface(Modifier.fillMaxSize(), color = palette.background) {
-            Column(Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(
-                WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
-                Box(Modifier.weight(1f).then(if (showTabs) Modifier else Modifier.safeDrawingPadding())) {
+            Column(Modifier.windowInsetsPadding(insets)) {
+                Box(Modifier.weight(1f)) {
                     TabGraph(nav, state, store, queue, chat, raids, ::reset)
                 }
                 if (showTabs) {
