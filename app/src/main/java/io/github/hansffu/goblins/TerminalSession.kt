@@ -16,6 +16,8 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.*
 
+internal const val MIN_TERMINAL_ROWS = 12
+
 internal enum class TerminalStatus {
     Connecting, TakingOver, Reattaching, Starting, Live, Background, Detached, Checking,
     Busy, Taken, TakenWhileAway, Cancelled, Stopped, Lost, Restarted, Unsupported, Failed
@@ -59,7 +61,9 @@ internal class TerminalSession(
     }
 
     fun size(cols: Int, rows: Int) {
-        dimensions.value = GridSize(cols.coerceIn(1, 1000), rows.coerceIn(1, 1000))
+        // Pan the existing grid in a short viewport. A fresh attach still needs a size.
+        if (rows < MIN_TERMINAL_ROWS && dimensions.value != null) return
+        dimensions.value = GridSize(cols.coerceIn(1, 1000), rows.coerceIn(MIN_TERMINAL_ROWS, 1000))
         if (attempt == null && state.value in listOf(TerminalStatus.Connecting, TerminalStatus.TakingOver))
             connect(state.value, initialConnection)
     }

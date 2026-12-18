@@ -1,7 +1,13 @@
 package io.github.hansffu.goblins
 
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.*
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.lifecycle.viewModelScope
 import io.github.hansffu.goblins.domain.*
@@ -14,6 +20,61 @@ import org.junit.*
 
 class TerminalScrollTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+
+    @Test fun gridResizesOnlyAfterSettlingAndPansBelowTwelveRows() {
+        val host = FakeServer().apply { seedOverview(true) }
+        val store = ServerStore { listOf(ServerEntry("desk", "home", "dev")) }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val manager = ConnectionManager(scope, store, MemoryActions()) { MockTransport(host) }
+        compose.waitUntil(5000) { manager.connections.value["desk"] is Connection.Live }
+        val live = manager.connections.value["desk"] as Connection.Live
+        val vm = TerminalSession(manager, ItemId("desk", "s1"), live.instance, false, live.connectionId)
+        try {
+            // Vary only the available height, independent of the installed keyboard.
+            val bottom = mutableStateOf(0.dp)
+            compose.setContent {
+                Box(Modifier.padding(bottom = bottom.value)) {
+                    TerminalScreen("test", "desk", "working", null, vm) {}
+                }
+            }
+            compose.waitUntil(5000) { vm.frame.value != null }
+            val initial = vm.frame.value!!
+            val line = with(compose.density) { TerminalFont(11.sp.toPx()).height.toDp() }
+            fun fit(rows: Int) {
+                compose.runOnIdle { bottom.value = line * (initial.rows - rows) }
+                compose.waitForIdle()
+            }
+            fit(12)
+            fit(initial.rows)
+            compose.mainClock.advanceTimeBy(500)
+            Assert.assertEquals(0, host.resizeRequests)
+
+            fit(11)
+            compose.mainClock.advanceTimeBy(500)
+            val hint = compose.onNodeWithText("Too short to resize", substring = true)
+            hint.assertIsDisplayed()
+            Assert.assertEquals(0, host.resizeRequests)
+            val top = hint.fetchSemanticsNode().boundsInRoot.bottom
+            compose.onRoot().performTouchInput { swipeDown(top + 5f, top + with(compose.density) { (line * 5).toPx() }) }
+            hint.assertDoesNotExist()
+
+            fit(12)
+            compose.waitUntil(5000) { vm.frame.value?.rows == 12 }
+            compose.onNodeWithText("${initial.cols} × 12").assertIsDisplayed()
+            Assert.assertEquals(1, host.resizeRequests)
+            compose.mainClock.advanceTimeBy(1600)
+            compose.onNodeWithText("${initial.cols} × 12").assertDoesNotExist()
+
+            fit(initial.rows)
+            compose.waitUntil(5000) { vm.frame.value?.rows == initial.rows }
+            Assert.assertEquals(initial.cols, vm.frame.value?.cols)
+            Assert.assertEquals(2, host.resizeRequests)
+        } finally {
+            vm.viewModelScope.cancel()
+            manager.close()
+            scope.cancel()
+        }
+    }
 
     @Test fun swipesReachFullscreenProgramAndReturnToLocalHistory() {
         val host = FakeServer().apply { seedOverview(true) }

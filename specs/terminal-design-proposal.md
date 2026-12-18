@@ -60,14 +60,17 @@ grid with a fixed palette and a 1 dp outline.
 | Keyboard closed | Keyboard open |
 | --- | --- |
 | Top bar | Top bar |
-| Terminal grid with scrollback | Bottom of the same grid, with “Drag down for the top rows” |
+| Terminal grid with scrollback | Grid resized to fit above the key row |
 | Esc · Tab · ⇧Tab · Ctrl · ↑ ↓ ← → · Enter | Same key row above the keyboard |
 | Keyboard and Paste | System keyboard |
 
 Tap **Keyboard** or the grid to type. Back hides the keyboard first.
-Opening or closing it keeps the remote dimensions unchanged. Drag to
-see hidden rows. A prompt can be answered with arrows and Enter while
-the keyboard stays closed.
+Opening or closing it resizes the remote rows to fit the measured grid,
+keeping columns stable. Below 12 fitting rows keep the current size and
+show “Too short to resize · drag down for the top rows”. After a resize,
+show columns × rows at top right for 1.5 seconds. See the
+[keyboard sizing decision](terminal-space-proposal.md#2-keyboard-open-resize-the-terminal).
+Arrows and Enter also work with the keyboard closed.
 
 Only **Live** accepts input. Drop input outside that state and never
 replay it. Confirm multiline paste with “Paste N lines?” and honor
@@ -139,7 +142,7 @@ names are labels only.
   alternate screen, pan hidden rows first, then forward wheel events at
   the touched cell if the program requests mouse tracking. Keep taps local.
   Include PgUp and PgDn on the scrolling key strip.
-- Start at 11 sp with a 9–16 sp range. For rotation or font changes,
+- Start at 11 sp with a 9–16 sp range. For keyboard, rotation or font changes,
   debounce 300 ms and allow one `sessions.resize` at a time after restore.
   Resize locally on acceptance. Cancel queued resizes on release.
 - A stalled connection may delay remote release. An onAttach Goblin
@@ -153,9 +156,11 @@ names are labels only.
    client stays connected. Confirm once and verify automatic attachment.
 3. Cancel while detaching, then let the Terminal become free. The phone
    stays off it. A competing attach during a new explicit open prompts again.
-4. Answer a menu with Down and Enter. Open the keyboard, pan hidden rows
-   and press Back. Verify keyboard changes send no resize. Rotate and
-   verify a single resize after the layout settles.
+4. Answer a menu with Down and Enter. Open the keyboard and verify the
+   prompt fits above the keys. Press Back. Expect one resize each way with
+   unchanged columns and none for a quick toggle. Below 12 fitting rows,
+   check the hint and pan to the top without resizing. Rotate and verify
+   a single resize after the layout settles when at least 12 rows fit.
 5. Leave the screen. Verify another client can attach, the Goblin still
    runs and no release message appears.
 6. Background the app briefly. Verify immediate release and automatic

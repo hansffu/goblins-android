@@ -2,7 +2,6 @@ package io.github.hansffu.goblins
 
 import android.content.ClipData
 import android.content.ClipboardManager
-import android.view.WindowManager
 import android.view.inputmethod.InputMethodManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
@@ -24,7 +23,8 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
@@ -56,29 +56,36 @@ internal fun TerminalScreen(name: String, host: String, activity: String, exitCo
     var showSize by remember { mutableStateOf(false) }
     var control by remember(session, live) { mutableStateOf(false) }
     var pending by remember(session, live) { mutableStateOf<String?>(null) }
-    var hint by remember(keyboard, live) { mutableStateOf(keyboard && live) }
+    // The shell already accounts for system bars and IME. Measure inside the grid padding.
+    var bounds by remember(grid) { mutableStateOf(IntSize.Zero) }
+    val cols = (bounds.width / font.width).toInt()
+    val rows = (bounds.height / font.height).toInt()
+    LaunchedEffect(session, cols, rows) {
+        if (cols == 0 || rows == 0) return@LaunchedEffect
+        if (session.frame.value != null) delay(300)
+        session.size(cols, rows)
+    }
+
+    val tooShort = rows in 1 until MIN_TERMINAL_ROWS
+    var panned by remember(grid, tooShort) { mutableStateOf(false) }
+    var hint by remember(tooShort, live) { mutableStateOf(tooShort && live) }
     LaunchedEffect(hint) {
         if (hint) {
             delay(2500)
             hint = false
         }
     }
-    var panned by remember(grid) { mutableStateOf(false) }
-
-    // AppNavHost consumes safeDrawing, including the IME. Size against the closed window.
-    val metrics = remember(context, LocalConfiguration.current) {
-        context.getSystemService(WindowManager::class.java)!!.currentWindowMetrics
-    }
-    val insets = metrics.windowInsets.getInsets(
-        android.view.WindowInsets.Type.systemBars() or android.view.WindowInsets.Type.displayCutout()
-    )
-    val width = metrics.bounds.width() - insets.left - insets.right
-    val height = metrics.bounds.height() - insets.top - insets.bottom
-    val cols = ((width - with(density) { 34.dp.toPx() }) / font.width).toInt().coerceAtLeast(1)
-    val rows = ((height - with(density) { 206.dp.toPx() }) / font.height).toInt().coerceAtLeast(1)
-    LaunchedEffect(session, cols, rows) {
-        if (session.frame.value != null) delay(300)
-        session.size(cols, rows)
+    // Only the accepted frame changes dimensions. A refused resize leaves it untouched.
+    val dimensions = frame?.let { "${it.cols} × ${it.rows}" }
+    var previous by remember(session) { mutableStateOf(dimensions) }
+    var resized by remember(session) { mutableStateOf(false) }
+    LaunchedEffect(session, dimensions) {
+        resized = previous != null && dimensions != null && previous != dimensions
+        previous = dimensions
+        if (resized) {
+            delay(1500)
+            resized = false
+        }
     }
     BackHandler {
         if (keyboard) context.getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(grid.windowToken, 0)
@@ -132,7 +139,7 @@ internal fun TerminalScreen(name: String, host: String, activity: String, exitCo
         val shape = RoundedCornerShape(10.dp)
         Box(Modifier.fillMaxWidth().weight(1f).clip(shape).background(Color(0xff080b09))
             .border(1.dp, line, shape).padding(9.dp)) {
-            AndroidView(factory = { grid }, modifier = Modifier.fillMaxSize()
+            AndroidView(factory = { grid }, modifier = Modifier.fillMaxSize().onSizeChanged { bounds = it }
                 .alpha(if (status == TerminalStatus.Lost || returning) .4f else 1f)) {
                 it.confirmPaste = { value -> pending = value }
                 it.control = control
@@ -143,7 +150,12 @@ internal fun TerminalScreen(name: String, host: String, activity: String, exitCo
             }
             if (hint && !panned && frame?.atBottom == true) {
                 Surface(Modifier.align(Alignment.TopCenter).padding(4.dp), shape = CircleShape, color = raised) {
-                    Text("↓  Drag down for the top rows", Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                    Text("↓  Too short to resize · drag down for the top rows", Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        style = MaterialTheme.typography.labelMedium)
+                }
+            } else if (live && resized && dimensions != null) {
+                Surface(Modifier.align(Alignment.TopEnd), shape = CircleShape, color = raised) {
+                    Text(dimensions, Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                         style = MaterialTheme.typography.labelMedium)
                 }
             }

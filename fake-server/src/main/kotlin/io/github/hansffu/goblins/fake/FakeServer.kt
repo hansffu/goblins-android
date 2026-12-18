@@ -56,6 +56,8 @@ class FakeServer(private val clock: () -> ULong = { 1uL }) {
     @Volatile var holdStopping = false
     @Volatile var refuseStop = false
     @Volatile var refuseResize = false
+    @Volatile var resizeRequests = 0
+        private set
     @Volatile var refusedResizes = 0
         private set
     @Volatile var holdSendNotification = false
@@ -704,6 +706,7 @@ class FakeServer(private val clock: () -> ULong = { 1uL }) {
                     Codecs.ServerStopResultCodec.write(ServerStopResult(true))
                 }
                 "sessions.resize" -> {
+                    resizeRequests++
                     val change = Codecs.SessionResizeParamsCodec.read(params)
                     if (refuseResize) {
                         refusedResizes++

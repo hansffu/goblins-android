@@ -117,6 +117,34 @@ class TerminalSessionTest {
         }
     }
 
+    @Test fun restoreWaitsForThePendingResizeReply() = runBlocking {
+        val host = FakeServer().apply { seedOverview(true) }
+        val store = ServerStore { listOf(ServerEntry("desk", "home", "dev")) }
+        ConnectionManager(this, store, MemoryActions()) { MockTransport(host) }.use { manager ->
+            withTimeout(10_000) {
+                val live = manager.connections.first { it["desk"] is Connection.Live }["desk"] as Connection.Live
+                val vm = TerminalSession(manager, ItemId("desk", "s1"), live.instance, false, live.connectionId)
+                try {
+                    withContext(Dispatchers.Main) { vm.size(60, 30) }
+                    vm.status.first { it == TerminalStatus.Live }
+                    host.delayNext = "sessions.resize"
+                    withContext(Dispatchers.Main) { vm.size(60, 12) }
+                    while (host.delayNext != null) delay(10)
+                    withContext(Dispatchers.Main) { vm.size(60, 30) }
+                    delay(200)
+                    assertEquals(1, host.resizeRequests)
+                    assertEquals(30, vm.frame.value?.rows)
+                    host.releaseReply()
+                    while (host.resizeRequests < 2) delay(10)
+                    vm.frame.first { it?.rows == 30 }
+                    assertEquals(2, host.resizeRequests)
+                } finally {
+                    vm.viewModelScope.cancel()
+                }
+            }
+        }
+    }
+
     @Test fun refusedResizeKeepsTheGridLiveAndAllowsTheNextResize() = runBlocking {
         val host = FakeServer().apply { seedOverview(true); refuseResize = true }
         val store = ServerStore { listOf(ServerEntry("desk", "home", "dev")) }
