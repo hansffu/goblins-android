@@ -88,4 +88,82 @@ class TerminalTest {
             assertEquals(1, opens)
         }
     }
+
+    @Test fun sharedCommandAndOptionalName() {
+        assertEquals("goblins terminal attach abc-s1 t2 --snapshot --size 32x61",
+            terminalCommand("abc-s1", "abc", GridSize(61, 32), "t2"))
+        for (invalid in listOf("", "server", "t1;echo", "--help", "t1 t2"))
+            assertFails { terminalCommand("abc-s1", "abc", GridSize(61, 32), invalid) }
+        assertFails { terminalCommand("abc-s1", "abc", GridSize(501, 32), "t2") }
+        for (name in listOf("", "logs-1_a", "t2x", "a".repeat(32))) assertTrue(validTerminalName(name))
+        for (name in listOf("1a", "t02", "Test", "a b", "a".repeat(33))) assertFalse(validTerminalName(name))
+    }
+
+    @Test fun sharedOperationsAreScopedToHostInstanceConnectionSessionAndId() = runTest {
+        val servers = listOf("a", "b").associateWith {
+            FakeServer().apply {
+                seedOverview(true)
+                addShared("s1", agent = true, preview = "first\nlast\n", attached = true)
+                addShared("s2", attached = true)
+            }
+        }
+        val a = servers.getValue("a")
+        val store = ServerStore { servers.keys.map { ServerEntry(it, it, "dev") } }
+        ConnectionManager(backgroundScope, store, MemoryActions()) { entry ->
+            val server = servers.getValue(entry.id)
+            object : TerminalTransport, RpcStream by server.connect() {
+                override fun attach(session: String, instance: String, size: GridSize, diagnostic: OutputStream): TerminalChannel =
+                    error("must never attach Main")
+                override fun attachShared(session: String, instance: String, terminal: String, size: GridSize,
+                                          diagnostic: OutputStream): TerminalChannel {
+                    val release = server.attachShared(session, terminal) {}
+                    return object : TerminalChannel {
+                        override val input = InputStream.nullInputStream()
+                        override val output = OutputStream.nullOutputStream()
+                        override val exitStatus = 0
+                        override fun close() = release()
+                    }
+                }
+            }
+        }.use { manager ->
+            runCurrent()
+            val id = ItemId("a", "s1")
+            val host = manager.connections.value["a"] as Connection.Live
+            val api = manager.sharedTerminals(id, host.instance, host.connectionId)!!
+            assertEquals("last", api.preview("t1"))
+            assertEquals("shell", api.create("").label)
+            runCurrent()
+            assertEquals(2, api.list().size)
+            assertNull(manager.terminal(id, host.instance, "shell"))
+            val one = manager.terminal(id, host.instance, "t1")!!
+            assertFails { one.detachConsumer { false } }
+            one.detachConsumer { true }
+            runCurrent()
+            val stream = one.attach(GridSize(80, 24), OutputStream.nullOutputStream())
+            runCurrent()
+            one.resize(GridSize(66, 33))
+            assertEquals(66, api.list().first().cols.toInt())
+            assertEquals(80, api.list().last().cols.toInt())
+            one.detachConsumer { true }
+            a.attachShared("s1", "t1") { }
+            stream.close()
+            assertTrue(api.list().first().attached)
+            one.close!!()
+            runCurrent()
+            assertEquals("t2", api.list().single().id)
+            assertTrue(a.shared("s2").single().attached)
+            assertTrue(servers.getValue("b").shared("s1").single().attached)
+            val two = manager.terminal(id, host.instance, "t2")!!
+            manager.reconnect("a")
+            runCurrent()
+            assertFails { two.close!!() }
+            assertFails { api.create("again") }
+            assertEquals(1, a.sharedCreates)
+            a.restart()
+            manager.reconnect("a")
+            runCurrent()
+            assertNull(manager.terminal(id, host.instance, "t2"))
+            assertTrue(a.shared("s1").isEmpty())
+        }
+    }
 }

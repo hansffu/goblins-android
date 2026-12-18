@@ -69,6 +69,57 @@ class FakeServer(private val clock: () -> ULong = { 1uL }) {
         notifyPeers()
     }
 
+    private val nextTerminal = mutableMapOf<String, Int>()
+    private val recent = mutableMapOf<Pair<String, String>, String>()
+    private val consumers = mutableMapOf<Pair<String, String>, () -> Unit>()
+    @Volatile var sharedDetaches = 0
+        private set
+    @Volatile var sharedCreates = 0
+        private set
+
+    @Synchronized fun shared(session: String) = overview?.sessions?.singleOrNull { it.id == session }?.terminals.orEmpty()
+
+    private fun updateShared(session: String, rows: List<SessionTerminal>) {
+        val data = checkNotNull(overview)
+        overview = data.copy(sessions = data.sessions.map { if (it.id == session) it.copy(terminals = rows) else it })
+        notifyPeers()
+    }
+
+    @Synchronized fun addShared(session: String, name: String? = null, agent: Boolean = false,
+                                preview: String = "$ ", attached: Boolean = false): SessionTerminal {
+        val number = nextTerminal.getOrDefault(session, 0) + 1
+        nextTerminal[session] = number
+        val row = SessionTerminal("t$number", name, name ?: "shell",
+            if (agent) SessionTerminalOrigin.AGENT else SessionTerminalOrigin.HOST, clock(), 24u, 80u, attached)
+        recent[session to row.id] = preview
+        updateShared(session, shared(session) + row)
+        return row
+    }
+
+    @Synchronized fun attachShared(session: String, id: String, eof: () -> Unit): () -> Unit {
+        val row = shared(session).single { it.id == id }
+        check(!row.attached)
+        consumers[session to id] = eof
+        updateShared(session, shared(session).map { if (it == row) it.copy(attached = true) else it })
+        return {
+            synchronized(this) {
+                // A late channel close must never disconnect a newer consumer.
+                if (consumers[session to id] === eof) releaseShared(session, id)
+            }
+        }
+    }
+
+    private fun releaseShared(session: String, id: String) {
+        consumers.remove(session to id)?.invoke()
+        updateShared(session, shared(session).map { if (it.id == id) it.copy(attached = false) else it })
+    }
+
+    @Synchronized fun endShared(session: String, id: String) {
+        recent.remove(session to id)
+        updateShared(session, shared(session).filterNot { it.id == id })
+        consumers.remove(session to id)?.invoke()
+    }
+
     @Synchronized fun setTerminalAttached(sessionId: String, attached: Boolean) {
         val data = checkNotNull(overview)
         val target = data.sessions.single { it.id == sessionId }
@@ -476,6 +527,13 @@ class FakeServer(private val clock: () -> ULong = { 1uL }) {
     @Synchronized fun restart(clearMailbox: Boolean = false) {
         disconnect()
         instance++
+        consumers.values.forEach { it() }
+        consumers.clear()
+        recent.clear()
+        nextTerminal.clear()
+        overview = overview?.let { data ->
+            data.copy(sessions = data.sessions.map { it.copy(terminals = emptyList(), terminalAttached = false) })
+        }
         if (clearMailbox) {
             threads.clear()
             messages.clear()
@@ -696,6 +754,48 @@ class FakeServer(private val clock: () -> ULong = { 1uL }) {
                         return close()
                     }
                     Codecs.PermissionDecisionResultCodec.write(PermissionDecisionResult(true, target.id, change.approved))
+                }
+                "terminals.list" -> Codecs.TerminalListResultCodec.write(TerminalListResult(shared(params.text("session"))))
+                "terminals.create" -> {
+                    val create = Codecs.HostTerminalCreateParamsCodec.read(params)
+                    if (overview?.sessions?.none { it.id == create.session && it.state == SessionState.RUNNING } != false)
+                        return reject()
+                    if (shared(create.session).size >= 16) return reject(-32010)
+                    sharedCreates++
+                    val row = addShared(create.session, (create.name as? Field.Present)?.value)
+                    if (dropNextReply) {
+                        dropNextReply = false
+                        return close()
+                    }
+                    Codecs.SessionTerminalCodec.write(row)
+                }
+                "terminals.read" -> {
+                    val read = Codecs.HostTerminalReadParamsCodec.read(params)
+                    if (read.source != Field.Present(TerminalReadSource.RECENT) || read.lines != Field.Present(2uL))
+                        return reject()
+                    val text = recent[read.session to read.terminal] ?: return reject()
+                    Codecs.TerminalReadResultCodec.write(TerminalReadResult(text, false, 24u, 80u))
+                }
+                "terminals.close", "terminals.detach", "terminals.resize" -> {
+                    val session = params.text("session")
+                    val row = shared(session).singleOrNull { it.id == params.text("terminal") } ?: return reject()
+                    when (method) {
+                        "terminals.close" -> endShared(session, row.id)
+                        "terminals.detach" -> {
+                            if (!row.attached) return reject(-32009)
+                            sharedDetaches++
+                            releaseShared(session, row.id)
+                        }
+                        else -> {
+                            resizeRequests++
+                            val resize = Codecs.HostTerminalResizeParamsCodec.read(params)
+                            if (!row.attached || refuseResize) return reject(-32009)
+                            updateShared(session, shared(session).map {
+                                if (it == row) it.copy(rows = resize.rows, cols = resize.cols) else it
+                            })
+                        }
+                    }
+                    Codecs.ServerStopResultCodec.write(ServerStopResult(true))
                 }
                 "sessions.get" -> {
                     val row = overview?.sessions?.singleOrNull { it.id == params.text("session") } ?: return reject()

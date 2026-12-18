@@ -46,6 +46,7 @@ data class Goblin(
     val creatorName: String? = null,
     val launch: Configuration? = null,
     val terminalAttached: Boolean = false,
+    val terminals: List<io.github.hansffu.goblins.protocol.SessionTerminal> = emptyList(),
     val exitCode: Int? = null,
 )
 // Only context shown in Review or needed to identify the operation belongs here.

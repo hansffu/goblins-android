@@ -240,7 +240,7 @@ class ConnectionManager(
                         row.raid?.role, row.raid?.owner == row.id, hasCheckout = row.checkout != null, scope = row.scope,
                         createdBy = row.createdBy?.id?.let(::id), creatorName = row.createdBy?.agentName,
                         launch = Configuration(row.name, row.configuration, row.options), terminalAttached = row.terminalAttached,
-                        exitCode = row.exitCode)
+                        terminals = if (row.state == SessionState.RUNNING) row.terminals else emptyList(), exitCode = row.exitCode)
                 }
                 val goblins = running.map { it.asGoblin() }
                 val readOnly = inactive.map { row ->
@@ -294,13 +294,34 @@ class ConnectionManager(
         }
     }
 
-    @Synchronized fun terminal(id: ItemId, instance: String): TerminalTarget? {
+    @Synchronized fun sharedTerminals(id: ItemId, instance: String, connection: Long): SharedTerminals? {
+        val client = clients[id.entry] ?: return null
+        fun current(): Goblin? {
+            val live = states.value[id.entry] as? Connection.Live ?: return null
+            if (clients[id.entry] !== client || live.instance != instance || live.connectionId != connection) return null
+            return live.goblins.singleOrNull { it.id == id }
+        }
+        current() ?: return null
+        return SharedTerminals(scope, client, id.remote, ::current)
+    }
+
+    @Synchronized fun terminal(id: ItemId, instance: String, shared: String? = null): TerminalTarget? {
         val client = clients[id.entry] ?: return null
         val transport = terminals[client] ?: return null
         fun current(): Connection.Live? = (states.value[id.entry] as? Connection.Live)?.takeIf { live ->
             clients[id.entry] === client && live.instance == instance && live.goblins.any { it.id == id }
         }
         val live = current() ?: return null
+        if (shared != null) {
+            val api = sharedTerminals(id, instance, live.connectionId) ?: return null
+            fun record() = current()?.goblins?.singleOrNull { it.id == id }?.terminals?.singleOrNull { it.id == shared }
+            record() ?: return null
+            return TerminalTarget(live.connectionId, attach = { size, diagnostics ->
+                check(record()?.attached == false)
+                transport.attachShared(id.remote, instance, shared, size, diagnostics)
+            }, detachConsumer = { api.detach(shared, it) }, resize = { api.resize(shared, it) },
+                close = { api.close(shared) })
+        }
         return TerminalTarget(live.connectionId, attach = { size, diagnostics ->
             check(current()?.goblins?.singleOrNull { it.id == id }?.terminalAttached == false)
             transport.attach(id.remote, instance, size, diagnostics)
