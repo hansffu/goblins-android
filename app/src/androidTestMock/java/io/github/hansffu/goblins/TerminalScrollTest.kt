@@ -54,8 +54,12 @@ class TerminalScrollTest {
             val hint = compose.onNodeWithText("Too short to resize", substring = true)
             hint.assertIsDisplayed()
             Assert.assertEquals(0, host.resizeRequests)
-            val top = hint.fetchSemanticsNode().boundsInRoot.bottom
-            compose.onRoot().performTouchInput { swipeDown(top + 5f, top + with(compose.density) { (line * 5).toPx() }) }
+            // Start clear of the hint surface and its touch target.
+            val hintBottom = hint.fetchSemanticsNode().boundsInRoot.bottom
+            val rowHeight = with(compose.density) { line.toPx() }
+            compose.onRoot().performTouchInput {
+                swipeDown(hintBottom + 2 * rowHeight, hintBottom + 7 * rowHeight)
+            }
             hint.assertDoesNotExist()
 
             fit(12)
