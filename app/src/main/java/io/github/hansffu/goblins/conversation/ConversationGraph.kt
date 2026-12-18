@@ -44,6 +44,7 @@ internal data class ThreadPage(val entry: String, val instance: String, val gobl
 @Serializable
 internal data class TerminalPage(
     val entry: String, val instance: String, val goblin: String, val connection: Long, val takeover: Boolean,
+    val selection: String? = null,
 ) : AppDestination
 
 internal fun Profile.thread(id: String) = ThreadPage(entry, instance, goblin, id)
@@ -63,7 +64,13 @@ internal fun NavGraphBuilder.conversationGraph(
         val result = entry.savedStateHandle
         val busy by result.getStateFlow<Long?>("terminalBusy", null).collectAsStateWithLifecycle()
         val notice by result.getStateFlow<String?>("terminalNotice", null).collectAsStateWithLifecycle()
-        GoblinScreen(overview(), { back(entry) }, entry.toRoute(), chat, navigate, navigate, navigate, navigate, navigate,
+        val route = entry.toRoute<Profile>()
+        val instance = overview().connected.singleOrNull { it.entry.id == route.entry }?.live?.instance
+        val lifecycle by entry.lifecycle.currentStateAsState()
+        LaunchedEffect(instance, lifecycle) {
+            if (lifecycle == Lifecycle.State.RESUMED && instance != null && instance != route.instance) back(entry)
+        }
+        GoblinScreen(overview(), { back(entry) }, route, chat, navigate, navigate, navigate, navigate, navigate,
             busy, notice) {
             result["terminalBusy"] = null
             result["terminalNotice"] = null
@@ -76,8 +83,11 @@ internal fun NavGraphBuilder.conversationGraph(
         val goblin = host?.identity(id)
         val session = viewModel {
             // A restored back stack must not automatically reclaim a terminal.
-            TerminalSession(manager, id, page.instance, entry.savedStateHandle.contains("opened"),
-                page.connection, page.takeover)
+            val shared = chat.consume(page)
+            val restored = entry.savedStateHandle.contains("opened") || page.selection != null && shared == null
+            TerminalSession(manager, id, page.instance, restored, page.connection, page.takeover, shared).also {
+                if (page.selection != null && shared == null) it.detach()
+            }
         }
         SideEffect { entry.savedStateHandle["opened"] = true }
         val owner = LocalActivity.current
@@ -93,6 +103,11 @@ internal fun NavGraphBuilder.conversationGraph(
         LaunchedEffect(status, lifecycle) {
             if (lifecycle != Lifecycle.State.RESUMED) return@LaunchedEffect
             val parent = terminalParent()?.savedStateHandle
+            if (page.selection != null) {
+                if (status in listOf(TerminalStatus.Cancelled, TerminalStatus.Restarted, TerminalStatus.Stopped))
+                    back(entry)
+                return@LaunchedEffect
+            }
             when (status) {
                 TerminalStatus.Busy -> parent?.set("terminalBusy", session.connectionId)
                 TerminalStatus.Taken, TerminalStatus.TakenWhileAway -> {

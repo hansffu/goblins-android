@@ -96,6 +96,10 @@ class FakeServer(private val clock: () -> ULong = { 1uL }) {
         return row
     }
 
+    @Synchronized fun setRecent(session: String, id: String, text: String) {
+        recent.replace(session to id, text)
+    }
+
     @Synchronized fun attachShared(session: String, id: String, eof: () -> Unit): () -> Unit {
         val row = shared(session).single { it.id == id }
         check(!row.attached)

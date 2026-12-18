@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.hansffu.goblins.domain.*
 import io.github.hansffu.goblins.notifications.Notifications
+import io.github.hansffu.goblins.protocol.SessionTerminal
 import io.github.hansffu.goblins.persistence.Draft
 import io.github.hansffu.goblins.persistence.Drafts
 import io.github.hansffu.goblins.persistence.ShadeDraft
@@ -32,6 +33,26 @@ internal class ConversationViewModel(private val manager: ConnectionManager, pri
     private val mutableState = MutableStateFlow(ConversationState(ready = dao == null))
     val uiState = mutableState.asStateFlow()
     val unconfirmed = manager.unconfirmed
+
+    // Navigation can save its arguments. Pass a single-use token, keeping the
+    // actual selection in memory until the destination takes ownership.
+    private var selection: Pair<TerminalPage, SessionTerminal>? = null
+
+    fun select(page: TerminalPage, terminal: SessionTerminal): TerminalPage {
+        val request = page.copy(selection = java.util.UUID.randomUUID().toString())
+        selection = request to terminal
+        return request
+    }
+
+    fun consume(page: TerminalPage): SessionTerminal? =
+        selection?.takeIf { it.first == page }?.second?.also { selection = null }
+
+    fun terminals(route: Profile, connection: Long) =
+        manager.sharedTerminals(ItemId(route.entry, route.goblin), route.instance, connection)
+
+    fun refreshTerminals(route: Profile, connection: Long) {
+        if (terminals(route, connection) != null) manager.reconnect(route.entry)
+    }
 
     private val lock = Mutex()
     private val expiration = mutableMapOf<Profile, Job>()

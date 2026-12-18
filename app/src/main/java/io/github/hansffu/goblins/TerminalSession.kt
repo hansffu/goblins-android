@@ -6,6 +6,7 @@ import io.github.hansffu.goblins.domain.Connection
 import io.github.hansffu.goblins.domain.ItemId
 import io.github.hansffu.goblins.protocol.RpcError
 import io.github.hansffu.goblins.protocol.SessionState
+import io.github.hansffu.goblins.protocol.SessionTerminal
 import io.github.hansffu.goblins.sync.*
 import io.github.hansffu.goblins.ui.components.plain
 import java.io.ByteArrayOutputStream
@@ -20,7 +21,7 @@ internal const val MIN_TERMINAL_ROWS = 12
 
 internal enum class TerminalStatus {
     Connecting, TakingOver, Reattaching, Starting, Live, Background, Detached, Checking,
-    Busy, Taken, TakenWhileAway, Cancelled, Stopped, Lost, Restarted, Unsupported, Failed
+    Busy, Taken, TakenWhileAway, Cancelled, Stopped, Lost, Restarted, Unsupported, Failed, Ended, Closing
 }
 
 /** Owned by the navigation entry so rotation changes geometry without a second attach. */
@@ -31,10 +32,12 @@ internal class TerminalSession(
     restored: Boolean,
     private val initialConnection: Long? = null,
     takeover: Boolean = false,
+    val shared: SessionTerminal? = null,
 ) : ViewModel() {
     private val dimensions = MutableStateFlow<GridSize?>(null)
     private val image = MutableStateFlow<TerminalFrame?>(null)
     private val state = MutableStateFlow(when {
+        restored && shared != null -> TerminalStatus.Cancelled
         restored -> TerminalStatus.Detached
         takeover -> TerminalStatus.TakingOver
         else -> TerminalStatus.Connecting
@@ -44,6 +47,8 @@ internal class TerminalSession(
     val status = state.asStateFlow()
     val error = diagnostic.asStateFlow()
     private var attempt: Job? = null
+    private var closing: Job? = null
+    private var closeRequested = false
     var connectionId: Long? = initialConnection
         private set
     var confirmedExitCode: Int? = null
@@ -61,9 +66,11 @@ internal class TerminalSession(
     }
 
     fun size(cols: Int, rows: Int) {
+        if (shared != null && state.value in listOf(TerminalStatus.Ended, TerminalStatus.Checking, TerminalStatus.Closing)) return
+        val limit = if (shared == null) 1000 else 500
         // Pan vertically in a short viewport, but still fit the width after zoom or rotation.
         val targetRows = if (rows < MIN_TERMINAL_ROWS) dimensions.value?.rows ?: MIN_TERMINAL_ROWS else rows
-        dimensions.value = GridSize(cols.coerceIn(1, 1000), targetRows.coerceAtMost(1000))
+        dimensions.value = GridSize(cols.coerceIn(1, limit), targetRows.coerceAtMost(limit))
         if (attempt == null && state.value in listOf(TerminalStatus.Connecting, TerminalStatus.TakingOver))
             connect(state.value, initialConnection)
     }
@@ -89,6 +96,8 @@ internal class TerminalSession(
             if (state.value == TerminalStatus.Background) connect(TerminalStatus.Reattaching)
             return
         }
+        if (shared != null && state.value in listOf(TerminalStatus.Checking, TerminalStatus.Closing,
+                TerminalStatus.Busy, TerminalStatus.Lost)) return release(TerminalStatus.Background)
         val next = when (state.value) {
             TerminalStatus.Live, TerminalStatus.Reattaching -> TerminalStatus.Background
             TerminalStatus.Connecting, TerminalStatus.TakingOver,
@@ -103,20 +112,69 @@ internal class TerminalSession(
     private fun release(next: TerminalStatus) {
         commands = null
         attempt?.cancel()
+        closing?.cancel()
         state.value = next
     }
 
     private fun live() = (manager.connections.value[id.entry] as? Connection.Live)?.takeIf { it.instance == instance }
-    private fun busy() = live()?.goblins?.any { it.id == id && it.terminalAttached } == true
+    private fun busy(): Boolean {
+        val row = live()?.goblins?.singleOrNull { it.id == id } ?: return false
+        return if (shared == null) row.terminalAttached else row.terminals.any { it.id == shared.id && it.attached }
+    }
+
+    fun takeOver() {
+        if (shared != null && state.value == TerminalStatus.Busy) connect(TerminalStatus.TakingOver, connectionId)
+    }
+
+    fun closeShared() {
+        val terminal = shared ?: return
+        if (state.value != TerminalStatus.Live) return
+        val target = manager.terminal(id, instance, terminal.id) ?: return
+        if (target.connectionId != connectionId) return
+        closeRequested = true
+        state.value = TerminalStatus.Closing
+        // Keep reading through EOF. Acceptance alone is not evidence of exit.
+        closing = viewModelScope.launch {
+            try {
+                target.close!!()
+            } catch (_: Exception) {
+                ensureActive()
+                if (state.value == TerminalStatus.Closing && target.connectionId == connectionId) {
+                    closeRequested = false
+                    diagnostic.value = "Could not confirm close. Check the terminal before retrying."
+                    state.value = TerminalStatus.Live
+                }
+            }
+        }
+    }
+
+    private suspend fun freshShared(connection: Long): SessionTerminal? {
+        val api = checkNotNull(manager.sharedTerminals(id, instance, connection))
+        return api.list().singleOrNull { it.id == checkNotNull(shared).id }
+    }
 
     init {
+        if (shared != null) viewModelScope.launch {
+            // A reconnect can race the old reader's failure in either order.
+            combine(state, manager.connections) { status, connections ->
+                status to (connections[id.entry] as? Connection.Live)
+            }.collect { (status, host) ->
+                if (status == TerminalStatus.Lost && state.value == status && host?.instance == instance &&
+                    host.connectionId != connectionId && host.goblins.any { it.id == id })
+                    connect(TerminalStatus.Reattaching)
+            }
+        }
         viewModelScope.launch {
             manager.connections.collect { connections ->
                 if (state.value == TerminalStatus.Cancelled) return@collect
-                val host = connections[id.entry] as? Connection.Live ?: return@collect
+                val host = connections[id.entry] as? Connection.Live
+                if (shared != null && state.value == TerminalStatus.Busy && host?.connectionId != connectionId)
+                    state.value = TerminalStatus.Lost
+                host ?: return@collect
                 when {
                     host.instance != instance -> state.value = TerminalStatus.Restarted
-                    host.inactive.any { it.id == id } -> state.value = TerminalStatus.Stopped
+                    host.inactive.any { it.id == id } || shared != null && host.goblins.none { it.id == id } ->
+                        state.value = TerminalStatus.Stopped
                     else -> return@collect
                 }
                 attempt?.cancel()
@@ -133,7 +191,7 @@ internal class TerminalSession(
         val size = dimensions.value ?: return
         val previous = attempt
         val returning = mode == TerminalStatus.Reattaching
-        val occupied = if (returning) TerminalStatus.TakenWhileAway else TerminalStatus.Busy
+        val occupied = if (returning && shared == null) TerminalStatus.TakenWhileAway else TerminalStatus.Busy
         diagnostic.value = null
         state.value = mode
         attempt = viewModelScope.launch {
@@ -152,7 +210,42 @@ internal class TerminalSession(
                     return@launch
                 }
             }
-            val target = manager.terminal(id, instance)
+            if (shared != null) {
+                val connection = live()?.connectionId
+                if (connection == null || expectedConnection != null && connection != expectedConnection) {
+                    state.value = TerminalStatus.Lost
+                    return@launch
+                }
+                connectionId = connection
+                try {
+                    val row = freshShared(connection)
+                    if (row == null) {
+                        state.value = TerminalStatus.Ended
+                        return@launch
+                    }
+                    // A create reply and the first subscribed row may arrive in either order.
+                    withTimeoutOrNull(3000) {
+                        manager.connections.first { map ->
+                            val current = map[id.entry] as? Connection.Live
+                            current?.connectionId != connection ||
+                                current.goblins.singleOrNull { it.id == id }?.terminals?.any { it.id == shared.id } == true
+                        }
+                    }
+                    if (live()?.connectionId != connection) {
+                        state.value = TerminalStatus.Lost
+                        return@launch
+                    }
+                    if (row.attached && mode != TerminalStatus.TakingOver && !returning) {
+                        state.value = TerminalStatus.Busy
+                        return@launch
+                    }
+                } catch (_: Exception) {
+                    ensureActive()
+                    state.value = TerminalStatus.Lost
+                    return@launch
+                }
+            }
+            val target = manager.terminal(id, instance, shared?.id)
             if (target == null || expectedConnection != null && target.connectionId != expectedConnection) {
                 state.value = if (live()?.inactive?.any { it.id == id } == true) TerminalStatus.Stopped else TerminalStatus.Lost
                 return@launch
@@ -169,7 +262,7 @@ internal class TerminalSession(
                         host != null && host.instance != instance -> state.value = TerminalStatus.Restarted
                         host?.inactive?.any { it.id == id } == true -> state.value = TerminalStatus.Stopped
                         host?.connectionId != target.connectionId || row == null -> state.value = TerminalStatus.Lost
-                        row.terminalAttached -> { attached = true; return@collect }
+                        busy() -> { attached = true; return@collect }
                         else -> {
                             released.complete(Unit)
                             if (!attached || state.value != TerminalStatus.Live) {
@@ -239,8 +332,22 @@ internal class TerminalSession(
                 throw cancelled
             } catch (failure: Exception) {
                 ensureActive()
-                if (state.value == TerminalStatus.Live || state.value == TerminalStatus.Checking) {
+                if (state.value in listOf(TerminalStatus.Live, TerminalStatus.Checking, TerminalStatus.Closing)) {
                     resolveEnd(target, -1)
+                    return@launch
+                }
+                if (shared != null && failure !is IllegalArgumentException) {
+                    state.value = try {
+                        val row = freshShared(target.connectionId)
+                        when {
+                            row == null -> TerminalStatus.Ended
+                            row.attached -> TerminalStatus.Busy
+                            else -> TerminalStatus.Failed
+                        }
+                    } catch (_: Exception) {
+                        ensureActive()
+                        TerminalStatus.Lost
+                    }
                     return@launch
                 }
                 val message = stderr.message()
@@ -272,6 +379,35 @@ internal class TerminalSession(
         }
         if (host.inactive.any { it.id == id }) {
             state.value = TerminalStatus.Stopped
+            return
+        }
+        if (shared != null) {
+            val row = try {
+                var current = freshShared(target.connectionId)
+                // A close can release stdout before the record is removed.
+                if (closeRequested && current != null) {
+                    withTimeoutOrNull(3000) {
+                        manager.connections.first { map ->
+                            val latest = map[id.entry] as? Connection.Live
+                            latest?.connectionId != target.connectionId ||
+                                latest.goblins.singleOrNull { it.id == id }?.terminals?.none { it.id == shared.id } != false
+                        }
+                    }
+                    current = freshShared(target.connectionId)
+                }
+                closeRequested = false
+                current
+            } catch (_: Exception) {
+                currentCoroutineContext().ensureActive()
+                state.value = TerminalStatus.Lost
+                return
+            }
+            diagnostic.value = null
+            when {
+                row == null -> state.value = TerminalStatus.Ended
+                row.attached -> state.value = TerminalStatus.Busy
+                else -> connect(TerminalStatus.Reattaching)
+            }
             return
         }
         val row = try {

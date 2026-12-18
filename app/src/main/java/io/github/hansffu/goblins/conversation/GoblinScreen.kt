@@ -153,6 +153,9 @@ internal fun GoblinScreen(
                         ThreadRow(thread, g, threads.owes(thread)) { onThreadPage(route.thread(thread.id.remote)) }
                     }
                 }
+                if (running) key(route, connection) {
+                    SharedTerminalSection(g, route, connection, model, onTerminal)
+                }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Label("RESOLVED · ${threads.resolved.size}", muted, 13, true, Modifier.weight(1f).semantics { heading() })
                     if (threads.resolved.isNotEmpty()) TextButton({ expanded = !expanded }) { Text(if (expanded) "Hide" else "Show") }

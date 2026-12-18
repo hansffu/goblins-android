@@ -21,8 +21,8 @@ class SharedTerminals internal constructor(
             client.call(method, params) {
                 owner.ensureActive()
                 guard(checkNotNull(current()))
-            }.also { checkNotNull(current()) }
-        }.await()
+            }
+        }.await().also { checkNotNull(current()) }
     }
 
     suspend fun list() = call(Host.TerminalsList, SessionSelectorParams(session)).terminals

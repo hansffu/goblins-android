@@ -6,6 +6,44 @@ import io.github.hansffu.goblins.sync.*
 import java.io.*
 
 internal class MockTransport(private val server: FakeServer) : TerminalTransport, RpcStream by server.connect() {
+    override fun attachShared(session: String, instance: String, terminal: String, size: GridSize,
+                              diagnostic: OutputStream): TerminalChannel = object : TerminalChannel {
+        override val input = PipedInputStream(65536)
+        private val pipe = PipedOutputStream(input)
+        override val exitStatus = 0
+        private val line = StringBuilder()
+        private val release = server.attachShared(session, terminal) { pipe.close() }
+        init {
+            pipe.write(ByteArray(4))
+            pipe.write("$ ".toByteArray())
+            pipe.flush()
+        }
+        override val output = object : OutputStream() {
+            override fun write(b: Int) {
+                when (b) {
+                    10, 13 -> {
+                        pipe.write("\r\n".toByteArray())
+                        if (line.toString() == "exit") {
+                            pipe.flush()
+                            server.endShared(session, terminal)
+                            return
+                        }
+                        server.setRecent(session, terminal, "$ $line")
+                        line.clear()
+                        pipe.write("$ ".toByteArray())
+                    }
+                    127 -> if (line.isNotEmpty()) line.deleteCharAt(line.lastIndex)
+                    else -> { line.append(b.toChar()); pipe.write(b) }
+                }
+            }
+            override fun flush() = pipe.flush()
+        }
+        override fun close() {
+            release()
+            input.close()
+        }
+    }
+
     override fun attach(session: String, instance: String, size: GridSize, diagnostic: OutputStream): TerminalChannel {
         server.setTerminalAttached(session, true)
         return object : TerminalChannel {

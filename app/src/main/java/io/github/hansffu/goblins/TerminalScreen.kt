@@ -36,6 +36,10 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.hansffu.goblins.conversation.MoreMenu
+import io.github.hansffu.goblins.conversation.AskTakeover
+import io.github.hansffu.goblins.conversation.title
+import io.github.hansffu.goblins.conversation.author
+import io.github.hansffu.goblins.protocol.SessionTerminalOrigin
 import io.github.hansffu.goblins.ui.components.plain
 import io.github.hansffu.goblins.ui.theme.*
 import kotlinx.coroutines.delay
@@ -47,6 +51,26 @@ internal fun TerminalScreen(name: String, host: String, activity: String, exitCo
     val frame by session.frame.collectAsStateWithLifecycle()
     val error by session.error.collectAsStateWithLifecycle()
     val live = status == TerminalStatus.Live
+    val shared = session.shared
+    val title = shared?.title ?: plain(name)
+    val ended = status == TerminalStatus.Ended
+    var confirmClose by remember(live, session) { mutableStateOf(false) }
+    if (shared != null && status == TerminalStatus.Busy) AskTakeover(title, back, session::takeOver)
+    if (shared != null && confirmClose) AlertDialog(
+        onDismissRequest = { confirmClose = false },
+        title = { Text("Close $title?") },
+        text = {
+            Text(buildString {
+                append("This ends the program in $title (${shared.id}) and everything it started.")
+                if (shared.origin == SessionTerminalOrigin.AGENT)
+                    append("\n\n$name started this terminal and may still be using it. To leave it running, use Back or Detach instead.")
+            }, Modifier.verticalScroll(rememberScrollState()))
+        },
+        dismissButton = { TextButton({ confirmClose = false }) { Text("Cancel") } },
+        confirmButton = { TextButton({ confirmClose = false; session.closeShared() }) {
+            Text("Close terminal", color = palette.error)
+        } },
+    )
     val context = LocalContext.current
     val clipboard = remember(context) { context.getSystemService(ClipboardManager::class.java)!! }
     val grid = remember(context, session) { TerminalGrid(context, session) }
@@ -91,11 +115,12 @@ internal fun TerminalScreen(name: String, host: String, activity: String, exitCo
     }
     val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     var manual by rememberSaveable { mutableStateOf(false) }
-    val fullScreen = landscape || manual
+    val fullScreen = !ended && (landscape || manual)
     var pad by remember(fullScreen, live, error) { mutableStateOf(false) }
     if (fullScreen) ImmersiveTerminal()
     BackHandler {
         when {
+            ended -> back()
             pad -> pad = false
             keyboard -> context.getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(grid.windowToken, 0)
             manual && !landscape -> manual = false
@@ -136,17 +161,21 @@ internal fun TerminalScreen(name: String, host: String, activity: String, exitCo
         if (!fullScreen) Row(Modifier.fillMaxWidth().height(64.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
             Column(Modifier.weight(1f)) {
-                Text(plain(name), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     val color = when (activity) {
                         "waiting for input" -> amber
                         "working" -> lime
                         else -> muted
                     }
-                    Box(Modifier.size(7.dp).background(color, CircleShape))
-                    Text(listOf(plain(host), activity).filter { it.isNotBlank() }.joinToString(" · "),
-                        color = muted, style = MaterialTheme.typography.bodySmall,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (shared != null) Text("$name · ${shared.id} · by ${shared.author(name)}", color = muted,
+                        style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    else {
+                        Box(Modifier.size(7.dp).background(color, CircleShape))
+                        Text(listOf(plain(host), activity).filter { it.isNotBlank() }.joinToString(" · "),
+                            color = muted, style = MaterialTheme.typography.bodySmall,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
                 }
             }
             Row(Modifier.background(if (live) greenTint else raised, CircleShape)
@@ -154,19 +183,33 @@ internal fun TerminalScreen(name: String, host: String, activity: String, exitCo
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Box(Modifier.size(7.dp).border(1.dp, if (live) lime else muted, CircleShape)
                     .background(if (live) lime else Color.Transparent, CircleShape))
-                Text(if (live) "Live" else if (connecting) "Connecting" else "Offline",
+                Text(if (ended) "Ended" else if (live) "Live" else if (connecting) "Connecting" else "Offline",
                     color = if (live) lime else palette.onSurface, style = MaterialTheme.typography.labelMedium)
             }
-            IconButton({ manual = true }) {
+            if (!ended) IconButton({ manual = true }) {
                 Icon(painterResource(R.drawable.terminal_fullscreen), "Full screen")
             }
             MoreMenu { close ->
-                DropdownMenuItem({ Text("Detach") }, { close(); back() }, enabled = live || connecting)
+                if (!ended) DropdownMenuItem({
+                    Column {
+                        Text("Detach")
+                        if (shared != null) Text("$title keeps running", color = muted, style = MaterialTheme.typography.bodySmall)
+                    }
+                }, { close(); back() }, enabled = live || connecting)
                 DropdownMenuItem({ Text("Copy screen text") }, {
                     close()
                     frame?.let { clipboard.setPrimaryClip(ClipData.newPlainText("Terminal", it.screenText())) }
                 }, enabled = frame != null)
-                DropdownMenuItem({ Text("Font size · $sp sp") }, { close(); showSize = true })
+                if (!ended) DropdownMenuItem({ Text("Font size · $sp sp") }, { close(); showSize = true })
+                if (shared != null && live) {
+                    HorizontalDivider()
+                    DropdownMenuItem({
+                        Column {
+                            Text("Close terminal…", color = palette.error)
+                            Text("Ends its program", color = muted, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }, { close(); confirmClose = true })
+                }
             }
         }
         val shape = RoundedCornerShape(10.dp)
@@ -174,15 +217,15 @@ internal fun TerminalScreen(name: String, host: String, activity: String, exitCo
             else Modifier.clip(shape).background(Color(0xff080b09)).border(1.dp, line, shape).padding(9.dp)
         Box(Modifier.fillMaxWidth().weight(1f).then(surround)) {
             AndroidView(factory = { grid }, modifier = Modifier.fillMaxSize().onSizeChanged { bounds = it }
-                .alpha(if (status == TerminalStatus.Lost || returning) .4f else 1f)) {
+                .alpha(if (ended || status == TerminalStatus.Lost || returning) .4f else 1f)) {
                 it.confirmPaste = { value -> pending = value }
                 it.control = control
                 it.consumeControl = { control = false }
-                it.zoom = { factor -> size = (size * factor).coerceIn(9f, 16f) }
+                it.zoom = { factor -> if (!ended) size = (size * factor).coerceIn(9f, 16f) }
                 it.onScrolled = { value -> panned = value }
                 it.update(font, frame, live)
             }
-            if (hint && !panned && frame?.atBottom == true) {
+            if (live && hint && !panned && frame?.atBottom == true) {
                 Surface(Modifier.align(Alignment.TopCenter).padding(4.dp), shape = CircleShape, color = raised) {
                     Text("↓  Too short to resize · drag down for the top rows", Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                         style = MaterialTheme.typography.labelMedium)
@@ -197,10 +240,10 @@ internal fun TerminalScreen(name: String, host: String, activity: String, exitCo
                 landscape, live, control, pad, { pad = it }, ::press,
                 keyboard = { grid.performClick() }, paste = ::pasteClipboard, exit = { manual = false },
             )
-            if (!live || !error.isNullOrBlank()) {
+            if (!ended && (!live || !error.isNullOrBlank())) {
                 Column(Modifier.align(Alignment.Center).padding(8.dp).verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    if (!live) TerminalNotice(status, plain(name), session.confirmedExitCode ?: exitCode, session::reattach)
+                    if (!live) TerminalNotice(status, title, session.confirmedExitCode ?: exitCode, session::reattach)
                     error?.takeIf { it.isNotBlank() }?.let {
                         OutlinedCard {
                             Column(Modifier.padding(12.dp)) {
@@ -212,7 +255,16 @@ internal fun TerminalScreen(name: String, host: String, activity: String, exitCo
                 }
             }
         }
-        if (!fullScreen) Row(Modifier.fillMaxWidth().padding(top = 8.dp).height(44.dp),
+        // Match both control rows, including the gap, without resizing the frozen VT.
+        if (ended) Row(Modifier.fillMaxWidth().padding(top = 8.dp).height(44.dp + 10.dp + 48.dp)
+            .background(panel, MaterialTheme.shapes.large).border(1.dp, line, MaterialTheme.shapes.large)
+            .padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("$title ended", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("Its program exited.", color = muted, style = MaterialTheme.typography.bodySmall)
+            }
+            FilledTonalButton(back) { Text("Back") }
+        } else if (!fullScreen) Row(Modifier.fillMaxWidth().padding(top = 8.dp).height(44.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             val modifiers = rememberScrollState()
             Row(Modifier.weight(1f).drawWithContent {
@@ -236,7 +288,7 @@ internal fun TerminalScreen(name: String, host: String, activity: String, exitCo
                 TerminalButton(key, live, if (key == "Enter") 52.dp else 40.dp, key == "Enter") { press(key) }
             }
         }
-        if (!fullScreen && !keyboard) {
+        if (!ended && !fullScreen && !keyboard) {
             Spacer(Modifier.height(10.dp))
             if (takeover) OutlinedButton(back, Modifier.fillMaxWidth().height(48.dp),
                 shape = MaterialTheme.shapes.large) { Text("Cancel", color = palette.onSurface) }
@@ -309,6 +361,8 @@ private fun TerminalNotice(status: TerminalStatus, name: String, exitCode: Int?,
         TerminalStatus.Cancelled, TerminalStatus.Background -> return
         TerminalStatus.Reattaching -> "Reattaching…"
         TerminalStatus.TakingOver -> "Detaching it somewhere else…"
+        TerminalStatus.Ended -> return
+        TerminalStatus.Closing -> "Closing $name…"
         TerminalStatus.Checking -> "Checking Terminal status…"
         TerminalStatus.Detached -> "Detached"
         TerminalStatus.Stopped -> "$name stopped" + (exitCode?.let { " (exit $it)" } ?: "")
