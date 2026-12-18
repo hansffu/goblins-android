@@ -66,8 +66,9 @@ grid with a fixed palette and a 1 dp outline.
 
 Tap **Keyboard** or the grid to type. With the keypad closed, Back hides the keyboard first.
 Opening or closing it resizes the remote rows to fit the measured grid,
-keeping columns stable. Below 12 fitting rows keep the current size and
-show “Too short to resize · drag down for the top rows”. After a resize,
+keeping columns stable. Below 12 fitting rows, keep the previous row count
+(12 on a fresh attach). Zoom and rotation still update the columns. While
+panning is needed, show “Too short to resize · drag down for the top rows”. After a resize,
 show columns × rows at top right for 1.5 seconds. See the
 [keyboard sizing decision](terminal-space-proposal.md#2-keyboard-open-resize-the-terminal).
 Arrows and Enter also work with the keyboard closed.
@@ -175,8 +176,9 @@ names are labels only.
 4. Answer a menu with Down and Enter. Open the keyboard and verify the
    prompt fits above the keys. Press Back. Expect one resize each way with
    unchanged columns and none for a quick toggle. Below 12 fitting rows,
-   check the hint and pan to the top without resizing. Rotate and verify
-   a single resize after the layout settles when at least 12 rows fit.
+   check the hint and pan to the top without resizing. Zoom or rotate while
+   still below the floor and verify one settled resize to the new column
+   count with the previous row count.
 5. Leave the screen. Verify another client can attach, the Goblin still
    runs and no release message appears.
 6. Background the app briefly. Verify immediate release and automatic

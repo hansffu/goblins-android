@@ -117,6 +117,30 @@ class TerminalSessionTest {
         }
     }
 
+    @Test fun shortViewportResizesOnlyChangedColumnsAndKeepsPreviousRows() = runBlocking {
+        val host = FakeServer().apply { seedOverview(true) }
+        val store = ServerStore { listOf(ServerEntry("desk", "home", "dev")) }
+        ConnectionManager(this, store, MemoryActions()) { MockTransport(host) }.use { manager ->
+            withTimeout(10_000) {
+                val live = manager.connections.first { it["desk"] is Connection.Live }["desk"] as Connection.Live
+                val vm = TerminalSession(manager, ItemId("desk", "s1"), live.instance, false, live.connectionId)
+                try {
+                    withContext(Dispatchers.Main) { vm.size(60, 30) }
+                    vm.status.first { it == TerminalStatus.Live }
+                    withContext(Dispatchers.Main) { vm.size(60, 11) }
+                    delay(200)
+                    assertEquals(0, host.resizeRequests)
+                    withContext(Dispatchers.Main) { vm.size(100, 8) }
+                    val resized = vm.frame.first { it?.cols == 100 }
+                    assertEquals(30, resized?.rows)
+                    assertEquals(1, host.resizeRequests)
+                } finally {
+                    vm.viewModelScope.cancel()
+                }
+            }
+        }
+    }
+
     @Test fun restoreWaitsForThePendingResizeReply() = runBlocking {
         val host = FakeServer().apply { seedOverview(true) }
         val store = ServerStore { listOf(ServerEntry("desk", "home", "dev")) }

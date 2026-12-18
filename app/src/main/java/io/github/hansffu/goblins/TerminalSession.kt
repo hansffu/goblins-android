@@ -61,9 +61,9 @@ internal class TerminalSession(
     }
 
     fun size(cols: Int, rows: Int) {
-        // Pan the existing grid in a short viewport. A fresh attach still needs a size.
-        if (rows < MIN_TERMINAL_ROWS && dimensions.value != null) return
-        dimensions.value = GridSize(cols.coerceIn(1, 1000), rows.coerceIn(MIN_TERMINAL_ROWS, 1000))
+        // Pan vertically in a short viewport, but still fit the width after zoom or rotation.
+        val targetRows = if (rows < MIN_TERMINAL_ROWS) dimensions.value?.rows ?: MIN_TERMINAL_ROWS else rows
+        dimensions.value = GridSize(cols.coerceIn(1, 1000), targetRows.coerceAtMost(1000))
         if (attempt == null && state.value in listOf(TerminalStatus.Connecting, TerminalStatus.TakingOver))
             connect(state.value, initialConnection)
     }

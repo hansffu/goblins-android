@@ -19,7 +19,7 @@ The Human agreed this design on 17 December 2026. It follows up on [terminal-des
 - Only the number of rows changes; columns stay the same.
 - Send one resize after the keyboard finishes animating, using the existing 300 ms debounce and the rule of one `sessions.resize` at a time. A keyboard that opens and closes quickly sends nothing.
 - The program then draws its own input line at the bottom, just above the key row.
-- *Default (designer, 17 Dec):* the Human worried that some programs refuse a terminal that is too small. If fewer than 12 rows would fit, keep the current size and pan as today, showing "Too short to resize · drag down for the top rows".
+- *Default (designer, 17 Dec):* the Human worried that some programs refuse a terminal that is too small. If fewer than 12 rows fit, keep the previous row count (12 on a fresh attach) and show "Too short to resize · drag down for the top rows". Zoom and rotation still update the columns. With unchanged columns, send no resize below the floor.
 - *Default (designer, 17 Dec):* after each resize, show the new size (for example `54 × 27`) for about 1.5 s in a small chip in the grid's top-right corner. That makes a complaint from a program easy to explain.
 - This replaces "Opening or closing it keeps the remote dimensions unchanged" in terminal-design-proposal.md section 3 (Live screen), and acceptance check 4's "Verify keyboard changes send no resize".
 
@@ -51,7 +51,7 @@ Today `TerminalScreen.kt` sizes the grid against the closed window (`currentWind
 - The app doesn't lock rotation today. The manifest sets no `screenOrientation`, so the app follows the phone's auto-rotate setting. With auto-rotate off, the Human never gets landscape unless they tap Android's rotate suggestion.
 - *Decided by the Human, 17 Dec:* Terminal follows system auto-rotate, like the rest of the app. Leave orientation under Android control.
 - Landscape always uses full screen, with the key button, because the top bar and key row would take too much of the height. That gives about 118 × 21 at 11 sp.
-- In landscape, the keyboard leaves about 8 rows. That's below the 12-row floor, so the Terminal keeps its size and pans, with the hint shown.
+- In landscape, the keyboard leaves about 8 rows. That's below the 12-row floor, so the Terminal keeps its row count and pans, with the hint shown.
 - After rotating, send one resize once the layout settles, as today. Rotation keeps the attachment and restores the prior portrait mode on return.
 - In landscape, omit Exit from the keypad. Once the keypad and keyboard are closed, Back leaves Terminal and restores the system bars.
 
@@ -67,7 +67,7 @@ Today `TerminalScreen.kt` sizes the grid against the closed window (`currentWind
 
 1. Open the keyboard at the Claude Code prompt. The input line shows directly above the key row, and the corner chip shows the new size. Close the keyboard: one resize back.
 2. Open and close the keyboard quickly: no resize is sent.
-3. In landscape, open the keyboard. The size is kept, the hint shows, and dragging shows the top rows.
+3. In landscape, open the keyboard. With unchanged width, the size stays the same, the hint shows, and dragging shows the top rows. Zoom or rotate with the keyboard open. If fewer than 12 rows still fit, verify one settled resize to the new columns with the previous row count.
 4. Enter full screen. The system bars, top bar and key row disappear. Drag the key button to the other side; it snaps there and stays after the pad opens and closes.
 5. In full screen, press Back with the pad open, then with the keyboard open, then once more. Each press closes one thing in that order, and only the last one leaves full screen.
 6. With auto-rotate off in portrait, turning the phone leaves Terminal in portrait. With auto-rotate on, rotate into landscape. Terminal enters full screen, keeps its attachment and sends one settled resize. Rotate back and verify portrait controls return if full screen was off before rotation.
