@@ -38,9 +38,9 @@ class ShellTest {
             return
         }
         populated()
-        compose.onNodeWithText("5").assertDoesNotExist()
+        compose.onNodeWithText("8").assertDoesNotExist()
         compose.onNodeWithTag("inbox-badge", useUnmergedTree = true).assertIsDisplayed()
-        text("Inbox").assert(hasStateDescription("5 waiting"))
+        text("Inbox").assert(hasStateDescription("5 need you, 3 unread"))
         tap("All hosts")
         text("1 needs attention").assertIsDisplayed()
         text("build-box").performScrollTo().assertIsDisplayed()

@@ -31,7 +31,7 @@ Screenshots come from the design canvas, page "v2 · saved 14 Dec, evening". The
   - *Start work* (+): opens Start work (spec 08).
   - *Search*: finds Goblins, Projects and conversation subjects (Open question 2).
   - *Needs-you badge* ("5 need you"): opens the Inbox tab (spec 03).
-- *Bottom tabs* appear in a full-width, square-cornered Material 3 bar flush with the bottom edge. Allow 64 dp plus the system gesture inset. Show Goblins first and Inbox second, with a count badge on Inbox.
+- *Bottom tabs* appear in a full-width, square-cornered Material 3 bar flush with the bottom edge. Allow 64 dp plus the system gesture inset. Show Goblins first and Inbox second, with an Inbox badge for items needing the Human plus unread Open conversations. Use amber when anything needs the Human and lime for unread alone.
 
 Decided (Human, 15 Dec): the second tab is called *Inbox*, as on the canvas.
 
@@ -103,8 +103,8 @@ Notes:
 
 Navigation:
 - [ ] Keep both tabs visible on deeper screens, including Host request review. Hide them while the keyboard is open, throughout Terminal, on Add Host and Edit Host, and on the Start work setup form through Run and its outcome. Keep the tabs on the project picker. Restore them on leaving these forms once the keyboard is closed.
-- [ ] The Inbox tab shows a count badge whenever at least one item waits on the Human, and no badge at zero.
-- [ ] The needs-you count on Home's top bar and on the tab are always the same number.
+- [ ] The Inbox tab shows the combined count in amber when anything needs the Human and lime for unread alone. Hide the badge at zero and while the mailbox loads.
+- [ ] Home's top bar counts only items waiting on the Human.
 - [ ] Launched from the Android launcher, the app opens on Goblins (Home), whether or not anything is waiting.
 - [ ] Opened from a notification, the app shows the exact item the notification is about (that conversation, that Host request), not Home or a list.
 - [ ] The screen map is the complete list of entry points: each screen opens from every entry point listed for it, and from no other.

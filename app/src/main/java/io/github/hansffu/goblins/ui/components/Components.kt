@@ -78,18 +78,28 @@ internal fun Chevron() = Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null
 
 @Composable
 internal fun Tabs(inbox: Boolean, state: Overview, select: (Boolean) -> Unit) {
-    val count = if (state.loadingMailbox) 0 else state.waiting.size
+    val sections = if (state.loadingMailbox) null else state.inbox
+    val needsYou = sections?.needsYou?.size ?: 0
+    val unread = sections?.openConversations?.count { it.conversation!!.unread } ?: 0
+    val count = needsYou + unread
+    val description = buildList {
+        if (needsYou > 0) add(if (needsYou == 1) "1 needs you" else "$needsYou need you")
+        if (unread > 0) add("$unread unread")
+    }.joinToString(", ")
     NavigationBar(Modifier.background(panel).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
         .height(64.dp), containerColor = panel, windowInsets = WindowInsets(0)) {
         for (isInbox in listOf(false, true)) {
             val title = if (isInbox) "Inbox" else "Goblins"
             NavigationBarItem(selected = inbox == isInbox, onClick = { select(isInbox) },
-                modifier = Modifier.semantics { if (isInbox && count > 0) stateDescription = "$count waiting" },
+                modifier = Modifier.semantics { if (isInbox && count > 0) stateDescription = description },
                 colors = NavigationBarItemDefaults.colors(selectedIconColor = lime, indicatorColor = greenTint,
                     selectedTextColor = palette.onSurface, unselectedIconColor = muted, unselectedTextColor = muted),
                 icon = {
                     BadgedBox(badge = {
-                        if (isInbox && count > 0) Badge(containerColor = amber, contentColor = Color.Black) {
+                        if (isInbox && count > 0) Badge(
+                            containerColor = if (needsYou > 0) amber else lime,
+                            contentColor = if (needsYou > 0) Color.Black else palette.onPrimary,
+                        ) {
                             Text("$count", Modifier.clearAndSetSemantics { testTag = "inbox-badge" })
                         }
                     }) {

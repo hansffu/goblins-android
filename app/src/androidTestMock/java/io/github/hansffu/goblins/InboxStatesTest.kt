@@ -6,6 +6,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
@@ -26,6 +27,8 @@ import io.github.hansffu.goblins.persistence.ActionDatabase
 import io.github.hansffu.goblins.persistence.InboxActions
 import io.github.hansffu.goblins.sync.ConnectionManager
 import io.github.hansffu.goblins.ui.components.Tabs
+import io.github.hansffu.goblins.ui.theme.amber
+import io.github.hansffu.goblins.ui.theme.lime
 import io.github.hansffu.goblins.ui.theme.palette
 import java.io.File
 import kotlinx.coroutines.*
@@ -115,8 +118,38 @@ class InboxStatesTest {
         } finally { db.close() }
     }
 
+    @Test fun tabBadgeTracksUnreadAndRequests() {
+        compose.waitUntil(8000) { manager.overview().waiting.size == 3 }
+        val live = manager.connections.value.getValue(entry.id) as Connection.Live
+        val thread = live.conversations.first { it.status == "open" }
+        fun show(unread: Boolean, request: Boolean) {
+            val snapshot = live.copy(conversations = listOf(thread.copy(unread = unread)),
+                requests = if (request) live.requests else emptyList())
+            current.value = Overview(listOf(entry), mapOf(entry.id to snapshot))
+        }
+        val badge = compose.onNodeWithTag("inbox-badge", useUnmergedTree = true)
+        fun checkBadge(description: String, color: androidx.compose.ui.graphics.Color) {
+            compose.onNode(hasText("Inbox") and hasClickAction()).assert(hasStateDescription(description))
+            val pixels = badge.captureToImage().toPixelMap()
+            Assert.assertTrue((0 until pixels.width).any { x ->
+                (0 until pixels.height).any { y -> pixels[x, y] == color }
+            })
+        }
+        show(unread = true, request = false)
+        mount(initialLabel = "All 1")
+        checkBadge("1 unread", lime)
+        show(unread = true, request = true)
+        checkBadge("1 needs you, 1 unread", amber)
+        capture("badge-mixed")
+        show(unread = false, request = true)
+        checkBadge("1 needs you", amber)
+        show(unread = false, request = false)
+        badge.assertDoesNotExist()
+    }
+
     @Test fun pickSendOpenAndHistory() {
         mount()
+        compose.onNode(hasStateDescription("3 need you, 2 unread")).assertExists()
         compose.onNodeWithText("All 5").assertIsSelected()
         compose.onNodeWithText("Needs you 3").assertExists()
         compose.onNodeWithText("OPEN CONVERSATIONS · 2").assertExists()
@@ -133,7 +166,6 @@ class InboxStatesTest {
         await("You: SQLite in-memory")
         compose.onNodeWithText("Already answered").assertDoesNotExist()
         compose.onNodeWithText("Needs you 2").assertExists()
-        compose.onNode(hasStateDescription("2 waiting")).assertExists()
         compose.onNodeWithText("All 5").assertExists()
         compose.onNodeWithText("Conversations 4").assertIsSelected()
         compose.onNodeWithText("WAITING FOR AN ANSWER · 1").assertExists()
