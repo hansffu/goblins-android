@@ -2,6 +2,7 @@ package io.github.hansffu.goblins
 
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.res.Configuration
 import android.view.inputmethod.InputMethodManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
@@ -25,6 +26,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
@@ -87,9 +89,18 @@ internal fun TerminalScreen(name: String, host: String, activity: String, exitCo
             resized = false
         }
     }
+    val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    var manual by rememberSaveable { mutableStateOf(false) }
+    val fullScreen = landscape || manual
+    var pad by remember(fullScreen, live, error) { mutableStateOf(false) }
+    if (fullScreen) ImmersiveTerminal()
     BackHandler {
-        if (keyboard) context.getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(grid.windowToken, 0)
-        else back()
+        when {
+            pad -> pad = false
+            keyboard -> context.getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(grid.windowToken, 0)
+            manual && !landscape -> manual = false
+            else -> back()
+        }
     }
 
     fun paste(value: String) {
@@ -99,11 +110,28 @@ internal fun TerminalScreen(name: String, host: String, activity: String, exitCo
         session.paste(value)
     }
 
+    fun pasteClipboard() {
+        val value = clipboard.primaryClip?.getItemAt(0)?.text?.toString().orEmpty()
+        if (value.contains('\n') || value.contains('\r')) pending = value
+        else if (value.isNotEmpty()) paste(value)
+    }
+
+    fun press(label: String) {
+        when (label) {
+            "Ctrl" -> control = !control
+            "Esc" -> grid.key("Escape")
+            "⇧Tab" -> grid.key("ShiftTab")
+            "PgUp" -> grid.key("PageUp")
+            "PgDn" -> grid.key("PageDown")
+            else -> grid.key(label)
+        }
+    }
+
     val takeover = status == TerminalStatus.TakingOver
     val returning = status == TerminalStatus.Reattaching || status == TerminalStatus.Background
     val connecting = takeover || returning || status == TerminalStatus.Connecting || status == TerminalStatus.Starting
-    Column(Modifier.fillMaxSize().padding(horizontal = 8.dp)) {
-        Row(Modifier.fillMaxWidth().height(64.dp), verticalAlignment = Alignment.CenterVertically) {
+    Column(Modifier.fillMaxSize().padding(horizontal = if (fullScreen) 0.dp else 8.dp)) {
+        if (!fullScreen) Row(Modifier.fillMaxWidth().height(64.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
             Column(Modifier.weight(1f)) {
                 Text(plain(name), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -127,6 +155,9 @@ internal fun TerminalScreen(name: String, host: String, activity: String, exitCo
                 Text(if (live) "Live" else if (connecting) "Connecting" else "Offline",
                     color = if (live) lime else palette.onSurface, style = MaterialTheme.typography.labelMedium)
             }
+            IconButton({ manual = true }) {
+                Icon(painterResource(R.drawable.terminal_fullscreen), "Full screen")
+            }
             MoreMenu { close ->
                 DropdownMenuItem({ Text("Detach") }, { close(); back() }, enabled = live || connecting)
                 DropdownMenuItem({ Text("Copy screen text") }, {
@@ -137,8 +168,9 @@ internal fun TerminalScreen(name: String, host: String, activity: String, exitCo
             }
         }
         val shape = RoundedCornerShape(10.dp)
-        Box(Modifier.fillMaxWidth().weight(1f).clip(shape).background(Color(0xff080b09))
-            .border(1.dp, line, shape).padding(9.dp)) {
+        val surround = if (fullScreen) Modifier.background(Color(0xff080b09)).padding(5.dp)
+            else Modifier.clip(shape).background(Color(0xff080b09)).border(1.dp, line, shape).padding(9.dp)
+        Box(Modifier.fillMaxWidth().weight(1f).then(surround)) {
             AndroidView(factory = { grid }, modifier = Modifier.fillMaxSize().onSizeChanged { bounds = it }
                 .alpha(if (status == TerminalStatus.Lost || returning) .4f else 1f)) {
                 it.confirmPaste = { value -> pending = value }
@@ -159,6 +191,10 @@ internal fun TerminalScreen(name: String, host: String, activity: String, exitCo
                         style = MaterialTheme.typography.labelMedium)
                 }
             }
+            if (fullScreen) TerminalKeypad(
+                landscape, live, control, pad, { pad = it }, ::press,
+                keyboard = { grid.performClick() }, paste = ::pasteClipboard, exit = { manual = false },
+            )
             if (!live || !error.isNullOrBlank()) {
                 Column(Modifier.align(Alignment.Center).padding(8.dp).verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -174,7 +210,7 @@ internal fun TerminalScreen(name: String, host: String, activity: String, exitCo
                 }
             }
         }
-        Row(Modifier.fillMaxWidth().padding(top = 8.dp).height(44.dp),
+        if (!fullScreen) Row(Modifier.fillMaxWidth().padding(top = 8.dp).height(44.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             val modifiers = rememberScrollState()
             Row(Modifier.weight(1f).drawWithContent {
@@ -185,20 +221,20 @@ internal fun TerminalScreen(name: String, host: String, activity: String, exitCo
                 }
             }.horizontalScroll(modifiers),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                TerminalButton("Esc", live, 46.dp) { grid.key("Escape") }
-                TerminalButton("Tab", live, 46.dp) { grid.key("Tab") }
-                TerminalButton("⇧Tab", live, 54.dp) { grid.key("ShiftTab") }
-                TerminalButton("Ctrl", live, 48.dp, control) { control = !control }
-                TerminalButton("PgUp", live, 54.dp) { grid.key("PageUp") }
-                TerminalButton("PgDn", live, 54.dp) { grid.key("PageDown") }
+                for (key in listOf("Esc", "Tab", "⇧Tab", "Ctrl", "PgUp", "PgDn")) {
+                    val width = when (key) {
+                        "Esc", "Tab" -> 46.dp
+                        "Ctrl" -> 48.dp
+                        else -> 54.dp
+                    }
+                    TerminalButton(key, live, width, control && key == "Ctrl") { press(key) }
+                }
             }
-            TerminalButton("Up", live, 40.dp) { grid.key("Up") }
-            TerminalButton("Down", live, 40.dp) { grid.key("Down") }
-            TerminalButton("Left", live, 40.dp) { grid.key("Left") }
-            TerminalButton("Right", live, 40.dp) { grid.key("Right") }
-            TerminalButton("Enter", live, 52.dp, true) { grid.key("Enter") }
+            for (key in listOf("Up", "Down", "Left", "Right", "Enter")) {
+                TerminalButton(key, live, if (key == "Enter") 52.dp else 40.dp, key == "Enter") { press(key) }
+            }
         }
-        if (!keyboard) {
+        if (!fullScreen && !keyboard) {
             Spacer(Modifier.height(10.dp))
             if (takeover) OutlinedButton(back, Modifier.fillMaxWidth().height(48.dp),
                 shape = MaterialTheme.shapes.large) { Text("Cancel", color = palette.onSurface) }
@@ -211,9 +247,7 @@ internal fun TerminalScreen(name: String, host: String, activity: String, exitCo
                     Text("Keyboard")
                 }
                 OutlinedButton({
-                    val value = clipboard.primaryClip?.getItemAt(0)?.text?.toString().orEmpty()
-                    if (value.contains('\n') || value.contains('\r')) pending = value
-                    else if (value.isNotEmpty()) paste(value)
+                    pasteClipboard()
                 }, Modifier.weight(.52f).fillMaxHeight(), enabled = live, shape = MaterialTheme.shapes.large,
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = palette.onSurface),
                     border = BorderStroke(1.dp, line)) {
@@ -223,7 +257,7 @@ internal fun TerminalScreen(name: String, host: String, activity: String, exitCo
                 }
             }
         }
-        Spacer(Modifier.height(if (keyboard) 8.dp else 14.dp))
+        if (!fullScreen) Spacer(Modifier.height(if (keyboard) 8.dp else 14.dp))
     }
     pending?.let { value ->
         AlertDialog(onDismissRequest = { pending = null },
@@ -241,7 +275,7 @@ internal fun TerminalScreen(name: String, host: String, activity: String, exitCo
 }
 
 @Composable
-private fun TerminalButton(label: String, live: Boolean, width: Dp, selected: Boolean = false, action: () -> Unit) {
+internal fun TerminalButton(label: String, live: Boolean, width: Dp, selected: Boolean = false, action: () -> Unit) {
     Surface(onClick = action, enabled = live, shape = RoundedCornerShape(10.dp),
         modifier = Modifier.width(width).fillMaxHeight().alpha(if (live) 1f else .38f),
         border = BorderStroke(1.dp, line), color = if (selected) greenTint else panel,

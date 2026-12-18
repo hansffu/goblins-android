@@ -1,5 +1,7 @@
 package io.github.hansffu.goblins
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
@@ -118,6 +120,23 @@ class TerminalScrollTest {
             compose.onNodeWithText("PgUp").performScrollTo().performClick()
             compose.onNodeWithText("PgDn").performScrollTo().performClick()
             compose.waitUntil(3000) { sent.toString().contains("\u001b[5~\u001b[6~") }
+
+            compose.onNodeWithContentDescription("Full screen").performClick()
+            compose.onNodeWithContentDescription("Open keypad").performClick()
+            compose.onNodeWithText("PgUp").performClick().performClick()
+            compose.waitUntil(3000) { sent.toString().contains("\u001b[5~\u001b[5~") }
+            sent.reset()
+            compose.runOnIdle {
+                compose.activity.getSystemService(ClipboardManager::class.java)!!
+                    .setPrimaryClip(ClipData.newPlainText("test", "one\ntwo"))
+            }
+            compose.onNodeWithText("Paste").performClick()
+            compose.onNodeWithText("Paste 2 lines?").assertIsDisplayed()
+            compose.onNodeWithText("Cancel").performClick()
+            compose.onNodeWithContentDescription("Open keypad").performClick()
+            compose.onNodeWithText("Exit").performClick()
+            compose.onNodeWithContentDescription("Full screen").assertIsDisplayed()
+            Assert.assertEquals(0, sent.size())
 
             source.write("\u001b[?1003l\u001b[?1049l".encodeToByteArray())
             source.flush()

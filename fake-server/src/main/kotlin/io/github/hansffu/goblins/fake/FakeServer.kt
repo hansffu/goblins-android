@@ -56,6 +56,8 @@ class FakeServer(private val clock: () -> ULong = { 1uL }) {
     @Volatile var holdStopping = false
     @Volatile var refuseStop = false
     @Volatile var refuseResize = false
+    @Volatile var terminalAttachments = 0
+        private set
     @Volatile var resizeRequests = 0
         private set
     @Volatile var refusedResizes = 0
@@ -71,6 +73,7 @@ class FakeServer(private val clock: () -> ULong = { 1uL }) {
         val data = checkNotNull(overview)
         val target = data.sessions.single { it.id == sessionId }
         check(!attached || (!target.terminalAttached && target.state == SessionState.RUNNING))
+        if (attached) terminalAttachments++
         overview = data.copy(sessions = data.sessions.map {
             if (it == target) it.copy(terminalAttached = attached) else it
         })

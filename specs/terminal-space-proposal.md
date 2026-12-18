@@ -52,7 +52,8 @@ Today `TerminalScreen.kt` sizes the grid against the closed window (`currentWind
 - *Decided by the Human, 17 Dec:* Terminal follows system auto-rotate, like the rest of the app. Leave orientation under Android control.
 - Landscape always uses full screen, with the key button, because the top bar and key row would take too much of the height. That gives about 118 × 21 at 11 sp.
 - In landscape, the keyboard leaves about 8 rows. That's below the 12-row floor, so the Terminal keeps its size and pans, with the hint shown.
-- After rotating, send one resize once the layout settles, as today. Rotation keeps the attachment.
+- After rotating, send one resize once the layout settles, as today. Rotation keeps the attachment and restores the prior portrait mode on return.
+- In landscape, omit Exit from the keypad. Once the keypad and keyboard are closed, Back leaves Terminal and restores the system bars.
 
 ## 5. Gboard incognito and toolbar
 

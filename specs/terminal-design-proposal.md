@@ -52,7 +52,7 @@ Disable input and show a full-width **Cancel** button.
 ## 3. Live screen
 
 The app draws a trusted top bar with Back, **snikk**, **laptop · waiting
-for input**, a **Live** pill and an overflow menu. The menu offers
+for input**, a **Live** pill, a **Full screen** button and an overflow menu. The menu offers
 **Detach**, **Copy screen text** and **Font size**. Derive identity and
 activity from the Host record. Confine terminal output to a near-black
 grid with a fixed palette and a 1 dp outline.
@@ -64,7 +64,7 @@ grid with a fixed palette and a 1 dp outline.
 | Esc · Tab · ⇧Tab · Ctrl · ↑ ↓ ← → · Enter | Same key row above the keyboard |
 | Keyboard and Paste | System keyboard |
 
-Tap **Keyboard** or the grid to type. Back hides the keyboard first.
+Tap **Keyboard** or the grid to type. With the keypad closed, Back hides the keyboard first.
 Opening or closing it resizes the remote rows to fit the measured grid,
 keeping columns stable. Below 12 fitting rows keep the current size and
 show “Too short to resize · drag down for the top rows”. After a resize,
@@ -75,6 +75,22 @@ Arrows and Enter also work with the keyboard closed.
 Only **Live** accepts input. Drop input outside that state and never
 replay it. Confirm multiline paste with “Paste N lines?” and honor
 bracketed paste mode. Use the terminal’s cursor-key mode for arrows.
+
+### Full screen and rotation
+
+Full screen removes the app controls and grid outline. Swipe from an edge
+to reveal the system bars briefly. Connection and error notices remain visible.
+Drag the 52 dp round button to either side. Its green dot indicates Live.
+The button remembers its side and relative height and stays above the keyboard.
+Tap it to toggle the keypad. The keypad stays open for repeated keys.
+Tap outside to dismiss it. Keyboard and Paste use the usual input safeguards.
+
+Follow Android auto-rotate. Landscape always opens full screen and omits
+**Exit** from the keypad. Rotating preserves the attachment and restores the
+previous portrait mode on return. Back closes the keypad, hides the keyboard,
+exits manual full screen in portrait, then leaves Terminal, one step per press.
+Leaving restores the system bars. A new portrait visit starts with controls.
+See [full screen and rotation checks](terminal-space-proposal.md#6-acceptance-checks).
 
 ## 4. Leaving, backgrounding and returning
 
