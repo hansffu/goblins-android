@@ -166,4 +166,29 @@ class TerminalTest {
             assertTrue(a.shared("s1").isEmpty())
         }
     }
+
+    @Test fun lostCreateReplyLeavesOneShellAndLimitRefusalCreatesNothing() = runTest {
+        val server = FakeServer().apply { seedOverview(true) }
+        val id = ItemId("a", "s1")
+        val store = ServerStore { listOf(ServerEntry("a", "desk", "dev")) }
+        ConnectionManager(backgroundScope, store, MemoryActions()) { server.connect() }.use { manager ->
+            fun api(): SharedTerminals {
+                val host = manager.connections.value["a"] as Connection.Live
+                return manager.sharedTerminals(id, host.instance, host.connectionId)!!
+            }
+            runCurrent()
+            val original = api()
+            server.dropNextReply = true
+            assertFails { original.create("") }
+            manager.reconnect("a")
+            runCurrent()
+            assertEquals("shell", api().list().single().label)
+            assertEquals(1, server.sharedCreates)
+            repeat(15) { server.addShared("s1") }
+            val refusal = assertFailsWith<io.github.hansffu.goblins.protocol.RpcError> { api().create("logs") }
+            assertEquals(-32010, refusal.code)
+            assertEquals(1, server.sharedCreates)
+            assertEquals(16, api().list().size)
+        }
+    }
 }

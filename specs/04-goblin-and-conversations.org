@@ -130,6 +130,11 @@ Goblin activity and Terminal (see [[./terminal-design-proposal.md][Android Termi
 - [ ] Show outlined *Terminal* and filled *New conversation* side by side. Both are enabled for running Goblins. If the Terminal is already open somewhere else, ask before detaching the other client.
 - [ ] A stopped Goblin has a neutral badge and both buttons remain visible and disabled.
 
+Shared terminals (see [[./shared-terminals-proposal.md][approved design]]):
+- [ ] Between Open and Resolved, list the running Goblin’s shared terminals with their IDs, origins, ages, recent lines and attachment state. Keep Main on the Terminal button.
+- [ ] Offer + New up to 16 terminals. Warn that the Goblin can read and type in the shell. Require confirmation for takeover and Close. Back and Detach leave the program running.
+- [ ] After exit, keep the final screen frozen until Back. Recheck interrupted connections against the Server and drop stale selections on restart.
+
 Goblin no longer running:
 - [ ] A conversation with a Goblin that has stopped stays readable for as long as the Server keeps its messages. The message field says the Goblin isn't running, and sending is disabled. Its open items leave the Inbox (spec 03).
 - [ ] When the Server no longer keeps older messages of a conversation, the conversation says so at its top instead of looking complete.
@@ -142,7 +147,6 @@ Goblin no longer running:
 
 * Out of scope
 
-- Named terminal attachments. The main Terminal is described in [[../README.md][Use a Goblin’s terminal]].
 - Messages between Goblins (spec 07, Raid Activity).
 - How Goblin content is rendered and protected (spec 10).
 - Asking for automatic progress updates: progress is asked for in the conversation, and the design doc rejected "Ask for update" buttons and follow toggles.

@@ -26,7 +26,7 @@ Tailscale and revoke any phone keys on the Hosts.
 
 ## Use a Goblin’s terminal
 
-Open a running Goblin and tap **Terminal**. If it is open somewhere
+Open a running Goblin and tap **Terminal** for its main terminal. If it is open somewhere
 else, **Cancel** leaves that client connected. **Detach and open**
 requests one detach and attaches here when free. Cancelling after
 confirmation stops the phone from attaching, though the other client
@@ -49,6 +49,28 @@ app immediately releases the phone’s attachment and keeps the Goblin
 running. On return the phone reconnects automatically if the Terminal is
 free. If another client took it, the app returns to the Goblin screen.
 After a connection loss, check the last input before using **Reattach**.
+
+### Shared terminals
+
+On a running Goblin’s screen, look between **Open** and **Resolved**.
+Tap a terminal to open it or **+ New** to start a shell in the sandbox.
+A name is optional. Check the ID beside the label to distinguish two shells.
+**By you** includes shells opened from Emacs. The Goblin can read and type
+in shared terminals. Avoid passwords and other secrets. A recent line can
+appear in the list when you return.
+
+**Open elsewhere** means another client is attached. **Cancel** leaves it
+alone. **Detach and open** asks it to release the terminal. To switch,
+go back and choose another row. Back and **Detach** leave the program
+running. **Close terminal…** ends the program and its children after
+confirmation, even if the Goblin started it. Main has no Close action.
+Each Goblin can have up to 16 shared terminals.
+
+If the connection drops, check the last input when the phone reconnects.
+Input is never replayed. If creating a shell was interrupted, check the
+refreshed list before starting another. Once the Server confirms a program
+has exited, **Ended** keeps the last screen visible until you leave.
+The phone does not save or recreate terminals after a Server restart.
 
 ## Build and run JVM tests
 
