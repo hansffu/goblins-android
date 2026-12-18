@@ -18,11 +18,14 @@ import io.github.hansffu.goblins.domain.Overview
 import io.github.hansffu.goblins.home.HomeLinks
 import io.github.hansffu.goblins.home.HomeScreen
 import io.github.hansffu.goblins.home.homeGraph
+import io.github.hansffu.goblins.hosts.AddHost
+import io.github.hansffu.goblins.hosts.EditHost
 import io.github.hansffu.goblins.hosts.HostsStore
 import io.github.hansffu.goblins.hosts.hostsGraph
 import io.github.hansffu.goblins.inbox.*
 import io.github.hansffu.goblins.raids.RaidViewModel
 import io.github.hansffu.goblins.raids.raidsGraph
+import io.github.hansffu.goblins.setup.Setup
 import io.github.hansffu.goblins.setup.setupGraph
 import io.github.hansffu.goblins.ui.components.Tabs
 import io.github.hansffu.goblins.ui.theme.palette
@@ -36,7 +39,9 @@ internal fun AppNavHost(state: Overview, store: HostsStore, delivery: Intent?, c
     val nav = rememberNavController()
     val top by nav.currentBackStackEntryAsState()
     val terminal = top?.destination?.hasRoute<TerminalPage>() == true
-    val showTabs = !terminal && !WindowInsets.isImeVisible
+    // A tab reset would discard entry-scoped edits or the result of a pending Run.
+    val form = top?.destination?.let { it.hasRoute<Setup>() || it.hasRoute<AddHost>() || it.hasRoute<EditHost>() } == true
+    val showTabs = !terminal && !form && !WindowInsets.isImeVisible
     // Terminal reserves system bars only when its own controls are visible.
     val insets = when {
         terminal -> WindowInsets.displayCutout.union(WindowInsets.ime)

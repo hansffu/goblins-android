@@ -102,7 +102,7 @@ Notes:
 * UX acceptance criteria
 
 Navigation:
-- [ ] Keep both tabs visible on deeper screens, including Host request review. Hide them while the keyboard is open and throughout Terminal.
+- [ ] Keep both tabs visible on deeper screens, including Host request review. Hide them while the keyboard is open, throughout Terminal, on Add Host and Edit Host, and on the Start work setup form through Run and its outcome. Keep the tabs on the project picker. Restore them on leaving these forms once the keyboard is closed.
 - [ ] The Inbox tab shows a count badge whenever at least one item waits on the Human, and no badge at zero.
 - [ ] The needs-you count on Home's top bar and on the tab are always the same number.
 - [ ] Launched from the Android launcher, the app opens on Goblins (Home), whether or not anything is waiting.

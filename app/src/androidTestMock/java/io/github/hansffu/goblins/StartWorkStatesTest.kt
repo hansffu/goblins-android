@@ -57,7 +57,7 @@ class StartWorkStatesTest {
                                     }
                                 }
                             }
-                            if (route.value !is Setup || WindowInsets.ime.getBottom(LocalDensity.current) == 0)
+                            if (route.value !is Setup && WindowInsets.ime.getBottom(LocalDensity.current) == 0)
                                 Tabs(false, state) {}
                         }
                     }
