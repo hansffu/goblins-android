@@ -79,8 +79,8 @@ internal fun Chevron() = Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null
 @Composable
 internal fun Tabs(inbox: Boolean, state: Overview, select: (Boolean) -> Unit) {
     val count = if (state.loadingMailbox) 0 else state.waiting.size
-    HorizontalDivider()
-    NavigationBar(containerColor = panel, windowInsets = WindowInsets(0)) {
+    NavigationBar(Modifier.background(panel).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
+        .height(64.dp), containerColor = panel, windowInsets = WindowInsets(0)) {
         for (isInbox in listOf(false, true)) {
             val title = if (isInbox) "Inbox" else "Goblins"
             NavigationBarItem(selected = inbox == isInbox, onClick = { select(isInbox) },

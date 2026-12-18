@@ -26,7 +26,7 @@ class ColdStartTest {
             compose.waitUntil(10_000) { compose.onNodeWithText("Pool swap + integration tests").isDisplayed() }
             compose.onNodeWithContentDescription("Resolve").assertIsDisplayed()
             compose.onNodeWithContentDescription("Back").performClick()
-            compose.onNodeWithText("api-refactor").assertIsDisplayed()
+            compose.onNodeWithText("All 8").assertIsSelected()
         }
     }
 }

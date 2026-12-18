@@ -40,7 +40,7 @@ internal fun NotificationSettings(notifications: Notifications) {
     if (disabled.isEmpty()) return
     val context = LocalContext.current
     val store = context.notificationPreferences
-    val prefs by store.data.collectAsStateWithLifecycle(null)
+    val prefs by notifications.bannerPreferences.collectAsStateWithLifecycle()
     val saved = prefs ?: return
     if (current.key in saved[dismissedSets].orEmpty()) return
     val scope = rememberCoroutineScope()

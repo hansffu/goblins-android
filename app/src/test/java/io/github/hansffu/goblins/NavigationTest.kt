@@ -10,7 +10,7 @@ import io.github.hansffu.goblins.hosts.Hosts
 import io.github.hansffu.goblins.hosts.trust
 import io.github.hansffu.goblins.inbox.Review
 import io.github.hansffu.goblins.navigation.Root
-import io.github.hansffu.goblins.navigation.TabState
+import io.github.hansffu.goblins.navigation.parentTab
 import io.github.hansffu.goblins.ui.components.context
 import io.github.hansffu.goblins.ui.components.plain
 import io.github.hansffu.goblins.ui.components.safeLine
@@ -59,16 +59,11 @@ class NavigationTest {
         assertNull(overview(live).host("desk", "previous"))
     }
 
-    @Test fun notificationTargetsSelectTheirTabWithoutChangingTheSavedTab() {
-        val tabs = TabState(inbox = false, openRoot = false)
-        assertFalse(tabs.selected(null))
-        assertTrue(tabs.selected(Review("desk", "i1", "s1", "p")))
-        assertTrue(tabs.selected(Root))
-        assertFalse(tabs.inbox)
-        tabs.inbox = true
-        assertFalse(tabs.selected(Hosts))
-        assertFalse(tabs.selected(ThreadPage("desk", "i1", "s1", "c")))
-        assertTrue(tabs.selected(null))
+    @Test fun itemNotificationsBelongToInboxAndHostsStaysOnHome() {
+        assertTrue(Review("desk", "i1", "s1", "p").parentTab().inbox)
+        assertTrue(Root.parentTab().inbox)
+        assertTrue(ThreadPage("desk", "i1", "s1", "c").parentTab().inbox)
+        assertFalse(Hosts.parentTab().inbox)
     }
 
     @Test fun contextAndRunTargets() {

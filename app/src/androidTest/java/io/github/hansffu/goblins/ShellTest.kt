@@ -15,6 +15,7 @@ class ShellTest {
 
     private fun text(label: String) = compose.onNodeWithText(label)
     private fun tap(label: String) = text(label).performClick()
+    private fun tab(title: String) = compose.onNode(hasText(title) and hasClickAction())
     private fun back() {
         InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
         compose.waitForIdle()
@@ -42,18 +43,17 @@ class ShellTest {
         text("Inbox").assert(hasStateDescription("5 waiting"))
         tap("All hosts")
         text("1 needs attention").assertIsDisplayed()
-        text("build-box").assertIsDisplayed()
+        text("build-box").performScrollTo().assertIsDisplayed()
         back()
         tap("5 need you")
         text("NEEDS YOU · 5").assertIsDisplayed()
         tap("Pool swap + integration tests")
         compose.onNodeWithContentDescription("Resolve").assertIsDisplayed()
-        text("release-2-4").assertIsDisplayed()
-        tap("Goblins")
+        tab("Inbox").assertIsSelected()
+        tab("Goblins").performClick()
         text("5 need you").assertIsDisplayed()
         tap("Inbox")
-        compose.onNodeWithContentDescription("Resolve").assertIsDisplayed()
-        back()
+        text("All 8").assertIsSelected()
         text("NEEDS YOU · 5").assertIsDisplayed()
     }
 
@@ -77,12 +77,13 @@ class ShellTest {
         text("Configuration").assertIsDisplayed()
     }
 
-    @Test fun detailRestoresAndStaleBackCannotPopParentOrRoot() {
+    @Test fun tabResetsAndStaleBackCannotPopParentOrRoot() {
         populated()
         tap("api-refactor")
         tap("Inbox")
         compose.onNode(hasText("Goblins") and hasClickAction()).performClick()
-        text("api-refactor").assertIsDisplayed()
+        text("5 need you").assertIsDisplayed()
+        tap("api-refactor")
         tap("Pool swap + integration tests")
         fun doubleBack() {
             val click = checkNotNull(compose.onNodeWithContentDescription("Back")
@@ -103,13 +104,44 @@ class ShellTest {
         text("5 need you").assertIsDisplayed()
     }
 
-    @Test fun tabSwitchRestoresHomeScroll() {
+    @Test fun tabTapsResetBothOverviews() {
         populated()
         text("shell").performScrollTo().assertIsDisplayed()
+        tab("Goblins").assertIsSelected().performClick()
+        text("All hosts").assertIsDisplayed()
+        text("shell").performScrollTo()
         tap("Inbox")
+        text("History").performScrollTo().performClick()
+        tab("Inbox").performClick()
+        text("All 8").assertIsSelected().assertIsDisplayed()
+        text("Typography").performScrollTo()
+        tab("Inbox").performClick()
         text("NEEDS YOU · 5").assertIsDisplayed()
-        compose.onNode(hasText("Goblins") and hasClickAction()).performClick()
-        text("shell").assertIsDisplayed()
+        tab("Goblins").performClick()
+        text("All hosts").assertIsDisplayed()
+    }
+
+    @Test fun backRestoresScrolledConversationsAndTabResetKeepsDraft() {
+        populated()
+        tap("Inbox")
+        text("Conversations 6").performScrollTo().performClick()
+        val row = text("Typography").performScrollTo().assertIsDisplayed()
+        val before = row.fetchSemanticsNode().positionInRoot.y
+        row.performClick()
+        compose.onNodeWithContentDescription("Resolve").assertIsDisplayed()
+        back()
+        text("Conversations 6").assertIsSelected()
+        org.junit.Assert.assertEquals(before, row.fetchSemanticsNode().positionInRoot.y, 1f)
+        row.performClick()
+        val field = compose.onNode(hasSetTextAction())
+        field.performClick().performTextReplacement("Unsent")
+        compose.waitUntil(5000) { !tab("Inbox").isDisplayed() }
+        back()
+        compose.waitUntil(5000) { tab("Inbox").isDisplayed() }
+        tab("Inbox").performClick()
+        text("All 8").assertIsSelected()
+        row.performScrollTo().performClick()
+        field.assertTextContains("Unsent").performTextClearance()
     }
 
     @Test fun raidMemberAndPreset() {
@@ -141,12 +173,14 @@ class ShellTest {
 
     @Test fun notificationParentsAndReplacementGuard() {
         populated()
+        tap("Inbox")
+        text("History").performScrollTo().performClick()
         deliver("conversation", "s2", "c1")
         compose.waitUntil(5_000) { text("Pool swap + integration tests").isDisplayed() }
+        tab("Inbox").assertIsSelected()
         back()
-        text("api-refactor").assertIsDisplayed()
-        back()
-        text("5 need you").assertIsDisplayed()
+        text("All 8").assertIsSelected()
+        text("History").performScrollTo().performClick()
         deliver("request", "s3", "p3")
         compose.waitUntil(5_000) { text("Open this request from Inbox to check its details.").isDisplayed() }
         text("Approve").assertDoesNotExist()
@@ -163,6 +197,7 @@ class ShellTest {
         deliver("request", "s3", "p3", approval = "approval-3")
         compose.waitUntil(5_000) { text("Approve").isDisplayed() }
         compose.onNodeWithContentDescription("pandoc").assertIsDisplayed()
+        tab("Inbox").assertIsSelected()
         text("Deny").assertIsEnabled()
         back()
         text("NEEDS YOU · 5").assertIsDisplayed()
@@ -175,6 +210,7 @@ class ShellTest {
         tap("Inbox")
         compose.onNodeWithText("History").performScrollTo().performClick()
         text("Package graphviz").performScrollTo().performClick()
+        tab("Inbox").assertIsSelected()
         text("Denied").assertIsDisplayed()
         text("Approve").assertDoesNotExist()
         text("Deny").assertDoesNotExist()

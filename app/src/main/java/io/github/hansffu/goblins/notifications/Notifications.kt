@@ -38,6 +38,8 @@ internal class Notifications(context: Context, private val store: HostsStore, pr
     private var missing = emptyList<String>()
     private val refresh = MutableStateFlow(0)
     private val preferences = context.notificationPreferences
+    // Restore the banner on the first layout so Back does not clamp the saved Inbox scroll.
+    val bannerPreferences = preferences.data.stateIn(scope, SharingStarted.Lazily, null)
     val settings = MutableStateFlow<AlertSettings?>(null)
 
     fun dismiss(current: AlertSettings) {

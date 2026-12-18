@@ -69,7 +69,7 @@ Acting from a notification:
 - [ ] Suggested answers appear as actions only when they fit in Android's action limit and each label can be shown in full as "Reply: …" (spec 10); otherwise the notification offers *Reply* and *Open*.
 - [ ] Approve and deny are offered only for the kinds spec 05 allows from a card or notification.
 - [ ] The app adds no fingerprint or PIN step of its own to a notification action (spec 01, decided 15 Dec). Whether Android itself requires the phone to be unlocked first is architect question 2.
-- [ ] Tapping the body of a notification opens the exact item (spec 00).
+- [ ] Tapping an item notification opens its conversation or Host request review without sending a reply or decision. On cold and warm entry, Inbox is selected and Back goes directly to the top of All (spec 00).
 
 Stale actions:
 - [ ] If the item changed, stopped counting or ended between the notification appearing and the Human acting (including while unlocking), the action is not sent, and the notification says what happened ("Already answered", "Already decided", "Withdrawn"), attributing it to another Client only with evidence.

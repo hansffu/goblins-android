@@ -31,7 +31,7 @@ Screenshots come from the design canvas, page "v2 · saved 14 Dec, evening". The
   - *Start work* (+): opens Start work (spec 08).
   - *Search*: finds Goblins, Projects and conversation subjects (Open question 2).
   - *Needs-you badge* ("5 need you"): opens the Inbox tab (spec 03).
-- *Bottom tabs*: *Goblins* (Home) and *Inbox*, which carries a count badge.
+- *Bottom tabs* appear in a full-width, square-cornered Material 3 bar flush with the bottom edge. Allow 64 dp plus the system gesture inset. Show Goblins first and Inbox second, with a count badge on Inbox.
 
 Decided (Human, 15 Dec): the second tab is called *Inbox*, as on the canvas.
 
@@ -102,15 +102,15 @@ Notes:
 * UX acceptance criteria
 
 Navigation:
-- [ ] The app has exactly two bottom tabs: Goblins and Inbox.
+- [ ] Keep both tabs visible on deeper screens, including Host request review. Hide them while the keyboard is open and throughout Terminal.
 - [ ] The Inbox tab shows a count badge whenever at least one item waits on the Human, and no badge at zero.
 - [ ] The needs-you count on Home's top bar and on the tab are always the same number.
 - [ ] Launched from the Android launcher, the app opens on Goblins (Home), whether or not anything is waiting.
 - [ ] Opened from a notification, the app shows the exact item the notification is about (that conversation, that Host request), not Home or a list.
 - [ ] The screen map is the complete list of entry points: each screen opens from every entry point listed for it, and from no other.
-- [ ] Android system back from a screen opened inside the app returns to the screen it was opened from.
-- [ ] Back from an item opened from a notification goes to the screen the item belongs under, then on up, never straight out of the app: a conversation to its Goblin, then Home; a Host request to the Inbox (Open question 3).
-- [ ] Each tab keeps its own place: switching tabs and back returns to the screen and scroll position the Human left.
+- [ ] Android Back returns to the previous screen. From a conversation or review opened in Inbox it restores the selected filter and scroll position.
+- [ ] Back from a conversation or review opened by notification returns directly to Inbox with All selected.
+- [ ] Every tab tap opens its overview at the top, including a tap on the selected tab. Inbox starts on All. Unsent conversation drafts survive the reset.
 
 Context:
 - [ ] Every screen where the Human decides something shows the Host, and the project, branch and Raid when they exist.
@@ -157,7 +157,7 @@ Navigation itself does not depend on other Clients. Counts and badges reflect wh
 For the Human (UX):
 1. /Decided 15 Dec: the tab stays "Inbox"./
 2. /Default (designer, 15 Dec), revisit in the task:/ *Search.* Finds Goblins (by Agent name), Projects and conversation subjects across connected Servers. Message text is not searched in the first version.
-3. /Default (designer, 15 Dec), revisit in the task:/ *Back from a notification.* Back goes to the screen the item belongs under: a conversation to its Goblin, then Home; a Host request to the Inbox. It never leaves the app halfway.
+3. /17 Dec, Inbox hub:/ Both kinds of item notification open over Inbox All.
 4. /Default (designer, 15 Dec), revisit in the task:/ *Raid in list context lines.* Yes, as proposed: the line ends with =· Raid= when the Goblin is in one, so the Raid is known before deciding (story 5).
 5. /Default (designer, 15 Dec), revisit in the task:/ *Light theme.* Dark only in the first version, as on the canvas.
 
@@ -166,14 +166,14 @@ For the architect: none yet.
 * Technical decisions for task 00
 
 - Keep the designer defaults above as working assumptions. Search matches Agent names, Project names and subjects case-insensitively on connected entries. Use dark Material 3, include the Raid suffix and synthesize the specified notification parents.
-- Use one typed Navigation Compose stack per tab. Keep both controllers and save each tab's Compose state, including scroll and query. A tab tap resumes its stack. The Home badge goes to the Inbox root. A fresh launcher start opens Home. A read-only explicit item intent replaces the target stack on cold or warm delivery. Recheck entry, Server instance, Goblin and item IDs against live state. A missing or replaced target stays unavailable. Spec 06 owns posting, durable identity recovery and actions.
+- Use one typed Navigation Compose stack. A tab tap replaces the stack with a fresh overview entry. The Home badge opens Inbox All. A fresh launcher start opens Home. A read-only explicit item intent replaces the stack on cold or warm delivery. Recheck entry, Server instance, Goblin and item IDs against live state. A missing or replaced target stays unavailable. Spec 06 owns posting, durable identity recovery and actions.
 - Project the application manager's Flow once into a shell ViewModel. Core builds the queue from running Goblins, pending Host requests and blocking Human conversations whose latest Message is from the Goblin. A last Human Message means Answered. Count once per conversation. Retain the last known conversations during refresh and indicate refresh. Disconnected entries contribute only to Hosts. Distinguish initial Connecting from Offline and count a slow attempt after 30 seconds.
 - Map both waiting activity values to waiting for you. Treat absent integration as non-agent pending richer Configuration evidence. Use checkout or working directory paths scoped to the entry for observed Projects. The snapshot has no verified Git branch field. Never substitute a Worktree name for a branch. Support a branch when known, and leave repository discovery, grouping and verified branch data to 02/08.
 - Keep untrusted values plain, single-line and separate from app status and controls. Render unknown Configurations by name with generic artwork. Use scripted Fake Server data through F3 in mock only. Screens in 01–08 expose navigation and read-only context here. Defer SSH, full lists and filters, messaging, decisions, notification delivery, Raid changes and Configuration discovery/Run to their feature tasks. Run routing consumes confirmed IDs only. Check the review-bot depth/default/Run example end to end with 08.
 
 ** Review decisions and follow-ups
 
-- Treat both tabs as peers. System Back at the Inbox root leaves the app as at the Goblins root. Selecting Goblins resumes its saved stack. Only the current resumed destination may handle its own Back or sheet dismissal. Ignore item intents replayed from Android task history.
+- Treat both tabs as peers. System Back at the Inbox root leaves the app as at the Goblins root. Only the current resumed destination may handle its own Back or sheet dismissal. Ignore item intents replayed from Android task history.
 - Outside Inbox, keep decision context on one line. Reserve Host and Raid before ellipsizing project and branch. If even the two names exceed the width, share the space between them. Preserve the complete context for TalkBack and show separate detail chips.
 - Use offline only for unreachable entries. Include slow Connecting and Incompatible in the general attention count. Spec 01 will add sign-in and missing Server distinctions, last-contact and retry handling.
 - Search on the displayed Project name. A checkout path identifies the observed directory within an entry for now. Multiple Worktrees may represent the same repository and different paths can have the same display name. Specs 02 and 08 must establish repository identity, group Worktrees, verify branch information and include Projects without running Goblins.
@@ -182,7 +182,7 @@ For the architect: none yet.
 ** Manual checklist
 
 - On API 36 mockDebug launch from the launcher. Expect Goblins, 5 need you, Inbox 5, All hosts · 1 offline. Compare Hosts with the two live entries and build-box. Confirm the two leads have different Hosts, review-bot shows unknown and shell has no activity.
-- Scroll Home, switch tabs, open a conversation and switch twice. Check both scroll and detail restoration. Try Back from Search results, the Raid member sheet and Invite → Start work → project. Confirm the preset Raid and Host.
+- Scroll each overview and reselect its tab. Check that each returns to the top. Open a conversation from a scrolled filter and check Back restores the list. Type a draft, hide the keyboard, switch tabs and reopen the conversation to check the draft. Try Back from Search results, the Raid member sheet and Invite → Start work → project. Confirm the preset Raid and Host.
 - Check TalkBack names for Search, Start work, tabs, badge, Back and context chips. Check large text, gesture navigation and contrast on Galaxy S26 Ultra. Check realDebug with no entries on both tabs and Back from Add Host.
-- For cold and warm mock notification routing, send an explicit Intent to MainActivity with action =io.github.hansffu.goblins.OPEN_ITEM= and string extras =entry= desk, =instance= i1, =kind= conversation, =goblin= s2, =item= c1. Back should show api-refactor then Home. For request, s3, p3 expect Package then Inbox. Change instance to an obsolete value and verify the target stays unavailable.
+- For cold and warm mock notification routing, send an explicit Intent to MainActivity with action =io.github.hansffu.goblins.OPEN_ITEM= and string extras =entry= desk, =instance= i1, =kind= conversation, =goblin= s2, =item= c1. For a request use =kind= request, =goblin= s3, =item= p3 and =approval= approval-3. Expect Package review. Back from either item should show Inbox All. Change instance to an obsolete value and verify the target stays unavailable.
 - With 01/03/04/05/06/07/08 integrated, repeat on a real Host. Check another Client answering the last item removes both badges, connectivity changes, notification delivery and stale targets, branch context, Member messaging, review-bot options and both post-Run paths. No live Server is required for the shell checks.
