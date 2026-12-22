@@ -469,22 +469,23 @@
       ],
       "additionalProperties": true
     },
-    "WorktreeName": {
-      "type": "string",
-      "minLength": 1,
-      "maxLength": 100,
-      "pattern": "^[A-Za-z0-9]",
-      "not": {
-        "pattern": "[^A-Za-z0-9._-]"
-      }
-    },
-    "SetWorktreeParams": {
+    "SetDirectoryParams": {
       "type": "object",
       "properties": {
-        "name": {
+        "path": {
           "anyOf": [
             {
-              "$ref": "#/definitions/WorktreeName"
+              "$ref": "#/definitions/HostPath"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "label": {
+          "anyOf": [
+            {
+              "type": "string"
             },
             {
               "type": "null"
@@ -495,29 +496,36 @@
       "required": [],
       "additionalProperties": false
     },
-    "WireWorktree": {
+    "WireSelectedDirectory": {
       "type": "object",
       "properties": {
-        "name": {
-          "type": "string"
+        "label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "path": {
           "$ref": "#/definitions/HostPath"
         }
       },
       "required": [
-        "name",
+        "label",
         "path"
       ],
       "additionalProperties": true
     },
-    "SetWorktreeResult": {
+    "SetDirectoryResult": {
       "type": "object",
       "properties": {
-        "worktree": {
+        "selected_directory": {
           "anyOf": [
             {
-              "$ref": "#/definitions/WireWorktree"
+              "$ref": "#/definitions/WireSelectedDirectory"
             },
             {
               "type": "null"
@@ -526,17 +534,17 @@
         }
       },
       "required": [
-        "worktree"
+        "selected_directory"
       ],
       "additionalProperties": true
     },
-    "SetWorktreeReply": {
+    "SetDirectoryReply": {
       "type": "object",
       "properties": {
-        "worktree": {
+        "selected_directory": {
           "anyOf": [
             {
-              "$ref": "#/definitions/WireWorktree"
+              "$ref": "#/definitions/WireSelectedDirectory"
             },
             {
               "type": "null"
@@ -545,7 +553,7 @@
         }
       },
       "required": [
-        "worktree"
+        "selected_directory"
       ],
       "additionalProperties": true
     },
@@ -795,10 +803,10 @@
             }
           ]
         },
-        "worktree": {
+        "selected_directory": {
           "anyOf": [
             {
-              "$ref": "#/definitions/WireWorktree"
+              "$ref": "#/definitions/WireSelectedDirectory"
             },
             {
               "type": "null"
@@ -830,6 +838,12 @@
         },
         "port_requests": {
           "type": "boolean"
+        },
+        "grants": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/PathGrant"
+          }
         }
       },
       "required": [
@@ -850,11 +864,12 @@
         "permission_bypass",
         "allowed_run_targets",
         "raid",
-        "worktree",
+        "selected_directory",
         "created_by",
         "options",
         "ports",
-        "port_requests"
+        "port_requests",
+        "grants"
       ],
       "additionalProperties": true
     },
@@ -1039,10 +1054,10 @@
             }
           ]
         },
-        "worktree": {
+        "selected_directory": {
           "anyOf": [
             {
-              "$ref": "#/definitions/WireWorktree"
+              "$ref": "#/definitions/WireSelectedDirectory"
             },
             {
               "type": "null"
@@ -1082,6 +1097,12 @@
         "port_requests": {
           "type": "boolean",
           "default": true
+        },
+        "grants": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/PathGrant"
+          }
         }
       },
       "required": [
@@ -1101,9 +1122,10 @@
         "permission_bypass",
         "allowed_run_targets",
         "raid",
-        "worktree",
+        "selected_directory",
         "created_by",
-        "options"
+        "options",
+        "grants"
       ],
       "additionalProperties": true
     },
@@ -1776,20 +1798,10 @@
             "$ref": "#/definitions/RecreateSkipped"
           }
         },
-        "worktree": {
+        "selected_directory": {
           "anyOf": [
             {
-              "$ref": "#/definitions/WireWorktree"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "checkout": {
-          "anyOf": [
-            {
-              "$ref": "#/definitions/HostPath"
+              "$ref": "#/definitions/WireSelectedDirectory"
             },
             {
               "type": "null"
@@ -1808,6 +1820,19 @@
             "$ref": "#/definitions/PortMapping"
           },
           "maxItems": 64
+        },
+        "grants": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/PathGrant"
+          }
+        },
+        "propagation": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/PathOutcome"
+          },
+          "default": []
         }
       },
       "required": [
@@ -1848,10 +1873,10 @@
         "execs",
         "terminals",
         "skipped",
-        "worktree",
-        "checkout",
+        "selected_directory",
         "options",
-        "ports"
+        "ports",
+        "grants"
       ],
       "additionalProperties": true
     },
@@ -2106,20 +2131,10 @@
             "$ref": "#/definitions/RecreateSkipped"
           }
         },
-        "worktree": {
+        "selected_directory": {
           "anyOf": [
             {
-              "$ref": "#/definitions/WireWorktree"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "checkout": {
-          "anyOf": [
-            {
-              "$ref": "#/definitions/HostPath"
+              "$ref": "#/definitions/WireSelectedDirectory"
             },
             {
               "type": "null"
@@ -2138,6 +2153,12 @@
             "$ref": "#/definitions/PortMappingReply"
           },
           "default": []
+        },
+        "grants": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/PathGrant"
+          }
         }
       },
       "required": [
@@ -2176,9 +2197,9 @@
         "execs",
         "terminals",
         "skipped",
-        "worktree",
-        "checkout",
-        "options"
+        "selected_directory",
+        "options",
+        "grants"
       ],
       "additionalProperties": true
     },
@@ -2290,10 +2311,10 @@
         "terminal_attached": {
           "type": "boolean"
         },
-        "worktree": {
+        "selected_directory": {
           "anyOf": [
             {
-              "$ref": "#/definitions/WireWorktree"
+              "$ref": "#/definitions/WireSelectedDirectory"
             },
             {
               "type": "null"
@@ -2312,6 +2333,12 @@
             "$ref": "#/definitions/PortMapping"
           },
           "maxItems": 64
+        },
+        "grants": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/PathGrant"
+          }
         }
       },
       "required": [
@@ -2334,9 +2361,10 @@
         "terminal_interrupted",
         "terminal_detached",
         "terminal_attached",
-        "worktree",
+        "selected_directory",
         "options",
-        "ports"
+        "ports",
+        "grants"
       ],
       "additionalProperties": true
     },
@@ -2451,10 +2479,10 @@
         "terminal_attached": {
           "type": "boolean"
         },
-        "worktree": {
+        "selected_directory": {
           "anyOf": [
             {
-              "$ref": "#/definitions/WireWorktree"
+              "$ref": "#/definitions/WireSelectedDirectory"
             },
             {
               "type": "null"
@@ -2473,6 +2501,12 @@
             "$ref": "#/definitions/PortMappingReply"
           },
           "default": []
+        },
+        "grants": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/PathGrant"
+          }
         }
       },
       "required": [
@@ -2494,8 +2528,9 @@
         "terminal_interrupted",
         "terminal_detached",
         "terminal_attached",
-        "worktree",
-        "options"
+        "selected_directory",
+        "options",
+        "grants"
       ],
       "additionalProperties": true
     },
@@ -2679,6 +2714,13 @@
         "options": {
           "$ref": "#/definitions/HostLaunchOptions",
           "default": {}
+        },
+        "grants": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/LaunchGrant"
+          },
+          "default": []
         }
       },
       "required": [
@@ -2688,7 +2730,7 @@
         "cols"
       ],
       "additionalProperties": false,
-      "description": "name is required/nonempty for an ordinary launch and empty/omitted for recreate. Recreate forbids explicit agent_name,cwd,scope,dev_shell,raid; it resolves the record and retries before ordinary validation. cwd must be absolute; dev_shell is an absolute PATH[#ATTR] reference; raid has the existing raid-name grammar. Domain validators retain diagnostics and refusal order."
+      "description": "name is required/nonempty for an ordinary launch and empty/omitted for recreate. Recreate forbids explicit agent_name,cwd,scope,dev_shell,raid and nonempty grants; it resolves the record and retries before ordinary validation. cwd must be absolute; dev_shell is an absolute PATH[#ATTR] reference; raid has the existing raid-name grammar. Domain validators retain diagnostics and refusal order."
     },
     "MemberLaunchParams": {
       "type": "object",
@@ -2713,19 +2755,26 @@
           "type": "boolean",
           "default": false
         },
-        "worktree": {
+        "options": {
+          "$ref": "#/definitions/LaunchOptions",
+          "default": {}
+        },
+        "cwd": {
           "anyOf": [
             {
-              "$ref": "#/definitions/WorktreeName"
+              "$ref": "#/definitions/HostPath"
             },
             {
               "type": "null"
             }
           ]
         },
-        "options": {
-          "$ref": "#/definitions/LaunchOptions",
-          "default": {}
+        "grants": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/LaunchGrant"
+          },
+          "default": []
         }
       },
       "required": [
@@ -9885,10 +9934,10 @@
             "$ref": "#/definitions/RecreateSkipped"
           }
         },
-        "worktree": {
+        "selected_directory": {
           "anyOf": [
             {
-              "$ref": "#/definitions/WireWorktree"
+              "$ref": "#/definitions/WireSelectedDirectory"
             },
             {
               "type": "null"
@@ -9932,6 +9981,15 @@
               "type": "null"
             }
           ]
+        },
+        "grants": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/PathGrant"
+          }
+        },
+        "inherited_cwd": {
+          "$ref": "#/definitions/InheritedCwd"
         }
       },
       "required": [
@@ -9947,14 +10005,15 @@
         "variables",
         "sessions",
         "skipped",
-        "worktree",
+        "selected_directory",
         "created",
         "updated",
         "stopped",
-        "running"
+        "running",
+        "grants"
       ],
       "additionalProperties": true,
-      "description": "Public history projection; running is boolean online and explicitly null offline. Persisted Record remains a separate closed domain type without running. Load accepts versions1/2/3 and normalizes to3 in memory without rewriting; raw persistence DTO deserialization still permits future u32 versions. Canonical online result additionally requires version3 and boolean running."
+      "description": "History versions 1 through 4 normalize to version 4 in memory. Online records have boolean running, offline records have null."
     },
     "HistoryListResult": {
       "type": "object",
@@ -9985,7 +10044,7 @@
               "items": {
                 "properties": {
                   "version": {
-                    "const": 3
+                    "const": 4
                   },
                   "running": {
                     "type": "boolean"
@@ -10864,13 +10923,20 @@
       ],
       "additionalProperties": false
     },
-    "SupervisorWorktree": {
+    "SupervisorSelectedDirectory": {
       "type": "object",
       "properties": {
-        "name": {
-          "type": "string",
-          "x-rust-field-name": "name",
-          "x-rust-type": "String"
+        "label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "x-rust-field-name": "label",
+          "x-rust-type": "Option<String>"
         },
         "path": {
           "$ref": "#/definitions/SupervisorPath",
@@ -10879,13 +10945,12 @@
         }
       },
       "required": [
-        "name",
         "path"
       ],
       "additionalProperties": false,
-      "x-rust-name": "Worktree",
+      "x-rust-name": "SelectedDirectory",
       "x-rust-field-order": [
-        "name",
+        "label",
         "path"
       ],
       "x-rust-derives": [
@@ -10929,18 +10994,41 @@
           "x-rust-field-name": "variables",
           "x-rust-type": "::std::collections::BTreeMap<String, String>"
         },
-        "worktree": {
+        "selected_directory": {
           "anyOf": [
             {
-              "$ref": "#/definitions/SupervisorWorktree"
+              "$ref": "#/definitions/SupervisorSelectedDirectory"
             },
             {
               "type": "null"
             }
           ],
-          "x-rust-field-name": "worktree",
-          "x-rust-type": "Option<crate::contract::Worktree>",
+          "x-rust-field-name": "selected_directory",
+          "x-rust-type": "Option<crate::contract::SelectedDirectory>",
           "x-rust-default": true
+        },
+        "grants": {
+          "x-rust-field-name": "grants",
+          "x-rust-type": "Option<Vec<crate::contract::PathGrant>>",
+          "x-rust-default": true,
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/PathGrant"
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "inherited_cwd": {
+          "$ref": "#/definitions/InheritedCwd",
+          "x-rust-type": "Option<crate::contract::InheritedCwd>",
+          "x-rust-field-name": "inherited_cwd",
+          "x-rust-default": true,
+          "x-rust-skip-serializing-if": "Option::is_none"
         }
       },
       "required": [
@@ -10956,7 +11044,9 @@
         "auto_approve",
         "docker",
         "variables",
-        "worktree"
+        "selected_directory",
+        "grants",
+        "inherited_cwd"
       ],
       "x-rust-derives": [
         "Clone",
@@ -11162,6 +11252,21 @@
               "x-rust-type": "Option<Vec<String>>",
               "x-rust-default": true
             },
+            "grants": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/definitions/LaunchGrant"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "x-rust-type": "Option<Vec<crate::contract::LaunchGrant>>",
+              "x-rust-default": true
+            },
             "manifest_digest": {
               "type": [
                 "string",
@@ -11191,7 +11296,8 @@
             "recreate",
             "sequence",
             "arguments",
-            "manifest_digest"
+            "manifest_digest",
+            "grants"
           ]
         },
         {
@@ -11251,18 +11357,6 @@
               ],
               "x-rust-type": "Option<::std::path::PathBuf>"
             },
-            "worktree": {
-              "anyOf": [
-                {
-                  "$ref": "#/definitions/SupervisorPath"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "x-rust-type": "Option<::std::path::PathBuf>",
-              "x-rust-default": true
-            },
             "arguments": {
               "anyOf": [
                 {
@@ -11295,7 +11389,6 @@
             "auto",
             "state",
             "history",
-            "worktree",
             "arguments"
           ]
         }
@@ -11436,6 +11529,23 @@
           "type": "boolean",
           "x-rust-field-name": "more",
           "x-rust-type": "bool"
+        },
+        "pins": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/SupervisorDescriptor"
+          },
+          "x-rust-type": "Option<Vec<crate::contract::Descriptor>>",
+          "x-rust-field-name": "pins",
+          "x-rust-default": true,
+          "x-rust-skip-serializing-if": "Option::is_none"
+        },
+        "delegation": {
+          "type": "string",
+          "x-rust-type": "Option<String>",
+          "x-rust-field-name": "delegation",
+          "x-rust-default": true,
+          "x-rust-skip-serializing-if": "Option::is_none"
         }
       },
       "required": [
@@ -11457,7 +11567,9 @@
         "dev_shell",
         "docker",
         "leases",
-        "more"
+        "more",
+        "pins",
+        "delegation"
       ],
       "x-rust-derives": [
         "Clone",
@@ -13016,11 +13128,22 @@
         },
         "result": {
           "$ref": "#/definitions/SupervisorCallResult"
+        },
+        "pin": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/SupervisorDescriptor"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
         "serial",
-        "result"
+        "result",
+        "pin"
       ],
       "additionalProperties": false
     },
@@ -13956,6 +14079,18 @@
           ],
           "x-rust-field-name": "fresh",
           "x-rust-type": "Option<String>"
+        },
+        "selected_directory": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/SupervisorSelectedDirectory"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "x-rust-field-name": "selected_directory",
+          "x-rust-type": "Option<crate::contract::SelectedDirectory>"
         }
       },
       "required": [
@@ -13970,7 +14105,8 @@
         "packages",
         "auto_approve",
         "skipped",
-        "fresh"
+        "fresh",
+        "selected_directory"
       ],
       "x-rust-derives": [
         "Serialize",
@@ -14007,80 +14143,6 @@
       ],
       "x-rust-derives": [
         "Default",
-        "Serialize",
-        "Deserialize"
-      ]
-    },
-    "SupervisorStartedReport": {
-      "type": "object",
-      "properties": {
-        "folder": {
-          "anyOf": [
-            {
-              "$ref": "#/definitions/SupervisorPath"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "x-rust-field-name": "folder",
-          "x-rust-type": "Option<::std::path::PathBuf>"
-        },
-        "checkout": {
-          "anyOf": [
-            {
-              "$ref": "#/definitions/SupervisorPath"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "x-rust-field-name": "checkout",
-          "x-rust-type": "Option<::std::path::PathBuf>",
-          "x-rust-default": true
-        },
-        "worktree": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "x-rust-field-name": "worktree",
-          "x-rust-type": "Option<String>"
-        },
-        "detail": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "x-rust-field-name": "detail",
-          "x-rust-type": "Option<String>"
-        }
-      },
-      "required": [],
-      "additionalProperties": true,
-      "x-rust-name": "Report",
-      "x-rust-module": "started_metadata",
-      "x-rust-field-order": [
-        "folder",
-        "checkout",
-        "worktree",
-        "detail"
-      ],
-      "x-rust-derives": [
-        "Clone",
-        "Debug",
-        "Default",
-        "PartialEq",
-        "Eq",
         "Serialize",
         "Deserialize"
       ]
@@ -14144,10 +14206,49 @@
           "x-rust-field-name": "auto",
           "x-rust-type": "Box<crate::contract::started_metadata::Auto>"
         },
-        "worktrees": {
-          "$ref": "#/definitions/SupervisorStartedReport",
-          "x-rust-field-name": "worktrees",
-          "x-rust-type": "Box<crate::contract::started_metadata::Report>"
+        "selected_directory": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/SupervisorSelectedDirectory"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "x-rust-field-name": "selected_directory",
+          "x-rust-type": "Option<crate::contract::SelectedDirectory>"
+        },
+        "detail": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "x-rust-field-name": "detail",
+          "x-rust-type": "Option<String>"
+        },
+        "grants": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/PathGrant"
+          },
+          "x-rust-field-name": "grants",
+          "x-rust-type": "Vec<crate::contract::PathGrant>"
+        },
+        "inherited_cwd": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/InheritedCwd"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "x-rust-field-name": "inherited_cwd",
+          "x-rust-type": "Option<crate::contract::InheritedCwd>"
         }
       },
       "required": [
@@ -14158,7 +14259,10 @@
         "identity",
         "recreated",
         "auto",
-        "worktrees"
+        "selected_directory",
+        "detail",
+        "grants",
+        "inherited_cwd"
       ],
       "additionalProperties": false,
       "x-rust-name": "SupervisorEventStartedParams",
@@ -14170,7 +14274,10 @@
         "identity",
         "recreated",
         "auto",
-        "worktrees"
+        "selected_directory",
+        "detail",
+        "grants",
+        "inherited_cwd"
       ],
       "x-rust-derives": [
         "Serialize",
@@ -15659,6 +15766,44 @@
             "params"
           ],
           "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "method": {
+              "type": "string",
+              "enum": [
+                "ReserveDocker"
+              ]
+            },
+            "params": {
+              "$ref": "#/definitions/ScopeReserveDockerParams"
+            }
+          },
+          "required": [
+            "method",
+            "params"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "method": {
+              "type": "string",
+              "enum": [
+                "FinishDocker"
+              ]
+            },
+            "params": {
+              "$ref": "#/definitions/ScopeFinishDockerParams"
+            }
+          },
+          "required": [
+            "method",
+            "params"
+          ],
+          "additionalProperties": false
         }
       ],
       "x-rust-name": "Message",
@@ -15782,6 +15927,16 @@
           "name": "PortsResult",
           "kind": "struct",
           "schema-ref": "#/definitions/ScopePortsResultParams"
+        },
+        {
+          "name": "ReserveDocker",
+          "kind": "struct",
+          "schema-ref": "#/definitions/ScopeReserveDockerParams"
+        },
+        {
+          "name": "FinishDocker",
+          "kind": "struct",
+          "schema-ref": "#/definitions/ScopeFinishDockerParams"
         }
       ]
     },
@@ -16681,6 +16836,212 @@
         "options"
       ],
       "additionalProperties": true
+    },
+    "LaunchGrant": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "$ref": "#/definitions/HostPath"
+        },
+        "readonly": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "path",
+        "readonly"
+      ],
+      "additionalProperties": false
+    },
+    "PathGrantKind": {
+      "type": "string",
+      "enum": [
+        "configuration",
+        "explicit"
+      ]
+    },
+    "PathGrant": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "$ref": "#/definitions/HostPath"
+        },
+        "source_path": {
+          "$ref": "#/definitions/HostPath"
+        },
+        "readonly": {
+          "type": "boolean"
+        },
+        "kind": {
+          "$ref": "#/definitions/PathGrantKind"
+        }
+      },
+      "required": [
+        "path",
+        "source_path",
+        "readonly",
+        "kind"
+      ],
+      "additionalProperties": true
+    },
+    "SupervisorCommandPathsParams": {
+      "type": "object",
+      "properties": {
+        "serial": {
+          "$ref": "#/definitions/SupervisorSequence"
+        },
+        "change": {
+          "type": "string"
+        },
+        "pin": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/SupervisorDescriptor"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "serial",
+        "change",
+        "pin"
+      ],
+      "additionalProperties": false
+    },
+    "SessionsGrantParams": {
+      "type": "object",
+      "properties": {
+        "session": {
+          "type": "string"
+        },
+        "path": {
+          "$ref": "#/definitions/HostPath"
+        },
+        "readonly": {
+          "type": "boolean"
+        },
+        "key": {
+          "$ref": "#/definitions/OperationKey"
+        },
+        "raid": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "readonly"
+      ],
+      "additionalProperties": false
+    },
+    "SessionsRevokeParams": {
+      "type": "object",
+      "properties": {
+        "session": {
+          "type": "string"
+        },
+        "path": {
+          "$ref": "#/definitions/HostPath"
+        },
+        "key": {
+          "$ref": "#/definitions/OperationKey"
+        },
+        "raid": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "additionalProperties": false
+    },
+    "ScopeReserveDockerParams": {
+      "type": "object",
+      "properties": {
+        "parts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/ScopeDockerPart"
+          },
+          "x-rust-type": "Vec<DockerPart>",
+          "x-rust-field-name": "parts"
+        }
+      },
+      "required": [
+        "parts"
+      ],
+      "additionalProperties": false,
+      "x-rust-name": "ScopeReserveDockerParams",
+      "x-rust-module": "scope_metadata",
+      "x-rust-field-order": [
+        "parts"
+      ],
+      "x-rust-derives": [
+        "Debug",
+        "Serialize",
+        "Deserialize"
+      ]
+    },
+    "ScopeFinishDockerParams": {
+      "type": "object",
+      "properties": {
+        "commit": {
+          "type": "boolean",
+          "x-rust-type": "bool",
+          "x-rust-field-name": "commit"
+        }
+      },
+      "required": [
+        "commit"
+      ],
+      "additionalProperties": false,
+      "x-rust-name": "ScopeFinishDockerParams",
+      "x-rust-module": "scope_metadata",
+      "x-rust-field-order": [
+        "commit"
+      ],
+      "x-rust-derives": [
+        "Debug",
+        "Serialize",
+        "Deserialize"
+      ]
+    },
+    "InheritedCwd": {
+      "type": "object",
+      "properties": {
+        "source_path": {
+          "$ref": "#/definitions/HostPath"
+        },
+        "readonly": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "source_path",
+        "readonly"
+      ],
+      "additionalProperties": false
+    },
+    "PathOutcome": {
+      "type": "object",
+      "properties": {
+        "session": {
+          "type": "string"
+        },
+        "error": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "session",
+        "error"
+      ],
+      "additionalProperties": true
     }
   },
   "x-api-version": 1,
@@ -16705,10 +17066,10 @@
     "server_control": "Host only. Both remain available during shutdown. stop flushes acceptance then closes its connection and completes cleanup asynchronously.",
     "parameter_forms": "C01 methods accept named objects or positional arrays: initialize accepts {api:N} or [N], server methods accept {} or []. Omitted params default to {}. Preserve Serde refusal order.",
     "result_extensions": "Result objects, including nested limits and history variants, may gain fields. Clients ignore unknown result fields; known fields and history owner discrimination remain validated. Request parameters stay closed.",
-    "self_reporting": "sessions.status exposes only the caller and its policy/activity. Worktree paths are deliberately visible. Activity is independent of lifecycle; variables update atomically and empty values remove keys. Missing or null set-worktree name clears the record; names are validated before filesystem access.",
-    "session-records": "Current session read producers emit complete endpoint-specific records. Host sessions include descriptor-free process identities and host paths; sandbox records exclude them, except the intentionally shared Worktree.path. The controller retains domain records; explicit projections and a generated-read adapter preserve snapshot consumers until C15. Nested terminal and raid summaries are typed public data; their methods migrate in C05 and C11.",
-    "launch-lifecycle": "Launch keys bind endpoint actor and decoded parameters; identical retries return the original acceptance, including during recreate after the record becomes reserved. Recreate record resolution precedes normal launch validation. Acceptance state starting is not readiness. Public DTOs contain no recorded-history capability or host-selectable member worktree. Sandbox start uses current owner/run-target policy and fixed member launch arguments. Stop acceptance is not completed cleanup; host resize uses an exact session id, and sandbox detach closes its one-shot connection after acceptance. Sandbox sessions.attach remains refusal-only (-32601), before its existing trailing-input handling.",
-    "positional-parameters": "Method descriptors retain original Serde field order. Generated structs are named DTOs; decode_params<M> maps positional arrays to those names before generated decoding because Typify sorts struct fields. Optional omissions and trailing defaults remain the original ones. Schema defaults do not authorize or perform lifecycle transitions. Nullable fields without an original Serde default still require an array position; x-positional-required records this independently of named-object optionality. Member launch requires its third agent_name position (null is valid); set-worktree requires [name] or [null], while {} still clears it.",
+    "self_reporting": "sessions.status exposes only the caller and its policy/activity. Selected paths are deliberately visible. Activity is independent of lifecycle; variables update atomically and empty values remove keys. Missing or null set-directory path clears the selection.",
+    "session-records": "Current session read producers emit complete endpoint-specific records. Host sessions include descriptor-free process identities and host paths; sandbox records exclude them, except the intentionally shared SelectedDirectory.path. The controller retains domain records; explicit projections and a generated-read adapter preserve snapshot consumers until C15. Nested terminal and raid summaries are typed public data; their methods migrate in C05 and C11.",
+    "launch-lifecycle": "Launch keys bind endpoint actor and decoded parameters; identical retries return the original acceptance, including during recreate after the record becomes reserved. Recreate record resolution precedes normal launch validation. Acceptance state starting is not readiness. Public DTOs contain no recorded-history capability. Sandbox start uses current owner/run-target policy and fixed member launch arguments. Stop acceptance is not completed cleanup; host resize uses an exact session id, and sandbox detach closes its one-shot connection after acceptance. Sandbox sessions.attach remains refusal-only (-32601), before its existing trailing-input handling.",
+    "positional-parameters": "Method descriptors retain original Serde field order. Generated structs are named DTOs; decode_params<M> maps positional arrays to those names before generated decoding because Typify sorts struct fields. Optional omissions and trailing defaults remain the original ones. Schema defaults do not authorize or perform lifecycle transitions. Nullable fields without an original Serde default still require an array position; x-positional-required records this independently of named-object optionality. Member launch requires its third agent_name position (null is valid); set-directory accepts [path, label], [path] or [null], while {} still clears it.",
     "exec-descriptors": "Host sessions.exec carries SCM_RIGHTS with the first byte of its frame: one PTY slave when tty=true, otherwise stdin/stdout/stderr in that order. No descriptor numbers appear in JSON. The existing host connection budget is three accumulated descriptors, including fragmented reads. The call takes and closes all received descriptors on refusal and transfers stdio only after validation.",
     "exec-lifecycle": "Host-only exec waits for process completion and then closes its connection. Parameter and command validation precede descriptor-count, target/pin, policy, 64-exec capacity and init-availability checks, in that order; the existing canonical init-spawn 64 KiB check remains after ID allocation and before stdio transfer. Disconnect cancels only execs on that connection. kill_execs resolves dots as slashes and sends best-effort KillAll; accepted does not mean all commands have ended.",
     "exec-signal": "exec.signal is a host-client-to-daemon notification, with no id, only during an active exec. Named {signal:I32} or positional [I32] accepts SIGHUP=1, SIGINT=2, SIGTERM=15. Missing, invalid or unsupported signals, an unexpected method, or any id close the active-exec connection; cleanup cancels its exec only. Outside active exec, all no-id client notifications are ignored after envelope parsing; a host request with id and method exec.signal is unknown (-32601). It is never a callable method or sandbox capability.",
@@ -16870,13 +17231,23 @@
       "minItems": 1,
       "maxItems": 1
     },
-    "SetWorktreePositional": {
+    "SetDirectoryPositional": {
       "type": "array",
       "items": [
         {
           "anyOf": [
             {
-              "$ref": "#/definitions/WorktreeName"
+              "$ref": "#/definitions/HostPath"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        {
+          "anyOf": [
+            {
+              "type": "string"
             },
             {
               "type": "null"
@@ -16885,7 +17256,7 @@
         }
       ],
       "minItems": 1,
-      "maxItems": 1
+      "maxItems": 2
     },
     "SessionSelectorPositional": {
       "type": "array",
@@ -16983,10 +17354,17 @@
         {
           "$ref": "#/definitions/HostLaunchOptions",
           "default": {}
+        },
+        {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/LaunchGrant"
+          },
+          "default": []
         }
       ],
       "minItems": 9,
-      "maxItems": 13
+      "maxItems": 14
     },
     "HostSessionsStopPositional": {
       "type": "array",
@@ -17048,9 +17426,13 @@
           "default": false
         },
         {
+          "$ref": "#/definitions/LaunchOptions",
+          "default": {}
+        },
+        {
           "anyOf": [
             {
-              "$ref": "#/definitions/WorktreeName"
+              "$ref": "#/definitions/HostPath"
             },
             {
               "type": "null"
@@ -17058,12 +17440,15 @@
           ]
         },
         {
-          "$ref": "#/definitions/LaunchOptions",
-          "default": {}
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/LaunchGrant"
+          },
+          "default": []
         }
       ],
       "minItems": 3,
-      "maxItems": 6
+      "maxItems": 7
     },
     "SandboxSessionsStopPositional": {
       "type": "array",
@@ -19056,17 +19441,19 @@
         "variables",
         "sessions",
         "skipped",
-        "worktree",
+        "selected_directory",
         "created",
         "updated",
         "stopped",
-        "running"
+        "running",
+        "grants",
+        "inherited_cwd"
       ],
       "required-nullable": [
         "cwd",
         "scope",
         "dev_shell",
-        "worktree",
+        "selected_directory",
         "stopped",
         "running"
       ]
@@ -19686,7 +20073,9 @@
         "updated",
         "configuration",
         "docker_enabled",
-        "running"
+        "running",
+        "grants",
+        "selected_directory"
       ]
     },
     {
@@ -19785,6 +20174,30 @@
         "allowed_scopes",
         "options"
       ]
+    },
+    {
+      "name": "session",
+      "schemas": [
+        "HostSession",
+        "SandboxSession",
+        "SelfStatus"
+      ],
+      "fields": [
+        "grants",
+        "selected_directory"
+      ]
+    },
+    {
+      "name": "path-grant",
+      "schemas": [
+        "PathGrant"
+      ],
+      "fields": [
+        "path",
+        "source_path",
+        "readonly",
+        "kind"
+      ]
     }
   ],
   "x-elisp-identities": [
@@ -19806,6 +20219,18 @@
       "kind": "notification",
       "method": "state.changed",
       "direction": "server-to-client"
+    },
+    {
+      "name": "goblins-api-sessions-grant",
+      "endpoint": "host",
+      "kind": "method",
+      "method": "sessions.grant"
+    },
+    {
+      "name": "goblins-api-sessions-revoke",
+      "endpoint": "host",
+      "kind": "method",
+      "method": "sessions.revoke"
     }
   ],
   "x-rust-tagged-enums": [
@@ -19819,7 +20244,7 @@
     "Result<(), String>": "SupervisorMaintenanceOutcome maps to the standard Serde Result<(),String>, preserving exact enum errors and Ok:null / Err:string encoding.",
     "MaintenanceOperation": "Schema-driven tagged enum generation retains named variants/field order/optional-null emission and original Serde diagnostics; Typify replacements reference this generated enum.",
     "Descriptor": "Schema-driven explicit record generation retains the original Descriptor Rust name, public index usize field, $fd rename, Copy/Clone/Debug and exact Serde diagnostics, including standalone positional [index]. channel::references still requires exact object markers; standalone compatibility does not bypass transport scanning.",
-    "Recreate and Worktree": "Generated wire-only Recreate and Worktree project explicitly to/from the original runtime domain records. Recreate ignores additive fields and defaults absent worktree; Worktree stays closed. No domain validation, paths, resource policy or history writer is moved.",
+    "Recreate and SelectedDirectory": "Generated wire-only Recreate and SelectedDirectory project explicitly to/from the original runtime domain records. Recreate ignores additive fields and defaults absent selected_directory; SelectedDirectory stays closed. No domain validation, paths, resource policy or history writer is moved.",
     "Handoff dev_shell": "The WireHandoff dev_shell field is an opaque serialized JSON String, not traversable JSON: serde_json::to_string/from_str of the existing runtime DevShell retains arbitrary lock-file JSON without exposing its $fd-looking keys to channel descriptor scanning. Inner domain decoding, including exact UnexpectedEof/error behavior, remains with the existing runtime decoder; its implementation is not a new transport.",
     "Manifest catalogue": "The Event.Manifest catalogue is an opaque JSON String using serde_json::to_string/from_str of the original typed config::Catalogue. Arbitrary manifest/configuration names may resemble descriptor markers; string opacity keeps channel scanning from interpreting them as capabilities. Catalogue parsing remains before owner descriptor extraction and maps errors through the original InvalidData helper. This transport slot does not replace manifest/domain validation.",
     "Root handoff decoding": "Command.Start and Event.Exported retain raw Value / Result<Value,String> extraction until root unknown-field rejection, then use the generated WireHandoff decoder at the original overlap/count/ownership point. Current producers use generated complete typed parameter records and standard Result<WireHandoff,String>.",
@@ -19837,14 +20262,14 @@
     "Scope membership": "Generated Command.ScopeMembership root and standard Result<Descriptor,String> metadata preserve the original plain Result shape. The producer duplicates the owned Fd at the original result point; the reader parses the Result, consumes its referenced capability, then finishes root params. Actual ownership, cleanup, framing, no-adoption and scope authority remain native. Legacy descriptor sequences accepted at the typed Value boundary do not claim Channel framing accepts forms without its $fd marker.",
     "Started policy/config": "Generated started_metadata Policy/ScopePolicy/DevShellPolicy/Editor/OnAttach/Handlers preserve original Serde names, field order/types/traits and open/closed/default behavior. Live Started.policy field uses native-to-wire and wire-to-native conversions at the original serialization/extraction point. Runtime domain types, methods, docs and authority remain native. The completed Event.Started root links this metadata with its other typed fields.",
     "Started support/identity": "Generated Feature metadata retains original kebab-case variants, declaration order and ordering traits. Support uses a generated BTreeSet alias preserving declaration-order serialization and duplicate normalization; its schema permits repeated input features as the native reader does. Identity metadata retains original open record, u32 pid and u64 namespace fields. Live fields convert at original codec points; native Support helpers, Feature docs and Identity authority/ownership remain unchanged. The completed Started root links this metadata.",
-    "Started recreation/worktrees": "Generated started_metadata Recreated/Auto/Skipped/Report preserve original names/traits/order, open/closed fields, native String/PathBuf tuples and optional/default emission. Auto Default is constructor-only; Report.checkout keeps its explicit Serde default. Live field bridges preserve unsanitized structural Skipped.reason and optional values; native restoration, Skipped.new normalization, worktree functions and public docs remain unchanged. The completed Started root links these records.",
-    "Started root": "Generated Event.Started identity and explicit parameter record link all nested metadata. Root fields remain required, including nullable recreated and opaque String dev_shell encoding Option<Summary>. Producer preserves policy serialization before opaque encoding and root declaration order. Reader parses scalar/nested fields individually, with inner dev_shell parsing before identity, then finishes root. Native runtime policy/support/identity/restoration/worktree authority stays unchanged; this completes the former Started projections.",
+    "Started recreation": "Generated Recreated, Auto and Skipped records preserve native package tuples, optional values and structural reasons.",
+    "Started root": "Generated Event.Started identity and explicit parameter record link all nested metadata. Root fields remain required, including nullable recreated and opaque String dev_shell encoding Option<Summary>. Producer preserves policy serialization before opaque encoding and root declaration order. Reader parses scalar/nested fields individually, with inner dev_shell parsing before identity, then finishes root. Native runtime policy/support/identity/restoration authority stays unchanged; this completes the former Started projections.",
     "Relay/logging": "All six relay/logging notifications use generated outer records and identities. Arbitrary diagnostic/message JSON remains opaque String data. The admitted-call metadata preserves native Call names/defaults/closedness without re-running public envelope policy; its inner producer converts through Value to retain original sorted JSON text. No descriptor capability or admission/authority semantics move."
   },
   "x-rust-explicit-records": [
     "SupervisorDescriptor",
     "SupervisorRecreate",
-    "SupervisorWorktree",
+    "SupervisorSelectedDirectory",
     "SupervisorDirectory",
     "SupervisorLease",
     "SupervisorHandoff",
@@ -19867,7 +20292,6 @@
     "SupervisorStartedSkipped",
     "SupervisorStartedRecreated",
     "SupervisorStartedAuto",
-    "SupervisorStartedReport",
     "SupervisorEventStartedParams",
     "SupervisorRelayCall",
     "ScopeDefinition",
@@ -19897,7 +20321,9 @@
     "ScopePortsResultParams",
     "GuardianLease",
     "GuardianRetainParams",
-    "GuardianRetainedParams"
+    "GuardianRetainedParams",
+    "ScopeReserveDockerParams",
+    "ScopeFinishDockerParams"
   ],
   "x-rust-external-enums": [
     "SupervisorSpawnKind",

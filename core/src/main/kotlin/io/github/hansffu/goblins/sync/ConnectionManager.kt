@@ -235,9 +235,9 @@ class ConnectionManager(
                         AgentState.UNKNOWN -> Activity.UNKNOWN
                     }
                     return Goblin(id(row.id), row.agentName, row.name, activity,
-                        (row.checkout ?: row.cwd)?.let(::id),
+                        row.cwd?.let(::id),
                         row.raid?.let { Raid(id(it.id), it.name, it.paused, memberCounts[it.id]) },
-                        row.raid?.role, row.raid?.owner == row.id, hasCheckout = row.checkout != null, scope = row.scope,
+                        row.raid?.role, row.raid?.owner == row.id, scope = row.scope,
                         createdBy = row.createdBy?.id?.let(::id), creatorName = row.createdBy?.agentName,
                         launch = Configuration(row.name, row.configuration, row.options), terminalAttached = row.terminalAttached,
                         terminals = if (row.state == SessionState.RUNNING) row.terminals else emptyList(), exitCode = row.exitCode)
@@ -386,11 +386,9 @@ class ConnectionManager(
             val history = client.call(Host.HistoryList, EmptyParams)
             val live = states.value[entry] as? Connection.Live
             if (live == null || clients[entry] !== client) return@async emptyList()
-            val sessions = (live.goblins + live.inactive).associateBy { it.id.remote }
             history.records.mapNotNull { row ->
-                // A managed worktree's own path isn't its project's main checkout.
-                val path = row.sessions.firstNotNullOfOrNull { sessions[it]?.project?.remote }
-                    ?: row.cwd?.takeIf { row.worktree == null } ?: return@mapNotNull null
+                // A client-selected directory can change independently of the launch directory.
+                val path = row.cwd ?: return@mapNotNull null
                 RecentProject(ItemId(entry, path), row.updated)
             }
         } catch (cancel: CancellationException) {

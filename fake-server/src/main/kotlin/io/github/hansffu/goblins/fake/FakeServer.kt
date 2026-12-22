@@ -181,15 +181,16 @@ class FakeServer(private val clock: () -> ULong = { 1uL }) {
             options = if (config == "codex") mapOf("effort" to "medium") else emptyMap(),
             integration = config.takeUnless { it == "bash" }, agentState = activity,
             agentStateSince = 1uL,
-            checkout = if (config == "bash") null else "/work/$project",
             cwd = "/work/$project", raid = role?.let { raid.copy(role = it) },
         )
         val rows = if (desktop) listOf(
             member(1, "lead", "coordinator", AgentState.WORKING, "goblins"),
             member(2, "api-refactor", "backend", AgentState.WAITING_INPUT, "goblins").copy(
-                cwd = "/trees/goblins/api", worktree = WireWorktree("api", "/trees/goblins/api")),
+                selectedDirectory = WireSelectedDirectory("api", "/trees/goblins/api"),
+                grants = listOf(PathGrant("/trees/goblins/api", "/trees/goblins/api", false, PathGrantKind.EXPLICIT))),
             member(3, "test-runner", "qa", AgentState.WORKING, "goblins").copy(
-                createdBy = CreatedBy("s1", "lead"), cwd = "/trees/goblins/tests", worktree = WireWorktree("tests", "/trees/goblins/tests")),
+                createdBy = CreatedBy("s1", "lead"), selectedDirectory = WireSelectedDirectory("tests", "/trees/goblins/tests"),
+                grants = listOf(PathGrant("/trees/goblins/tests", "/trees/goblins/tests", false, PathGrantKind.EXPLICIT))),
             member(4, "docs-writer", "docs", AgentState.IDLE, "goblins-docs"),
             member(5, "shell", null, AgentState.UNKNOWN, "scratch", "bash"),
         ) else listOf(
@@ -567,7 +568,7 @@ class FakeServer(private val clock: () -> ULong = { 1uL }) {
             "activity_problem":null,"inbox":0,"state":"running","identity":null,"initial_packages":[],
             "packages":[],"auto_approve":[],"server_log":null,"stop_reason":null,"detail":null,
             "recreated_from":null,"exit_code":null,"raid":null,"shells":0,"execs":0,"terminals":[],
-            "skipped":[],"worktree":null,"checkout":null,"options":{},"ports":[]
+            "skipped":[],"selected_directory":null,"grants":[],"options":{},"ports":[]
         }],"permissions":[],"raids":[],"scopes":[],
         "messaging":{"revision":$revision,"audit_failed":false,"raid_audit_failed":false}}"""
     }
@@ -637,9 +638,9 @@ class FakeServer(private val clock: () -> ULong = { 1uL }) {
                 "history.list" -> {
                     val records = overview?.sessions.orEmpty().mapIndexed { index, row ->
                         val time = (index + 1).toULong()
-                        HistoryRecord(1u, row.id, row.configuration, row.agentName, row.cwd, null, null, false,
+                        HistoryRecord(4u, row.id, row.configuration, row.agentName, row.cwd, null, null, false,
                             HistoryPackages(emptyList(), emptyList(), emptyList()), emptyMap(), listOf(row.id),
-                            emptyList(), row.worktree, time, time, null, true)
+                            emptyList(), row.selectedDirectory, time, time, null, true, row.grants)
                     }
                     Codecs.HistoryListResultCodec.write(HistoryListResult("/history", records, false))
                 }

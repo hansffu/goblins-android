@@ -75,6 +75,21 @@ class StartWorkTest {
         phone.close()
     }
 
+    @Test fun selectedDirectoryAndGrantsDoNotChangeNewLaunches() = runTest {
+        val phone = phone()
+        val member = phone.overview().goblins.single { it.id.remote == "s2" }
+        val project = ItemId("a", "/work/goblins")
+        assertEquals(project, member.project)
+        val recent = phone.recentProjects("a", "i1")
+        assertEquals(3, recent.count { it.project == project })
+        val work = RunWork(member.project!!, "i1", member.launch!!, "", member.raid)
+        assertIs<RunResult.Done>(phone.startWork(work))
+        val launch = assertNotNull(fake.lastLaunch)
+        assertEquals(Field.Present(project.remote), launch.cwd)
+        assertEquals(Field.Missing, launch.grants)
+        phone.close()
+    }
+
     @Test fun observedLaunchJoinsExactRaidAndMessagesOnlyNewGoblin() = runTest {
         val phone = phone()
         val work = phone.work()
