@@ -32,6 +32,7 @@ internal class TerminalGrid(context: Context, private val session: TerminalSessi
     var onScrolled: (Boolean) -> Unit = {}
     private val ime = context.getSystemService(InputMethodManager::class.java)!!
     private val fling = OverScroller(context)
+    private var input: TerminalInput? = null
     private var pan = 0
     private var remainder = 0f
     private var wheelGesture = false
@@ -55,6 +56,7 @@ internal class TerminalGrid(context: Context, private val session: TerminalSessi
         this.font = font
         this.frame = frame
         pan = pan.coerceAtMost(hidden)
+        if (!enabled) input = null
         if (!enabled && hasFocus()) {
             ime.hideSoftInputFromWindow(windowToken, 0)
             clearFocus()
@@ -181,7 +183,18 @@ internal class TerminalGrid(context: Context, private val session: TerminalSessi
         return true
     }
 
+    /** Call when the terminal's line changes other than by typing on the keyboard. */
+    fun forgetTyped() {
+        if (input?.clear() == true) ime.restartInput(this)
+    }
+
     fun key(name: String, ctrl: Boolean = false) {
+        if (!live) return
+        forgetTyped()
+        send(name, ctrl)
+    }
+
+    private fun send(name: String, ctrl: Boolean = false) {
         if (!live) return
         bottom()
         session.key(name, control || ctrl)
@@ -194,7 +207,10 @@ internal class TerminalGrid(context: Context, private val session: TerminalSessi
         when {
             value == "\n" || value == "\r" -> key("Enter")
             value == "\t" -> key("Tab")
-            '\n' in value || '\r' in value -> confirmPaste(value)
+            '\n' in value || '\r' in value -> {
+                forgetTyped()
+                confirmPaste(value)
+            }
             control && value.length == 1 -> key(value)
             else -> {
                 bottom()
@@ -220,11 +236,18 @@ internal class TerminalGrid(context: Context, private val session: TerminalSessi
                 val code = event.getUnicodeChar(event.metaState and KeyEvent.META_CTRL_MASK.inv())
                 if (code <= 0) return super.onKeyDown(keyCode, event)
                 val text = String(Character.toChars(code))
-                if (event.isCtrlPressed) key(text, true) else type(text)
+                val typed = input
+                when {
+                    event.isCtrlPressed -> key(text, true)
+                    typed != null -> typed.append(text)
+                    else -> type(text)
+                }
                 return true
             }
         }
-        key(name, event.isCtrlPressed)
+        val typed = input
+        if (name == "Backspace" && !event.isCtrlPressed && !control && typed != null) typed.delete()
+        else key(name, event.isCtrlPressed)
         return true
     }
 
@@ -232,38 +255,12 @@ internal class TerminalGrid(context: Context, private val session: TerminalSessi
 
     override fun onCreateInputConnection(outAttrs: EditorInfo): InputConnection? {
         if (!live) return null
-        outAttrs.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD or
-            InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
-        outAttrs.imeOptions = EditorInfo.IME_ACTION_NONE or EditorInfo.IME_FLAG_NO_EXTRACT_UI or
-            EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
-        return object : BaseInputConnection(this, true) {
-            // The editable holds only uncommitted composition. Drain it before sending so
-            // finishComposingText after commitText cannot send the same characters again.
-            override fun closeConnection() {
-                editable?.clear()
-                super.closeConnection()
-            }
-            override fun commitText(text: CharSequence?, newCursorPosition: Int): Boolean {
-                val committed = text?.toString().orEmpty()
-                editable?.clear()
-                type(committed)
-                return true
-            }
-            override fun finishComposingText(): Boolean {
-                val pending = editable?.toString().orEmpty()
-                editable?.clear()
-                type(pending)
-                return super.finishComposingText()
-            }
-            override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean {
-                if (!editable.isNullOrEmpty()) return super.deleteSurroundingText(beforeLength, afterLength)
-                repeat(beforeLength) { key("Backspace") }
-                return true
-            }
-            override fun performEditorAction(actionCode: Int): Boolean {
-                key("Enter")
-                return true
-            }
-        }
+        outAttrs.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_AUTO_CORRECT
+        outAttrs.imeOptions = EditorInfo.IME_ACTION_NONE or EditorInfo.IME_FLAG_NO_EXTRACT_UI
+        outAttrs.initialSelStart = 0
+        outAttrs.initialSelEnd = 0
+        return TerminalInput(this, { send("Backspace") }, ::type) { cursor, start, end ->
+            ime.updateSelection(this, cursor, cursor, start, end)
+        }.also { input = it }
     }
 }

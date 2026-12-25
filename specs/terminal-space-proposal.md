@@ -57,10 +57,7 @@ Today `TerminalScreen.kt` sizes the grid against the closed window (`currentWind
 
 ## 5. Gboard incognito and toolbar
 
-- The incognito look comes from the app: `TerminalGrid.onCreateInputConnection` sets `IME_FLAG_NO_PERSONALIZED_LEARNING`.
-- The input type is already `TYPE_TEXT_VARIATION_VISIBLE_PASSWORD | TYPE_TEXT_FLAG_NO_SUGGESTIONS`, which already stops suggestions and usually keeps Gboard from learning. So removing the incognito flag should bring back the normal look without Gboard learning commands.
-- Test it on the phone: drop `IME_FLAG_NO_PERSONALIZED_LEARNING` and check whether Gboard still offers suggestions or learns.
-- An app can't reliably hide Gboard's toolbar row. Worth one try on the phone: `TYPE_NULL`, which sends plain key events. Some keyboards then show a smaller strip. Keep it only if typing, Backspace and paste still work.
+- *Decided (the Human, 25 December 2026):* the Terminal uses normal text input, with autocorrect, suggestions and keyboard learning. There is no automatic capitalization.
 - Keep `IME_FLAG_NO_EXTRACT_UI`. It stops the keyboard from taking over the whole screen in landscape.
 
 ## 6. Acceptance checks
@@ -71,4 +68,4 @@ Today `TerminalScreen.kt` sizes the grid against the closed window (`currentWind
 4. Enter full screen. The system bars, top bar and key row disappear. Drag the key button to the other side; it snaps there and stays after the pad opens and closes.
 5. In full screen, press Back with the pad open, then with the keyboard open, then once more. Each press closes one thing in that order, and only the last one leaves full screen.
 6. With auto-rotate off in portrait, turning the phone leaves Terminal in portrait. With auto-rotate on, rotate into landscape. Terminal enters full screen, keeps its attachment and sends one settled resize. Rotate back and verify portrait controls return if full screen was off before rotation.
-7. Gboard no longer shows the incognito look and offers no suggestions.
+7. Gboard doesn't show the incognito look. It offers suggestions, and an autocorrection replaces the word in the Terminal.

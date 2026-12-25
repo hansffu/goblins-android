@@ -6,6 +6,8 @@ import android.content.res.Configuration
 import android.view.inputmethod.InputMethodManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -43,6 +45,7 @@ import io.github.hansffu.goblins.protocol.SessionTerminalOrigin
 import io.github.hansffu.goblins.ui.components.plain
 import io.github.hansffu.goblins.ui.theme.*
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlin.math.roundToInt
 
 @Composable
@@ -131,6 +134,7 @@ internal fun TerminalScreen(name: String, host: String, activity: String, exitCo
     fun paste(value: String) {
         if (session.status.value != TerminalStatus.Live) return
         control = false
+        grid.forgetTyped()
         grid.bottom()
         session.paste(value)
     }
@@ -330,7 +334,25 @@ internal fun TerminalScreen(name: String, host: String, activity: String, exitCo
 
 @Composable
 internal fun TerminalButton(label: String, live: Boolean, width: Dp, selected: Boolean = false, action: () -> Unit) {
-    Surface(onClick = action, enabled = live, shape = RoundedCornerShape(10.dp),
+    val current by rememberUpdatedState(action)
+    val touches = remember { MutableInteractionSource() }
+    var repeated by remember { mutableStateOf(false) }
+    if (label in setOf("Up", "Down", "Left", "Right")) LaunchedEffect(touches) {
+        touches.interactions.collectLatest {
+            if (it is PressInteraction.Cancel) repeated = false
+            if (it is PressInteraction.Press) {
+                repeated = false
+                delay(400)
+                while (true) {
+                    repeated = true
+                    current()
+                    delay(60)
+                }
+            }
+        }
+    }
+    // Lifting the finger after a repeat is not another press.
+    Surface(onClick = { if (repeated) repeated = false else action() }, interactionSource = touches, enabled = live, shape = RoundedCornerShape(10.dp),
         modifier = Modifier.width(width).fillMaxHeight().alpha(if (live) 1f else .38f),
         border = BorderStroke(1.dp, line), color = if (selected) greenTint else panel,
         contentColor = if (selected) lime else palette.onSurface) {

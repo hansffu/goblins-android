@@ -151,7 +151,8 @@ names are labels only.
   Ordinary exit closes only the phone’s exec channel and leaves RPC up.
 - Confine libghostty-vt to one worker. Draw render-state copies on
   Android Canvas. Send query replies and encoded input on channel stdin.
-  Use UTF-8 for committed text and DEL for Backspace. Disable autocorrect.
+  Use UTF-8 for typed text and DEL for Backspace. Send text as it is typed
+  and apply autocorrections as Backspaces plus the new text.
   Ignore program-controlled titles, clipboard writes, links, notifications
   and bell. Copy only on a user action.
 - Drag or fling through history. Preserve the scroll position as output
