@@ -446,33 +446,28 @@ class ConnectionManager(
     }
 
     suspend fun write(target: Destination, body: String, parent: String? = null, subject: String? = null,
-        guard: () -> Boolean = { true }): Delivery =
+        guard: () -> Boolean = { true }, direct: Boolean = false, resolved: Boolean = false): Delivery =
         scope.async {
             val thread = target.thread
             val entry = target.goblin.entry
             val send = Send(ItemId(entry, java.util.UUID.randomUUID().toString()), target.goblin, body,
-                thread?.id?.remote, parent, instance = target.instance)
+                thread?.id?.remote, parent, instance = target.instance, direct = direct, subject = subject,
+                resolved = resolved)
             if (body.isBlank() || parent != null && thread?.messages?.none { it.id.remote == parent } != false ||
-                subject != null && thread != null) return@async Delivery.NotSent
+                (subject != null || resolved) && thread != null) return@async Delivery.NotSent
             val client = current(target) ?: return@async Delivery.NotSent
             var recorded = false
             var blocked = false
             try {
                 if (thread != null && !client.matches(thread)) return@async Delivery.NotSent
-                val reply = client.call(Host.MessagesSend, MailboxSendParams(send.operation.remote,
-                    Field.Present(send.goblin.remote), body, send.target?.let { Field.Present(it) } ?: Field.Missing,
-                    kind = Field.Present(ThreadKind.HOST),
-                    subject = subject?.let { Field.Present(it) } ?: Field.Missing,
-                    inReplyTo = parent?.let { Field.Present(it) } ?: Field.Missing)) {
+                val reply = client.call(Host.MessagesSend, send.params()) {
                     check(current(target) === client && guard())
-                    blocked = unconfirmed.value.values.any { it.blocks(send.goblin, send.target, parent, body) }
+                    blocked = unconfirmed.value.values.any { it.blocks(send.goblin, send.target, parent, body, direct) }
                     check(!blocked)
                     actions.record(send)
                     recorded = true
                 }
-                if (reply.sender != "host" || reply.recipient != send.goblin.remote || reply.body != body ||
-                    reply.inReplyTo != parent || reply.conversation.isBlank() ||
-                    thread != null && reply.conversation != send.target) return@async Delivery.Unconfirmed
+                if (!reply.confirms(send)) return@async Delivery.Unconfirmed
                 val message = reply.domain(entry)
                 if (thread != null) appendReceipt(client, thread, message)
                 resolveIfPending(send)
@@ -482,11 +477,72 @@ class ConnectionManager(
             } catch (error: Exception) {
                 if (blocked) return@async Delivery.Blocked
                 if (!recorded) return@async Delivery.NotSent
+                directFailure(send, error)?.let { return@async it }
                 if (error !is RpcError || error.code !in sendRejections) return@async Delivery.Unconfirmed
                 resolveIfPending(send)
                 Delivery.NotSent
             }
         }.await()
+
+    /**
+     * Repeat an unconfirmed direct message with its own key. The Server returns the
+     * recorded message or reports it unconfirmed again, and never submits it twice.
+     * After a late refusal nothing was submitted, so the same key may deliver it now.
+     */
+    suspend fun checkDirect(send: Send): Delivery = scope.async {
+        if (!send.direct || unconfirmed.value[send.operation] != send) return@async Delivery.NotSent
+        val entry = send.goblin.entry
+        val client = clients[entry] ?: return@async Delivery.Unconfirmed
+        val live = states.value[entry] as? Connection.Live
+        if (live == null || live.instance != send.instance) return@async Delivery.Unconfirmed
+        try {
+            val reply = client.call(Host.MessagesSend, send.params())
+            if (!reply.confirms(send)) return@async Delivery.Unconfirmed
+            resolveIfPending(send)
+            Delivery.Sent(reply.conversation, reply.domain(entry))
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (error: Exception) {
+            directFailure(send, error, retry = true) ?: Delivery.Unconfirmed
+        }
+    }.await()
+
+    /** The Human looked in the agent's chat and settled an unconfirmed direct message. */
+    fun dismissDirect(send: Send) {
+        // The action store may be a database, which the main thread can't touch.
+        if (send.direct) scope.launch { resolveIfPending(send) }
+    }
+
+    // -32009 on a direct message means the agent refused it and nothing was recorded.
+    // Other rejections precede submission, but on a retry they can't clear an earlier attempt.
+    private fun directFailure(send: Send, error: Exception, retry: Boolean = false): Delivery? {
+        if (!send.direct) return null
+        if (error !is RpcError) return Delivery.Unconfirmed
+        return when (error.code) {
+            Errors.StaleConflictingClaimRefusedRoutingOrAuditFailure -> {
+                resolveIfPending(send)
+                Delivery.Refused(error.message.orEmpty())
+            }
+            in sendRejections -> if (retry) Delivery.Unconfirmed else {
+                resolveIfPending(send)
+                Delivery.NotSent
+            }
+            else -> Delivery.Unconfirmed
+        }
+    }
+
+    private fun Send.params() = MailboxSendParams(operation.remote, Field.Present(goblin.remote), body,
+        target?.let { Field.Present(it) } ?: Field.Missing,
+        kind = Field.Present(ThreadKind.HOST),
+        threadStatus = if (resolved) Field.Present(ThreadStatus.RESOLVED) else Field.Missing,
+        subject = subject?.let { Field.Present(it) } ?: Field.Missing,
+        inReplyTo = parent?.let { Field.Present(it) } ?: Field.Missing,
+        delivery = if (direct) Field.Present(MessageDelivery.DIRECT) else Field.Missing)
+
+    private fun MailboxMessage.confirms(send: Send) = sender == "host" && recipient == send.goblin.remote &&
+        body == send.body && inReplyTo == send.parent && conversation.isNotBlank() &&
+        (send.target == null || conversation == send.target) &&
+        (delivery == Field.Present(MessageDelivery.DIRECT)) == send.direct
 
     // Publish acceptance before removing the pending guard. Never append over a newer tail.
     @Synchronized private fun appendReceipt(client: HostClient, thread: Conversation, message: Message) {
@@ -590,7 +646,7 @@ class ConnectionManager(
             val entry = item.id.entry
             val thread = item.conversation
             val request = item.request
-            val parent = thread?.latest?.id?.remote
+            val parent = thread?.latestInbox?.id?.remote
             if (request != null && (approve == null || body.isNotEmpty() || request.goblin != item.goblin.id ||
                     !request.decidable || (!reviewed && !request.quick) || item.goblin.project == null) ||
                 thread != null && (parent == null || body.isBlank() || approve != null)) return@async Outcome.Rejected
@@ -607,7 +663,7 @@ class ConnectionManager(
                         live.requests.singleOrNull { it.id == request.id } != request) return null
                 } else if (item.goblin !in live.goblins) return null
                 if (thread != null && (live.mailbox != MailboxFreshness.CURRENT ||
-                        thread.status != "blocking" || thread.latest?.fromHuman != false || thread !in live.conversations)) return null
+                        thread.status != "blocking" || thread.latestInbox?.fromHuman != false || thread !in live.conversations)) return null
                 return active
             }
             val client = current() ?: return@async Outcome.Rejected
@@ -638,7 +694,7 @@ class ConnectionManager(
                 } else {
                     val latest = client.call(Host.ThreadsGet, ThreadGetParams(item.id.remote))
                     if (latest.id != item.id.remote || latest.session != item.goblin.id.remote ||
-                        latest.lastMessage != parent || latest.status != ThreadStatus.BLOCKING ||
+                        latest.lastMessage != thread?.latest?.id?.remote || latest.status != ThreadStatus.BLOCKING ||
                         latest.statusChangedAt.toLong() != thread?.changedAt) return@async Outcome.Rejected
                     val reply = client.call(Host.MessagesSend, MailboxSendParams(send.operation.remote,
                         Field.Present(item.goblin.id.remote), body, Field.Present(item.id.remote),
@@ -771,4 +827,5 @@ private fun MailboxMessage.domain(entry: String) = Message(ItemId(entry, id), bo
     (question as? Field.Present)?.value?.options.orEmpty(), readAt == Field.Missing, inReplyTo,
     threadStatus == Field.Present(ThreadStatus.BLOCKING),
     ((question as? Field.Present)?.value?.recommendation as? Field.Present)?.value,
-    (question as? Field.Present)?.value?.context.orEmpty(), readAt is Field.Present)
+    (question as? Field.Present)?.value?.context.orEmpty(), readAt is Field.Present,
+    delivery == Field.Present(MessageDelivery.DIRECT))

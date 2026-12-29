@@ -134,6 +134,6 @@ internal fun NavGraphBuilder.conversationGraph(
     composable<ThreadPage> {
         val page = it.toRoute<ThreadPage>()
         ClearVisibleWait(it, page, overview(), notifications)
-        ConversationScreen(overview(), { back(it) }, page, chat, navigate, notifications)
+        ConversationScreen(overview(), { back(it) }, page, chat, navigate, notifications, onTerminal = navigate)
     }
 }

@@ -26,7 +26,7 @@ internal class HostsStore(context: Context, private val scope: CoroutineScope) {
     private val pending = MutableStateFlow<Map<ServerEntry, Contact>>(emptyMap())
     private val contacts = Channel<Unit>(Channel.CONFLATED)
     private val database = Room.databaseBuilder(context, ActionDatabase::class.java, "actions.db")
-        .addMigrations(draftMigration).build()
+        .addMigrations(draftMigration, directMigration).build()
     val drafts = database.drafts()
     private val actions = InboxActions(database.operations())
     val manager = ConnectionManager(scope, ServerStore { emptyList() }, actions,

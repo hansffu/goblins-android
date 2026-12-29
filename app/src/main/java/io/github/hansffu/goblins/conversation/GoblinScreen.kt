@@ -58,6 +58,7 @@ internal fun GoblinScreen(
     busy: Long? = null, notice: String? = null, clearResult: () -> Unit = {},
 ) {
     val ui by model.uiState.collectAsStateWithLifecycle()
+    val unconfirmed by model.unconfirmed.collectAsStateWithLifecycle()
     val host = state.host(route.entry, route.instance)
     val g = host?.identity(ItemId(route.entry, route.goblin))
     if (g == null) return Page(back, "Goblin") { Unavailable() }
@@ -89,6 +90,23 @@ internal fun GoblinScreen(
     )
     val threads = Threads(host, g)
     val mailbox = live.mailbox
+    var direct by rememberSaveable(route) { mutableStateOf(false) }
+    // Direct messages sent from here start no conversation of their own on the phone.
+    // While the sheet is delivering, its own message is outstanding but not yet unconfirmed.
+    val pendingDirect = if (ui.sheets[route] is DirectSheet.Sending) emptyList() else unconfirmed.values.filter {
+        it.direct && it.goblin == g.id && it.target == null && (it.instance == null || it.instance == route.instance)
+    }
+    // A late refusal from Check again comes back in the sheet, with the text.
+    LaunchedEffect(ui.sheets[route]) { if (ui.sheets[route] is DirectSheet.Refused) direct = true }
+    fun terminal() { if (g.terminalAttached) ask = true else openTerminal(false) }
+    if (direct && running) DirectSheet(g, ui.sheets[route],
+        recent = live.conversations.filter { it.goblin == g.id }.flatMap { it.messages }
+            .filter { it.direct && it.fromHuman }.sortedByDescending { it.createdAt }
+            .map { it.body }.distinct().take(3),
+        pending = pendingDirect, checking = ui.checking,
+        openTerminal = { direct = false; model.closeSheet(route); terminal() },
+        send = { model.sendDirect(route, it) }, check = model::checkDirect, dismissPending = model::dismissDirect,
+        close = { direct = false; model.closeSheet(route) })
     var confirm by remember { mutableStateOf(false) }
     var expanded by rememberSaveable { mutableStateOf(false) }
     if (confirm) Confirm("Stop ${plain(g.agentName)}?",
@@ -128,16 +146,33 @@ internal fun GoblinScreen(
                 Label(listOfNotNull(g.role, g.configuration).joinToString(" · "), muted)
                 ui.notices[route]?.let { Text(it, Modifier.align(Alignment.CenterHorizontally), color = muted) }
                 Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedButton({ if (g.terminalAttached) ask = true else openTerminal(false) },
-                        Modifier.weight(.42f).heightIn(min = 48.dp).fillMaxHeight(), enabled = running,
+                    OutlinedButton({ terminal() },
+                        Modifier.weight(1f).heightIn(min = 48.dp).fillMaxHeight(), enabled = running,
                         shape = MaterialTheme.shapes.large, contentPadding = PaddingValues(6.dp),
                         border = BorderStroke(1.dp, if (running) lime else line)) {
                         Icon(painterResource(R.drawable.notice_command), null, Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
                         Text("Terminal")
                     }
+                    OutlinedButton({
+                        if (ui.sheets[route] == DirectSheet.Taken) model.closeSheet(route)
+                        direct = true
+                    }, Modifier.weight(1f).heightIn(min = 48.dp).fillMaxHeight(), enabled = running,
+                        shape = MaterialTheme.shapes.large, contentPadding = PaddingValues(6.dp),
+                        border = BorderStroke(1.dp, if (running) violet.copy(alpha = .6f) else line),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = violet)) {
+                        Icon(painterResource(R.drawable.direct), null, Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Direct")
+                    }
+                }
+                pendingDirect.forEach {
+                    PendingDirect(g.agentName, it, it.operation in ui.checking, if (running) ::terminal else null,
+                        model::checkDirect, model::dismissDirect)
+                }
+                Row(Modifier.fillMaxWidth()) {
                     Button({ onNewThread(NewThread(route.entry, route.instance, route.goblin)) },
-                        Modifier.weight(.58f).heightIn(min = 48.dp).fillMaxHeight(), enabled = running,
+                        Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = running,
                         shape = MaterialTheme.shapes.large, contentPadding = PaddingValues(6.dp)) {
                         Icon(Icons.Default.Add, null, Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))

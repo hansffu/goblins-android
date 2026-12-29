@@ -246,8 +246,9 @@ private fun QueueCard(
         val enabled = busy == null && pending == null && note == null
         if (thread != null) {
             ConversationTitle(thread, time, waiting)
-            val message = thread.latest
-            Preview(thread, if (waiting) 4 else 2)
+            // Answers go to the latest inbox message: a direct message after a question answers nothing.
+            val message = thread.latestInbox
+            Preview(thread, if (waiting) 4 else 2, waiting)
             GoblinIdentity(item.goblin, host.entry.label.takeIf { waiting })
             if (waiting && message?.fromHuman == true) {
                 Text("${plain(item.goblin.agentName)} is waiting on you", color = muted)
@@ -400,8 +401,9 @@ private fun Decisions(host: ServerEntry, item: WaitingItem, onDecision: (Boolean
 }
 
 @Composable
-private fun Preview(thread: Conversation, lines: Int) {
-    val message = thread.latest
+private fun Preview(thread: Conversation, lines: Int, waiting: Boolean = false) {
+    // A waiting card shows what it waits on, not a direct message sent after it.
+    val message = if (waiting) thread.latestInbox else thread.latest
     val preview = when {
         message == null -> "Latest message unavailable"
         message.fromHuman -> "You: ${plain(message.body)}"

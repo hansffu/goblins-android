@@ -13,6 +13,15 @@ internal val draftMigration = object : Migration(1, 2) {
     }
 }
 
+// Direct messages repeat every parameter when checked again.
+internal val directMigration = object : Migration(2, 3) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE Operation ADD COLUMN direct INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE Operation ADD COLUMN subject TEXT")
+        db.execSQL("ALTER TABLE Operation ADD COLUMN resolved INTEGER NOT NULL DEFAULT 0")
+    }
+}
+
 @Entity(primaryKeys = ["entry", "instance", "goblin", "thread"])
 internal data class Draft(
     val entry: String, val instance: String, val goblin: String, val thread: String,

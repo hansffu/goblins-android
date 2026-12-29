@@ -80,13 +80,16 @@ data class Message(val id: ItemId, val body: String, val fromHuman: Boolean,
     val createdAt: Long = 0, val question: Boolean = false, val options: List<String> = emptyList(),
     val unread: Boolean = false, val parent: String? = null, val blocking: Boolean = false,
     val recommendation: String? = null, val context: String = "", val read: Boolean = false,
+    val direct: Boolean = false,
 )
 data class Conversation(val id: ItemId, val goblin: ItemId, val status: String, val messages: List<Message>, val subject: String, val unread: Boolean = false,
     val changedAt: Long = 0, val completeTail: Boolean = true,
 ) {
     val latest get() = messages.lastOrNull().takeIf { completeTail }
-    val answered get() = status == "blocking" && latest?.let { it.fromHuman && it.createdAt >= changedAt } == true
-    val earlier get() = messages.asReversed().drop(1).takeWhile { !it.fromHuman }.count { it.question }
+    /** The latest message that went through the inbox. Direct messages go to the agent's chat instead. */
+    val latestInbox get() = messages.lastOrNull { !it.direct }.takeIf { completeTail }
+    val answered get() = status == "blocking" && latestInbox?.let { it.fromHuman && it.createdAt >= changedAt } == true
+    val earlier get() = messages.filter { !it.direct }.asReversed().drop(1).takeWhile { !it.fromHuman }.count { it.question }
 }
 
 enum class Incompatibility { HANDSHAKE, SUBSCRIPTION, INVALID_SNAPSHOT, FRAME_LIMIT, INVALID_RESULT }
@@ -118,6 +121,8 @@ sealed interface Connection {
 data class Send(val operation: ItemId, val goblin: ItemId, val body: String,
     val target: String? = null, val parent: String? = null, val decision: Boolean? = null,
     val approval: String? = null, val instance: String? = null,
+    /** Typed into the agent's own chat. A retry must repeat every parameter, so keep them all. */
+    val direct: Boolean = false, val subject: String? = null, val resolved: Boolean = false,
 ) {
     init { require(operation.entry == goblin.entry) }
 }

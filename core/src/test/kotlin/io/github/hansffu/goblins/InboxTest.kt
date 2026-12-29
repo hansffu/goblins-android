@@ -81,6 +81,25 @@ class InboxTest {
         ServerStore { listOf(ServerEntry("d", "desktop", "dev")) }, store) { fake.connect() }
         .also { testScheduler.runCurrent() }
 
+    @Test fun directMessageLeavesTheInboxAnswerOpen() = runTest {
+        val manager = start()
+        val item = manager.overview().waiting.first()
+        val thread = item.conversation!!
+        val target = Destination("i1", item.goblin.id, thread)
+        fake.directUnconfirmed = true
+        assertEquals(Delivery.Unconfirmed, manager.write(target, "/review", direct = true))
+        assertIs<Delivery.Sent>(manager.write(target, "/simplify", direct = true))
+        testScheduler.runCurrent()
+        assertEquals(1, manager.unconfirmed.value.size)
+        val next = manager.overview().waiting.first { it.id == item.id }
+        assertTrue(next.conversation!!.latest!!.direct)
+        assertFalse(next.conversation!!.answered)
+        assertIs<Outcome.Accepted>(manager.act("i1", next, "SQLite"))
+        testScheduler.runCurrent()
+        assertEquals("SQLite", manager.overview().done.single().answer)
+        manager.close()
+    }
+
     @Test fun readNewQuestionReplyAndReopen() = runTest {
         val manager = start()
         val first = manager.overview().waiting.first()

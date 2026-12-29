@@ -37,6 +37,21 @@ class ConversationTest {
         other.close()
     }
 
+    @Test fun directMessageLeavesTheQuestionOpen() = runTest {
+        val phone = start()
+        val thread = phone.overview().conversations.first()
+        val question = assertNotNull(thread.activeQuestion())
+        assertIs<Delivery.Sent>(phone.write(target.copy(thread = thread), "/simplify", question.id.remote, direct = true))
+        testScheduler.runCurrent()
+        val next = phone.overview().conversations.first()
+        assertTrue(next.latest!!.direct)
+        assertEquals(question.id, next.activeQuestion()?.id)
+        assertNull(next.answerTo(question))
+        assertFalse(next.answered)
+        assertTrue(phone.overview().done.none { it.answer == "/simplify" })
+        phone.close()
+    }
+
     @Test fun createResolveReopenStopAndKeepHistory() = runTest {
         val phone = start()
         val result = assertIs<Delivery.Sent>(phone.write(target, "First", subject = "Edited subject"))
@@ -58,6 +73,47 @@ class ConversationTest {
         assertTrue(host.waiting.none { it.goblin.id == goblin })
         assertEquals(2, Threads(host, host.live!!.inactive.single()).open.size)
         assertEquals(Delivery.NotSent, phone.write(old, "No"))
+        phone.close()
+    }
+
+    @Test fun directMessageTakenRefusedAndUnconfirmed() = runTest {
+        val phone = start()
+        val taken = assertIs<Delivery.Sent>(phone.write(target, "/review", subject = "/review", direct = true, resolved = true))
+        assertTrue(taken.message.direct)
+        testScheduler.runCurrent()
+        val thread = phone.overview().conversations.single { it.id.remote == taken.conversation }
+        assertEquals("resolved", thread.status)
+        assertTrue(thread.messages.single().direct)
+        assertFalse(thread.messages.single().unread)
+
+        fake.directRefusal = "the chat has an unfinished draft"
+        assertEquals(Delivery.Refused("the chat has an unfinished draft"),
+            phone.write(target.copy(thread = thread), "/review", direct = true))
+        assertTrue(store.outstanding.value.isEmpty())
+
+        fake.directUnconfirmed = true
+        assertEquals(Delivery.Unconfirmed, phone.write(target.copy(thread = thread), "/simplify", direct = true))
+        val pending = store.outstanding.value.values.single()
+        assertTrue(pending.direct)
+        // The same body can't go out again under a new key while it's unconfirmed.
+        assertEquals(Delivery.Blocked, phone.write(target.copy(thread = thread), "/simplify", direct = true))
+        val checked = assertIs<Delivery.Sent>(phone.checkDirect(pending))
+        assertTrue(checked.message.direct)
+        assertTrue(store.outstanding.value.isEmpty())
+        assertEquals(4, fake.directSends)
+        phone.close()
+    }
+
+    @Test fun dismissedDirectMessageIsNotChecked() = runTest {
+        val phone = start()
+        fake.directUnconfirmed = true
+        assertEquals(Delivery.Unconfirmed, phone.write(target, "/review", subject = "/review", direct = true, resolved = true))
+        val pending = store.outstanding.value.values.single()
+        phone.dismissDirect(pending)
+        testScheduler.runCurrent()
+        assertTrue(store.outstanding.value.isEmpty())
+        assertEquals(Delivery.NotSent, phone.checkDirect(pending))
+        assertEquals(1, fake.directSends)
         phone.close()
     }
 

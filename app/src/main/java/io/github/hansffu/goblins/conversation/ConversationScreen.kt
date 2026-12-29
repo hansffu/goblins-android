@@ -122,6 +122,7 @@ internal fun ConversationScreen(
     state: Overview, back: () -> Unit, route: ThreadPage, model: ConversationViewModel,
     onProfile: (Profile) -> Unit, notifications: Notifications? = null,
     ui: ConversationState = model.uiState.collectAsStateWithLifecycle().value,
+    onTerminal: (TerminalPage) -> Unit = {},
 ) {
     val profile = Profile(route.entry, route.instance, route.goblin)
     val host = state.host(route.entry, route.instance)
@@ -133,10 +134,17 @@ internal fun ConversationScreen(
         else Unavailable()
     }
     val pending by model.unconfirmed.collectAsStateWithLifecycle()
-    val content = ThreadContent(host, g, thread, route, ui, pending.values)
+    val live = host.live
+    // An attached Terminal needs the Goblin screen's take-over question.
+    val openTerminal = if (live == null || g.id !in host.goblins) null else ({
+        if (g.terminalAttached) onProfile(profile)
+        else onTerminal(TerminalPage(route.entry, route.instance, route.goblin, live.connectionId, false))
+    })
+    val content = ThreadContent(host, g, thread, route, ui, pending.values, openTerminal)
     content.ThreadBody(
         back = back, onProfile = { onProfile(profile) }, change = { model.change(profile, it) },
-        edit = model::edit, discard = model::clear, send = { model.submit(it, thread) },
+        edit = model::edit, discard = model::clear, send = { draft, direct -> model.submit(draft, thread, direct = direct) },
+        check = model::checkDirect, dismissDirect = model::dismissDirect, dismissRefusal = { model.dismissRefusal(route) },
         markRead = { model.markRead(route.instance, thread) }, acknowledge = { model.acknowledge(route) },
     ) { seen ->
         notifications?.let {
@@ -195,7 +203,8 @@ private fun ThreadContent.rememberViewport(markRead: () -> Unit, acknowledge: ()
 @Composable
 private fun ThreadContent.ThreadBody(
     back: () -> Unit, onProfile: () -> Unit, change: (Conversation) -> Unit,
-    edit: (Draft) -> Unit, discard: (Draft) -> Unit, send: (Draft) -> Unit,
+    edit: (Draft) -> Unit, discard: (Draft) -> Unit, send: (Draft, Boolean) -> Unit,
+    check: (Send) -> Unit, dismissDirect: (Send) -> Unit, dismissRefusal: () -> Unit,
     markRead: () -> Unit, acknowledge: () -> Unit, recovered: @Composable (String?) -> Unit,
 ) {
     val viewport = rememberViewport(markRead, acknowledge)
@@ -203,8 +212,13 @@ private fun ThreadContent.ThreadBody(
     val focus = remember { FocusRequester() }
     var confirm by remember { mutableStateOf<Conversation?>(null) }
     var review by remember { mutableStateOf<Draft?>(null) }
-    fun submit(value: Draft) {
-        if (value.seen == latest) send(value) else review = value
+    var reviewDirect by remember { mutableStateOf(false) }
+    fun submit(value: Draft, direct: Boolean = false) {
+        if (value.seen == latest) send(value, direct)
+        else {
+            review = value
+            reviewDirect = direct
+        }
     }
     fun reply(message: Message) {
         edit(draft.copy(parent = message.id.remote, seen = draft.seen ?: seen))
@@ -215,8 +229,8 @@ private fun ThreadContent.ThreadBody(
             { confirm = null }) { change(target) }
     }
     review?.let { value ->
-        ReplyReview(g, thread, value, enabled, dismiss = { review = null },
-            send = { submit(value.copy(seen = latest)) },
+        ReplyReview(g, thread, value, enabled, reviewDirect, dismiss = { review = null },
+            send = { submit(value.copy(seen = latest), reviewDirect) },
             discard = { discard(value); review = null },
             revise = {
                 edit(value.copy(seen = latest, failed = false, suggestion = false))
@@ -233,7 +247,8 @@ private fun ThreadContent.ThreadBody(
             }, discard = { discard(draft) })
         Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) { GoblinIdentity(g) }
         HorizontalDivider()
-        MessageHistory(Modifier.weight(1f).fillMaxWidth(), viewport, submit = ::submit, reply = ::reply,
+        MessageHistory(Modifier.weight(1f).fillMaxWidth(), viewport, submit = { submit(it) }, reply = ::reply,
+            check = check, dismissDirect = dismissDirect,
             discard = { discard(draft) }, edit = {
                 edit(draft.copy(failed = false, suggestion = false))
                 focus.requestFocus()
@@ -246,13 +261,14 @@ private fun ThreadContent.ThreadBody(
         HorizontalDivider()
         recovered(seen)
         Composer(seen, focus,
-            edit = edit, discard = { discard(draft) }, submit = { submit(draft) })
+            edit = edit, discard = { discard(draft) }, submit = { submit(draft) }, direct = { submit(draft, true) },
+            dismissRefusal = dismissRefusal)
     }
 }
 
 @Composable
 private fun ReplyReview(
-    g: Goblin, thread: Conversation, value: Draft, enabled: Boolean, dismiss: () -> Unit,
+    g: Goblin, thread: Conversation, value: Draft, enabled: Boolean, direct: Boolean, dismiss: () -> Unit,
     send: () -> Unit, discard: () -> Unit, revise: () -> Unit,
 ) {
     val edit = remember { FocusRequester() }
@@ -263,12 +279,14 @@ private fun ReplyReview(
                 Text(plain(it.body), Modifier.fillMaxWidth().background(if (it.fromHuman) greenTint else goldTint,
                     RoundedCornerShape(10.dp)).padding(12.dp))
             }
-            Label("Your reply", muted, 12)
+            Label(if (direct) "Your direct message" else "Your reply", muted, 12)
             Text(plain(value.body))
         }
     }, confirmButton = {
         TextButton({ dismiss(); send() },
-            enabled = enabled && (!value.suggestion || thread.activeQuestion()?.id?.remote == value.parent)) { Text("Send as written") }
+            enabled = enabled && (!value.suggestion || thread.activeQuestion()?.id?.remote == value.parent)) {
+            Text(if (direct) "Send direct as written" else "Send as written")
+        }
     }, dismissButton = {
         TextButton({ discard() }) { Text("Discard") }
         TextButton({ revise() },
@@ -309,7 +327,7 @@ private fun ConversationHeader(
 
 private class ThreadContent(
     host: HostOverview, val g: Goblin, val thread: Conversation,
-    route: ThreadPage, ui: ConversationState, pending: Collection<Send>,
+    route: ThreadPage, ui: ConversationState, pending: Collection<Send>, val openTerminal: (() -> Unit)?,
 ) {
     private val profile = Profile(route.entry, route.instance, route.goblin)
     val latest = thread.latest?.id?.remote
@@ -325,6 +343,9 @@ private class ThreadContent(
     val draft = ui.draft(route)
     val ready = ui.ready
     val sending = ui.sending[route]
+    val sendingDirect = route in ui.direct
+    val refused = ui.refused[route]
+    val checking = ui.checking
     val available = ready && running && sending == null && route !in ui.accepted
     val enabled = available && current
     val received = ui.accepted[route]
@@ -339,11 +360,14 @@ private class ThreadContent(
 private fun ThreadContent.MessageHistory(
     modifier: Modifier, viewport: Viewport,
     submit: (Draft) -> Unit, reply: (Message) -> Unit, discard: () -> Unit, edit: () -> Unit,
+    check: (Send) -> Unit, dismissDirect: (Send) -> Unit,
 ) {
     val extra = unknown.size + if (sending != null || draft.failed) 1 else 0
     LazyColumn(modifier, state = viewport.list, reverseLayout = true,
         contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.Top)) {
-        if (sending != null) item { Human(sending.body, "Sending…") }
+        if (sending != null) item {
+            Human(sending.body, if (sendingDirect) "Delivering directly…" else "Sending…", direct = sendingDirect)
+        }
         else if (draft.failed) item {
             Column(Modifier.fillMaxWidth().testTag("failed-message"), horizontalAlignment = Alignment.End) {
                 Human(draft.body, "Not sent", actions = buildList {
@@ -362,7 +386,12 @@ private fun ThreadContent.MessageHistory(
                 }
             }
         }
-        items(unknown) { Human(it.body, "Unconfirmed · waiting for the Server") }
+        items(unknown) {
+            if (it.direct) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Human(it.body, "Not confirmed", direct = true)
+                DirectUnconfirmed(g.agentName, it.operation in checking, openTerminal, { check(it) }, { dismissDirect(it) })
+            } else Human(it.body, "Unconfirmed · waiting for the Server")
+        }
         items(history, key = { it.id.remote }) { message ->
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (message.id.remote == viewport.firstUnread) Row(verticalAlignment = Alignment.CenterVertically,
@@ -377,7 +406,11 @@ private fun ThreadContent.MessageHistory(
                     .heightIn(min = 48.dp), contentAlignment = Alignment.BottomEnd) {
                     Label("↩ ${history[parent].body}", muted, 13)
                 }
-                if (message.fromHuman) Human(message.body, if (message.read) "Read" else "Sent", message.createdAt, history.getOrNull(parent)?.body)
+                if (message.fromHuman) {
+                    Human(message.body, if (message.direct) "Taken" else if (message.read) "Read" else "Sent",
+                        message.createdAt, history.getOrNull(parent)?.body, direct = message.direct)
+                    if (message.direct && message == history.firstOrNull() && running) openTerminal?.let { DirectHint(g, it) }
+                }
                 else if (message.question) Question(g, thread, message, running,
                     available && draft.body.isEmpty() && unknown.none { it.parent == message.id.remote },
                     current, stale,
@@ -404,10 +437,15 @@ private fun ThreadContent.MessageHistory(
 @Composable
 private fun ThreadContent.Composer(
     seen: String?, focus: FocusRequester, edit: (Draft) -> Unit,
-    discard: () -> Unit, submit: () -> Unit,
+    discard: () -> Unit, submit: () -> Unit, direct: () -> Unit, dismissRefusal: () -> Unit,
 ) {
     if (!running) ReadOnlyNotice(g)
     else {
+        refused?.takeIf { sending == null }?.let {
+            Box(Modifier.padding(horizontal = 8.dp)) { DirectRefused(it, openTerminal, dismissRefusal) }
+            Text("Your text is kept. Tap Send for the inbox, or hold Send › Direct to try again.",
+                Modifier.padding(horizontal = 12.dp), muted, 13.sp, lineHeight = 17.sp)
+        }
         if (blocked) DuplicateNotice()
         if (resolved) Label("Sending reopens this conversation", muted, 13, modifier = Modifier.padding(horizontal = 12.dp))
         if (!thread.completeTail || loading)
@@ -434,13 +472,14 @@ private fun ThreadContent.Composer(
             }, Modifier.weight(1f).focusRequester(focus), enabled = ready && sending == null && !draft.failed,
                 placeholder = { Label("Message ${g.agentName}", muted) },
                 maxLines = if (LocalDensity.current.fontScale > 1.3f) 2 else 5)
-            FilledIconButton({ submit() }, Modifier.size(48.dp),
-                enabled = enabled && !blocked && !draft.failed && draft.body.isNotBlank()) { Icon(Icons.AutoMirrored.Filled.Send, "Send") }
+            SendButton(enabled && !blocked && !draft.failed && draft.body.isNotBlank(), submit, direct)
         }
     }
 }
 
-private fun Send.matches(route: ThreadPage) = !raidOperation && decision == null && goblin == ItemId(route.entry, route.goblin) &&
+// A direct message from the Goblin screen opens no conversation, so it belongs to no page here.
+private fun Send.matches(route: ThreadPage) = !raidOperation && decision == null && !(direct && target == null) &&
+    goblin == ItemId(route.entry, route.goblin) &&
     target.orEmpty() == route.thread && (instance == null || instance == route.instance)
 
 @Composable
@@ -451,22 +490,33 @@ private fun Pending(route: ThreadPage, model: ConversationViewModel) {
 
 @Composable
 private fun Human(body: String, status: String, time: Long? = null, quote: String? = null,
-                  actions: List<CustomAccessibilityAction> = emptyList()) {
+                  actions: List<CustomAccessibilityAction> = emptyList(), direct: Boolean = false) {
     val stamp = time?.let { java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date(it)) }
-    val announcement = listOfNotNull("You", stamp, quote?.let { "Replying to ${plain(it)}" }, body, status).joinToString(", ")
+    val announcement = listOfNotNull("You", "Direct".takeIf { direct }, stamp, quote?.let { "Replying to ${plain(it)}" },
+        body, status).joinToString(", ")
     Column(Modifier.fillMaxWidth().padding(start = 32.dp).semantics(mergeDescendants = true) {
         contentDescription = announcement
         customActions = actions
     },
         horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Column(Modifier.background(greenTint, RoundedCornerShape(16.dp)).padding(12.dp)) {
+        val shape = RoundedCornerShape(16.dp)
+        Column(Modifier.background(if (direct) violetTint else greenTint, shape)
+            .then(if (direct) Modifier.border(1.dp, violet.copy(alpha = .35f), shape) else Modifier).padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (direct) DirectTag()
             Text(body)
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            val color = if (status == "Not sent") palette.error else muted
-            if (status == "Sending…") CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp,
-                trackColor = lime.copy(alpha = .24f), strokeCap = androidx.compose.ui.graphics.StrokeCap.Round)
-            else if (status.startsWith("Unconfirmed")) Text("◷", color = muted)
+            val color = when {
+                status == "Not sent" -> palette.error
+                status == "Not confirmed" -> amber
+                direct -> violet
+                else -> muted
+            }
+            if (status.endsWith("…")) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp,
+                color = if (direct) violet else lime, trackColor = (if (direct) violet else lime).copy(alpha = .24f),
+                strokeCap = androidx.compose.ui.graphics.StrokeCap.Round)
+            else if (status.startsWith("Unconfirmed") || status == "Not confirmed") Text("◷", color = color)
             else Icon(when {
                 status == "Not sent" -> Icons.Default.Warning
                 else -> Icons.Default.Check

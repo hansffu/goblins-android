@@ -14,6 +14,7 @@ class FakeServer(private val clock: () -> ULong = { 1uL }) {
     private val messages = mutableListOf<MailboxMessage>()
     private val threads = mutableMapOf<String, ThreadRecord>()
     private val receipts = mutableMapOf<String, Pair<JsonObject, MailboxMessage>>()
+    private val pendingDirect = mutableMapOf<String, JsonObject>()
     var subscriptions = 0
         private set
     var starts = 0
@@ -48,6 +49,11 @@ class FakeServer(private val clock: () -> ULong = { 1uL }) {
     var disconnectOnList = false
     var stuckCursor = false
     var sendError: Int? = null
+    /** The agent refuses the next direct message with this reason. Nothing is recorded. */
+    var directRefusal: String? = null
+    /** The next direct message is taken without a confirmation; a retry with its key records it. */
+    var directUnconfirmed = false
+    var directSends = 0
     var connections = 0
         private set
     var lists = 0
@@ -623,8 +629,8 @@ class FakeServer(private val clock: () -> ULong = { 1uL }) {
             val id = request.getValue("id")
             val params = request.getValue("params").jsonObject
             val method = request.getValue("method").jsonPrimitive.content
-            fun reject(code: Int = -32602) = emit(
-                """{"jsonrpc":"2.0","id":$id,"error":{"code":$code,"message":"Rejected"}}"""
+            fun reject(code: Int = -32602, message: String = "Rejected") = emit(
+                """{"jsonrpc":"2.0","id":$id,"error":{"code":$code,"message":${JsonPrimitive(message)}}}"""
             )
             if (!initialized && method != "initialize") return reject()
             val result = when (method) {
@@ -858,6 +864,19 @@ class FakeServer(private val clock: () -> ULong = { 1uL }) {
                     if (receipt == null && (target != null && target.session != to ||
                         !(overview?.sessions?.any { it.id == to && it.state == SessionState.RUNNING } ?: (to == session))))
                         return reject(-32004)
+                    val direct = params["delivery"]?.jsonPrimitive?.content == "direct"
+                    if (direct && receipt == null) {
+                        directSends++
+                        if (params["kind"]?.jsonPrimitive?.content != "host" ||
+                            params["type"]?.jsonPrimitive?.content.let { it != null && it != "text" }) return reject()
+                        directRefusal?.let { directRefusal = null; return reject(-32009, it) }
+                        if (directUnconfirmed) {
+                            directUnconfirmed = false
+                            pendingDirect[key] = params
+                            return reject(-32011, "Direct delivery unconfirmed: the agent may have received the prompt")
+                        }
+                    }
+                    if (direct && receipt == null && pendingDirect.remove(key)?.let { it != params } == true) return reject(-32009)
                     val message = receipt?.second ?: accept(params).also { receipts[key] = params to it }
                     if (dropNextReply) {
                         dropNextReply = false
@@ -883,18 +902,22 @@ class FakeServer(private val clock: () -> ULong = { 1uL }) {
         val seq = number.toULong()
         val now = clock()
         val thread = params["conversation"]?.jsonPrimitive?.content?.let(threads::getValue)
+        val direct = params["delivery"]?.jsonPrimitive?.content == "direct"
+        val requested = params["thread_status"]?.jsonPrimitive?.content?.let { wire -> ThreadStatus.entries.single { it.wire == wire } }
         val message = MailboxMessage("m$number", thread?.id ?: "c$number", "host", params.text("to"), "Host", "lead",
-            params["in_reply_to"]?.jsonPrimitive?.content, params.text("body"), seq, now, MailboxState.QUEUED, 0uL, null,
-            kind = Field.Present(ThreadKind.HOST))
+            params["in_reply_to"]?.jsonPrimitive?.content, params.text("body"), seq, now,
+            if (direct) MailboxState.COMPLETED else MailboxState.QUEUED, 0uL, null,
+            kind = Field.Present(ThreadKind.HOST),
+            readAt = if (direct) Field.Present(now) else Field.Missing,
+            delivery = if (direct) Field.Present(MessageDelivery.DIRECT) else Field.Missing)
         messages.add(message)
         threads[message.conversation] = thread?.let {
-            val reopened = it.status == ThreadStatus.RESOLVED
-            it.copy(lastMessage = message.id, updatedAt = now,
-                status = if (reopened) ThreadStatus.OPEN else it.status,
-                statusChangedAt = if (reopened) now else it.statusChangedAt)
+            val status = requested ?: if (it.status == ThreadStatus.RESOLVED) ThreadStatus.OPEN else it.status
+            it.copy(lastMessage = message.id, updatedAt = now, status = status,
+                statusChangedAt = if (status != it.status) now else it.statusChangedAt)
         }
             ?: ThreadRecord(message.conversation, ThreadKind.HOST, message.recipient,
-            params["subject"]?.jsonPrimitive?.content.orEmpty(), "host", now, seq, now, ThreadStatus.OPEN, "host", now, message.id, 0uL)
+            params["subject"]?.jsonPrimitive?.content.orEmpty(), "host", now, seq, now, requested ?: ThreadStatus.OPEN, "host", now, message.id, 0uL)
         revision++
         if (!holdSendNotification) notifyPeers()
         return message

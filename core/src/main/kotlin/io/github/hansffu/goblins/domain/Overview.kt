@@ -6,8 +6,8 @@ data class WaitingItem(val goblin: Goblin, val conversation: Conversation? = nul
     fun matches(send: Send): Boolean {
         if (send.goblin != goblin.id || send.target != id.remote) return false
         if (request != null) return send.decision != null && send.approval == request.approval
-        if (send.decision != null || send.parent == null) return false
-        val latest = conversation?.latest ?: return false
+        if (send.decision != null || send.parent == null || send.direct) return false
+        val latest = conversation?.latestInbox ?: return false
         return latest.id.remote == send.parent ||
             (conversation.answered && latest.parent == send.parent)
     }
@@ -57,6 +57,7 @@ class Overview(entries: List<ServerEntry>, connections: Map<String, Connection>)
                     val byId = thread.messages.associateBy { it.id.remote }
                     var last: Message? = null
                     for (message in thread.messages) {
+                        if (message.direct) continue
                         if (!message.fromHuman) last = message
                         else {
                             val question = if (message.parent == null) last else byId[message.parent]
