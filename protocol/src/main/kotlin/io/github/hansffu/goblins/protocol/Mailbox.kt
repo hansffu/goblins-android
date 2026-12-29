@@ -21,6 +21,10 @@ internal fun validateMailbox(params: Any?) {
             val thread = conversation.valueOrNull()
             thread?.let(::id)
             require(kind.valueOrNull() != ThreadKind.GOBLIN) { "Goblin route requires a goblin sender" }
+            if (delivery.valueOrNull() == MessageDelivery.DIRECT) {
+                require(kind.valueOrNull() == ThreadKind.HOST) { "Direct delivery requires a Host conversation" }
+                require(type.valueOrNull() ?: MessageType.TEXT == MessageType.TEXT) { "Direct delivery is text only" }
+            }
             if (kind == Field.Missing) {
                 require(listOf(type, question, threadStatus, subject, inReplyTo).all { it == Field.Missing })
             } else {

@@ -94,7 +94,7 @@ RULE_DIGESTS = {
     "MailboxRequeueParams": "45698a4c210b6dfa219dec4648a980119653537bda87e1beebcb56867e00b76b",
     "CommunicationsListParams": "bdc7e4c5a975c63fab9c5c7a47bbf581aaac834f2770799bd1b6d71562ec8047",
     "HistoryPruneParams": "b92e5eec1ed98aaefbcf550659b216472c3c3f8bbf0fabe486ae101b535f108d",
-    "HostSend": "2695a060a4e5dff8ced6fe08b6b9e265a31c3ebde3720088aca71a243c72c593",
+    "HostSend": "33f8760f92b42b922977a3c639b2b5749450abe3d436b954b37af6c7bff70c12",
 }
 
 

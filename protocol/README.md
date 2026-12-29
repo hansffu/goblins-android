@@ -1,7 +1,7 @@
 # Host RPC
 
 The two files in `schema/` come unchanged from
-[`libs/api/schema`](https://github.com/hansffu/goblins/tree/a9184c9b290b38ac838aad8aa019d6dbe046e567/libs/api/schema)
+[`libs/api/schema`](https://github.com/hansffu/goblins/tree/caefe77da0a81a1393aa74f365e922f15580343c/libs/api/schema)
 at the commit in `schema/upstream-revision`. To update, copy both files from
 one checkout, record its full SHA and review the diff against that revision's
 `docs/API.org`, `libs/jsonrpc/src/lib.rs` and Host dispatcher. Review the
@@ -90,7 +90,7 @@ Larger advertised limits leave local caps unchanged. The client requires
 unlimited calls, at least the local request, header, depth and time budgets,
 and a positive response limit.
 
-The [API reference](https://github.com/hansffu/goblins/blob/a9184c9b290b38ac838aad8aa019d6dbe046e567/docs/API.org)
+The [API reference](https://github.com/hansffu/goblins/blob/caefe77da0a81a1393aa74f365e922f15580343c/docs/API.org)
 excludes `sessions.exec` from stdio because it needs local file descriptors.
 Its client notification `exec.signal` only applies during active exec.
 Both are represented in the contract. The stdio client refuses exec and
@@ -147,3 +147,17 @@ kills the connection. Only a matching error reply with an established
 rejection code clears that send. An unexpected code, malformed success or
 lost reply leaves it Unconfirmed. A rejection of a later attempt would
 supply no proof about an earlier one.
+
+## Direct delivery
+
+[`messages.send` with `delivery: "direct"`](https://github.com/hansffu/goblins/blob/caefe77da0a81a1393aa74f365e922f15580343c/docs/API.org#L513-L517)
+([ADR 0029](https://github.com/hansffu/goblins/blob/caefe77da0a81a1393aa74f365e922f15580343c/docs/adr/0029-direct-messages.md))
+submits the body to the agent's own chat as the Human's prompt. Mailbox.kt
+allows it only with `kind: "host"` and text. The Host answers once the
+agent took or refused the prompt, up to about ten seconds later, and the
+connection serializes other calls meanwhile. A taken message comes back
+`completed`, read and with `delivery: "direct"`. `-32009` means it was
+refused and nothing was recorded, not even a new conversation. `-32011`
+(`Errors.DirectDeliveryUnconfirmed`) or a lost reply means the agent may
+have it. Repeating the same key never submits it again, except after a late
+refusal. A new key can reach the agent twice.

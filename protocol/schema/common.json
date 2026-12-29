@@ -2732,6 +2732,65 @@
       "additionalProperties": false,
       "description": "name is required/nonempty for an ordinary launch and empty/omitted for recreate. Recreate forbids explicit agent_name,cwd,scope,dev_shell,raid and nonempty grants; it resolves the record and retries before ordinary validation. cwd must be absolute; dev_shell is an absolute PATH[#ATTR] reference; raid has the existing raid-name grammar. Domain validators retain diagnostics and refusal order."
     },
+    "MemberResumeParams": {
+      "type": "object",
+      "properties": {
+        "key": {
+          "$ref": "#/definitions/OperationKey"
+        },
+        "target": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "key",
+        "target"
+      ],
+      "additionalProperties": false
+    },
+    "MemberHistoryEntry": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "session": {
+          "type": "string"
+        },
+        "agent_name": {
+          "type": "string"
+        },
+        "configuration": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "session",
+        "agent_name",
+        "configuration"
+      ],
+      "additionalProperties": true
+    },
+    "MemberHistoryResult": {
+      "type": "object",
+      "properties": {
+        "records": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/MemberHistoryEntry"
+          }
+        },
+        "truncated": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "records",
+        "truncated"
+      ],
+      "additionalProperties": true
+    },
     "MemberLaunchParams": {
       "type": "object",
       "properties": {
@@ -7412,6 +7471,9 @@
         },
         "in_reply_to": {
           "type": "string"
+        },
+        "delivery": {
+          "$ref": "#/definitions/MessageDelivery"
         }
       },
       "required": [
@@ -7694,6 +7756,9 @@
         },
         "raid_name": {
           "type": "string"
+        },
+        "delivery": {
+          "$ref": "#/definitions/MessageDelivery"
         }
       },
       "required": [
@@ -7712,7 +7777,7 @@
         "failure"
       ],
       "additionalProperties": true,
-      "description": "Current producer emits every first thirteen field, including nullable in_reply_to/failure, and omits absent operation/raid notices. created_at is UTC Unix milliseconds; created_sequence is authoritative. Authenticated routing supplies sender/recipient. Legacy reader retains sender_path/recipient_path aliases and original positional order; no semantic validation moves into the DTO. Typed conversations also carry kind, type, optional question, thread_status at send time, optional subject and raid_name, and read_at after first read."
+      "description": "Current producer emits every first thirteen field, including nullable in_reply_to/failure, and omits absent operation/raid notices. created_at is UTC Unix milliseconds; created_sequence is authoritative. Authenticated routing supplies sender/recipient. Legacy reader retains sender_path/recipient_path aliases and original positional order; no semantic validation moves into the DTO. Typed conversations also carry kind, type, optional question, thread_status at send time, optional subject and raid_name, and read_at after first read. delivery is direct on a directly delivered message, which is completed and read from the start, and absent on every other."
     },
     "MailboxNextResult": {
       "type": "object",
@@ -8110,6 +8175,60 @@
         "items"
       ],
       "additionalProperties": true
+    },
+    "DirectPrompt": {
+      "type": "object",
+      "description": "A directly delivered message waiting for the agent's integration. The integration submits body exactly, as the human's own prompt.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Names this delivery to prompts.finish."
+        },
+        "body": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "body"
+      ],
+      "additionalProperties": true
+    },
+    "PromptsNextResult": {
+      "type": "object",
+      "properties": {
+        "prompt": {
+          "description": "Null when none arrived within 25 seconds.",
+          "anyOf": [
+            {
+              "$ref": "#/definitions/DirectPrompt"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "prompt"
+      ],
+      "additionalProperties": true
+    },
+    "PromptsFinishParams": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "refused": {
+          "type": "string",
+          "description": "Why the agent did not take the prompt. Absent when it did."
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
     },
     "MailboxStatusParams": {
       "allOf": [
@@ -9381,11 +9500,25 @@
               },
               "then": {
                 "if": {
-                  "properties": {
-                    "recipient": {
-                      "const": "host"
+                  "anyOf": [
+                    {
+                      "properties": {
+                        "recipient": {
+                          "const": "host"
+                        }
+                      }
+                    },
+                    {
+                      "required": [
+                        "delivery"
+                      ],
+                      "properties": {
+                        "delivery": {
+                          "const": "direct"
+                        }
+                      }
                     }
-                  }
+                  ]
                 },
                 "then": {
                   "properties": {
@@ -10965,6 +11098,13 @@
     "SupervisorRecreate": {
       "type": "object",
       "properties": {
+        "approved_dev_shell": {
+          "type": "string",
+          "x-rust-type": "Option<String>",
+          "x-rust-field-name": "approved_dev_shell",
+          "x-rust-default": true,
+          "x-rust-skip-serializing-if": "Option::is_none"
+        },
         "packages": {
           "type": "array",
           "items": {
@@ -11046,6 +11186,7 @@
         "variables",
         "selected_directory",
         "grants",
+        "approved_dev_shell",
         "inherited_cwd"
       ],
       "x-rust-derives": [
@@ -14185,9 +14326,16 @@
           "x-rust-type": "String"
         },
         "identity": {
-          "$ref": "#/definitions/SupervisorStartedIdentity",
+          "anyOf": [
+            {
+              "$ref": "#/definitions/SupervisorStartedIdentity"
+            },
+            {
+              "type": "null"
+            }
+          ],
           "x-rust-field-name": "identity",
-          "x-rust-type": "crate::contract::started_metadata::Identity"
+          "x-rust-type": "Option<crate::contract::started_metadata::Identity>"
         },
         "recreated": {
           "anyOf": [
@@ -14564,8 +14712,11 @@
           "x-rust-field-name": "pasta"
         },
         "allow_nix": {
-          "type": "boolean",
-          "x-rust-type": "bool",
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "x-rust-type": "Option<bool>",
           "x-rust-field-name": "allow_nix"
         }
       },
@@ -16496,6 +16647,34 @@
       ],
       "additionalProperties": true
     },
+    "FeaturesCallParams": {
+      "type": "object",
+      "properties": {
+        "feature": {
+          "type": "string"
+        },
+        "body": {
+          "description": "Opaque to Goblins; the feature defines it."
+        }
+      },
+      "required": [
+        "feature",
+        "body"
+      ],
+      "additionalProperties": false
+    },
+    "FeaturesCallResult": {
+      "type": "object",
+      "properties": {
+        "body": {
+          "description": "Opaque to Goblins; the feature defines it."
+        }
+      },
+      "required": [
+        "body"
+      ],
+      "additionalProperties": true
+    },
     "SandboxPortsRemoveParams": {
       "type": "object",
       "properties": {
@@ -16534,6 +16713,14 @@
         "text",
         "question"
       ]
+    },
+    "MessageDelivery": {
+      "type": "string",
+      "enum": [
+        "inbox",
+        "direct"
+      ],
+      "description": "How a message reaches the goblin: inbox, the default, queues it for the agent to claim; direct submits its body to the agent's own chat as the human's prompt. Only the host may choose direct."
     },
     "MessageQuestion": {
       "type": "object",
@@ -17055,7 +17242,8 @@
     "-32003": "Host command capacity",
     "-32004": "Record absent",
     "-32009": "Stale or conflicting operation",
-    "-32010": "Resource limit or init unavailable"
+    "-32010": "Resource limit or init unavailable",
+    "-32011": "Direct delivery unconfirmed"
   },
   "x-protocol": {
     "framing": "Content-Length; 256-byte headers; duplicate keys and depth >32 rejected. See docs/API.org transport rules.",
@@ -17401,6 +17589,15 @@
       ],
       "minItems": 3,
       "maxItems": 3
+    },
+    "SandboxSessionsResumePositional": {
+      "type": "array",
+      "items": [
+        { "$ref": "#/definitions/OperationKey" },
+        { "type": "string" }
+      ],
+      "minItems": 2,
+      "maxItems": 2
     },
     "SandboxSessionsStartPositional": {
       "type": "array",
@@ -19088,6 +19285,31 @@
           "required": [
             "to"
           ]
+        },
+        {
+          "if": {
+            "required": [
+              "delivery"
+            ],
+            "properties": {
+              "delivery": {
+                "const": "direct"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "const": "host"
+              },
+              "type": {
+                "const": "text"
+              }
+            }
+          }
         }
       ]
     },
@@ -19167,6 +19389,13 @@
             "required": [
               "to"
             ]
+          }
+        },
+        {
+          "properties": {
+            "delivery": {
+              "const": "inbox"
+            }
           }
         }
       ]
@@ -19262,7 +19491,8 @@
         "question",
         "thread_status",
         "subject",
-        "in_reply_to"
+        "in_reply_to",
+        "delivery"
       ],
       "required-nullable": [
         "conversation"
@@ -19324,7 +19554,8 @@
         "thread_status",
         "subject",
         "read_at",
-        "raid_name"
+        "raid_name",
+        "delivery"
       ],
       "required-nullable": [
         "in_reply_to",
@@ -20041,7 +20272,8 @@
         "thread_status",
         "subject",
         "read_at",
-        "raid_name"
+        "raid_name",
+        "delivery"
       ],
       "legacy-fields": {
         "sender_path": "Older ownership-tree logs used a path rather than sender_name.",
@@ -20263,7 +20495,7 @@
     "Started policy/config": "Generated started_metadata Policy/ScopePolicy/DevShellPolicy/Editor/OnAttach/Handlers preserve original Serde names, field order/types/traits and open/closed/default behavior. Live Started.policy field uses native-to-wire and wire-to-native conversions at the original serialization/extraction point. Runtime domain types, methods, docs and authority remain native. The completed Event.Started root links this metadata with its other typed fields.",
     "Started support/identity": "Generated Feature metadata retains original kebab-case variants, declaration order and ordering traits. Support uses a generated BTreeSet alias preserving declaration-order serialization and duplicate normalization; its schema permits repeated input features as the native reader does. Identity metadata retains original open record, u32 pid and u64 namespace fields. Live fields convert at original codec points; native Support helpers, Feature docs and Identity authority/ownership remain unchanged. The completed Started root links this metadata.",
     "Started recreation": "Generated Recreated, Auto and Skipped records preserve native package tuples, optional values and structural reasons.",
-    "Started root": "Generated Event.Started identity and explicit parameter record link all nested metadata. Root fields remain required, including nullable recreated and opaque String dev_shell encoding Option<Summary>. Producer preserves policy serialization before opaque encoding and root declaration order. Reader parses scalar/nested fields individually, with inner dev_shell parsing before identity, then finishes root. Native runtime policy/support/identity/restoration authority stays unchanged; this completes the former Started projections.",
+    "Started root": "Generated Event.Started identity and explicit parameter record link all nested metadata. Root fields remain required, including nullable identity and recreated and opaque String dev_shell encoding Option<Summary>. Producer preserves policy serialization before opaque encoding and root declaration order. Reader parses scalar/nested fields individually, with inner dev_shell parsing before identity, then finishes root. Native runtime policy/support/identity/restoration authority stays unchanged; this completes the former Started projections.",
     "Relay/logging": "All six relay/logging notifications use generated outer records and identities. Arbitrary diagnostic/message JSON remains opaque String data. The admitted-call metadata preserves native Call names/defaults/closedness without re-running public envelope policy; its inner producer converts through Value to retain original sorted JSON text. No descriptor capability or admission/authority semantics move."
   },
   "x-rust-explicit-records": [
@@ -20464,6 +20696,10 @@
       "MailboxAuditCapacityReached": {
         "code": -32010,
         "message": "Mailbox/audit capacity reached"
+      },
+      "DirectDeliveryUnconfirmed": {
+        "code": -32011,
+        "message": "Direct delivery unconfirmed: the agent may have received the prompt"
       },
       "InvalidReadParameters": {
         "code": -32602,
@@ -20845,6 +21081,13 @@
           "$ref": "common.json#/definitions/MailboxSendParams/properties/in_reply_to"
         },
         "required": false
+      },
+      "MailboxSendParamsPropertiesDeliveryParameter": {
+        "name": "delivery",
+        "required": false,
+        "schema": {
+          "$ref": "common.json#/definitions/MailboxSendParams/properties/delivery"
+        }
       },
       "ThreadListParamsPropertiesAfterParameter": {
         "name": "after",

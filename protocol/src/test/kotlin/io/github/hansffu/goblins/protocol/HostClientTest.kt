@@ -205,6 +205,15 @@ class HostClientTest {
         validateMailbox(send)
         validateMailbox(send.copy(kind = Field.Present(ThreadKind.HOST)))
         assertFails { validateMailbox(send.copy(kind = Field.Present(ThreadKind.GOBLIN))) }
+        val direct = send.copy(kind = Field.Present(ThreadKind.HOST), delivery = Field.Present(MessageDelivery.DIRECT))
+        validateMailbox(direct)
+        validateMailbox(direct.copy(type = Field.Present(MessageType.TEXT)))
+        validateMailbox(send.copy(delivery = Field.Present(MessageDelivery.INBOX)))
+        assertFails { validateMailbox(direct.copy(kind = Field.Missing)) }
+        assertFails {
+            validateMailbox(direct.copy(type = Field.Present(MessageType.QUESTION),
+                question = Field.Present(MessageQuestion("c", emptyList()))))
+        }
         assertFails { validateMailbox(send.copy(body = send.body + "x")) }
         assertFails { validateMailbox(send.copy(key = "bad key")) }
         assertFails { validateMailbox(MailboxClaimParams("k", "id", 0u)) }
