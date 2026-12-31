@@ -8,6 +8,8 @@ import java.io.OutputStream
 
 /** A second binary channel on the same authenticated transport as Host RPC. */
 interface TerminalTransport : RpcStream {
+    fun attachChat(session: String, instance: String): TerminalChannel = error("Chat unavailable")
+    fun openImage(session: String, instance: String, name: String): TerminalChannel = error("Images unavailable")
     fun attach(session: String, instance: String, size: GridSize, diagnostic: OutputStream): TerminalChannel
     fun attachShared(session: String, instance: String, terminal: String, size: GridSize,
                      diagnostic: OutputStream): TerminalChannel = error("Shared attachment unavailable")
@@ -30,6 +32,8 @@ class TerminalTarget internal constructor(
     val detachConsumer: suspend (stillConfirmed: () -> Boolean) -> Unit,
     val readSession: suspend () -> HostSession = { error("Main only") },
     val close: (suspend () -> Unit)? = null,
+    val attachChat: () -> TerminalChannel = { error("Chat unavailable") },
+    val openImage: () -> TerminalChannel = { error("Images unavailable") },
     val resize: suspend (GridSize) -> Unit,
 )
 
@@ -43,3 +47,18 @@ fun terminalCommand(session: String, instance: String, size: GridSize, shared: S
     }
     return "goblins attach $session --instance $instance --snapshot --size ${size.rows}x${size.cols}"
 }
+
+const val IMAGE_LIMIT = 4 * 1024 * 1024
+
+private fun checkedId(value: String) = value.also {
+    require(it.matches(Regex("[a-zA-Z0-9_][a-zA-Z0-9_.:-]*")))
+}
+
+// A remote PTY would merge the CLI's diagnostics into the JSON stream.
+fun chatCommand(session: String, instance: String) =
+    "env GOBLINS_NEW_TERMINAL=1 goblins attach ${checkedId(session)} --instance ${checkedId(instance)} 2>/dev/null"
+
+// The shell inside the sandbox sees only a fixed program. The path arrives on stdin.
+fun imageCommand(session: String, instance: String, name: String) =
+    "goblins exec --instance ${checkedId(instance)} --session ${checkedId(session)} ${checkedId(name)} -- " +
+        "sh -c 'IFS= read -r file && test -f \"\$file\" && exec head -c ${IMAGE_LIMIT + 1} -- \"\$file\"'"

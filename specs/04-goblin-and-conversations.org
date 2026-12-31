@@ -20,7 +20,7 @@ Terms are used as defined in the [[../GLOSSARY.md][Android glossary]] and the [[
 5. As the Human, I can tell whether my message reached the Server and whether the Goblin has read it.
 6. As the Human, I can resolve a conversation that's done and reopen it later.
 7. As the Human, I never answer a question I haven't seen.
-8. As the Human, I can see when a Goblin is waiting for input and open its Terminal from the Goblin screen.
+8. As the Human, I can see when a Goblin is waiting for input and open its Chat or Terminal from the Goblin screen.
 
 * Screens
 
@@ -125,13 +125,14 @@ Resolving and reopening:
 - [ ] A resolved conversation can be reopened from the Goblin screen and from its own header.
 - [ ] A new message from either side in a resolved conversation reopens it, and the app shows that it was reopened.
 
-Goblin activity and Terminal (see [[./terminal-design-proposal.md][Android Terminal]]):
+Goblin activity, Chat and Terminal (see [[./terminal-design-proposal.md][Android Terminal]]):
 - [ ] Show *waiting for input* beside the Goblin name whenever its activity is waiting. Queue contents and mailbox freshness do not change the badge. Omit the separate amber notice.
-- [ ] Show outlined *Terminal* and filled *New conversation* side by side. Both are enabled for running Goblins. If the Terminal is already open somewhere else, ask before detaching the other client.
+- [ ] For Goblins with =protocol= set to =acp=, replace the outlined *Terminal* button with *Chat* in the same position. It opens the agent chat. Keep *Terminal* when the protocol is =terminal= or omitted.
+- [ ] Enable the main button and *New conversation* while the Goblin is running. If Chat or Terminal is already open somewhere else, ask before detaching the other client.
 - [ ] A stopped Goblin has a neutral badge and both buttons remain visible and disabled.
 
 Shared terminals (see [[./shared-terminals-proposal.md][approved design]]):
-- [ ] Between Open and Resolved, list the running Goblin’s shared terminals with their IDs, origins, ages, recent lines and attachment state. Keep Main on the Terminal button.
+- [ ] Between Open and Resolved, list the running Goblin’s shared terminals with their IDs, origins, ages, recent lines and attachment state. Keep this list separate from the main *Chat* or *Terminal* button.
 - [ ] Offer + New up to 16 terminals. Warn that the Goblin can read and type in the shell. Require confirmation for takeover and Close. Back and Detach leave the program running.
 - [ ] After exit, keep the final screen frozen until Back. Recheck interrupted connections against the Server and drop stale selections on restart.
 
@@ -159,7 +160,7 @@ For the Human (UX):
 3. /Decided 15 Dec: nothing is pre-selected; the Human always picks, then sends. The Human's reason: pre-selection makes no sense on a touch screen./
 4. /Default (designer, 15 Dec), revisit in the task:/ *"1 of 3 open" in the header.* Dropped; the Goblin screen lists the open conversations.
 5. /Default (designer, 15 Dec), revisit in the task:/ *Resolve while a reply is owed.* Allowed after a confirmation: "api-refactor is waiting for your answer. Resolve anyway?"
-6. /Agreed 17 Dec:/ Show the activity badge and the Terminal button together.
+6. /Agreed 17 Dec, updated 31 Dec:/ Show the activity badge and the main button together. Use *Chat* for ACP Goblins and *Terminal* for all others.
 
 For the architect:
 1. Whether the app can tell the Goblin read a message (for /Read/), separate from the Server accepting it.

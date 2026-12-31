@@ -221,7 +221,13 @@ class Generator:
         for key, value in props.items():
             typ, codec = self.shape(value, f"{path}/properties/{key}", name + upper(key))
             prop = field(key)
-            if key in node["required"]:
+            if typ == "AgentProtocol":
+                # Older hosts omit the attachment protocol on every record (API.org).
+                check(self.definitions[typ]["default"] == "terminal", path, "unexpected protocol default")
+                args.append(f"    val {prop}: AgentProtocol = AgentProtocol.TERMINAL,")
+                read.append(f'                {prop} = o["{key}"]?.let({codec}.read) ?: AgentProtocol.TERMINAL,')
+                write.append(f'                put("{key}", {codec}.write(v.{prop}))')
+            elif key in node["required"]:
                 args.append(f"    val {prop}: {typ},")
                 read.append(f'                {prop} = {codec}.read(o.getValue("{key}")),')
                 write.append(f'                put("{key}", {codec}.write(v.{prop}))')

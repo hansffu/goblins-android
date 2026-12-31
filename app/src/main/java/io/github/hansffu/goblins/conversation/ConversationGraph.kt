@@ -11,6 +11,8 @@ import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.composable
 import androidx.navigation.toRoute
+import io.github.hansffu.goblins.chat.ChatSession
+import io.github.hansffu.goblins.chat.ChatScreen
 import io.github.hansffu.goblins.TerminalScreen
 import io.github.hansffu.goblins.TerminalSession
 import io.github.hansffu.goblins.TerminalStatus
@@ -44,7 +46,7 @@ internal data class ThreadPage(val entry: String, val instance: String, val gobl
 @Serializable
 internal data class TerminalPage(
     val entry: String, val instance: String, val goblin: String, val connection: Long, val takeover: Boolean,
-    val selection: String? = null,
+    val selection: String? = null, val acp: Boolean = false,
 ) : AppDestination
 
 internal fun Profile.thread(id: String) = ThreadPage(entry, instance, goblin, id)
@@ -81,6 +83,36 @@ internal fun NavGraphBuilder.conversationGraph(
         val id = ItemId(page.entry, page.goblin)
         val host = overview().host(page.entry, page.instance)
         val goblin = host?.identity(id)
+        if (page.acp && page.selection == null) {
+            val session = viewModel { ChatSession(manager, page, entry.savedStateHandle.contains("opened")) }
+            SideEffect { entry.savedStateHandle["opened"] = true }
+            val owner = LocalActivity.current
+            LifecycleStartEffect(session) {
+                session.foreground(true)
+                onStopOrDispose {
+                    if (owner?.isChangingConfigurations != true) session.foreground(false)
+                }
+            }
+            val lifecycle by entry.lifecycle.currentStateAsState()
+            val status = session.status
+            val name = plain(goblin?.agentName ?: page.goblin)
+            LaunchedEffect(status, lifecycle) {
+                if (lifecycle != Lifecycle.State.RESUMED) return@LaunchedEffect
+                val parent = terminalParent()?.savedStateHandle
+                when (status) {
+                    TerminalStatus.Busy -> parent?.set("terminalBusy", session.connection)
+                    TerminalStatus.Taken, TerminalStatus.TakenWhileAway -> {
+                        val away = if (status == TerminalStatus.TakenWhileAway) " while you were away" else ""
+                        parent?.set("terminalNotice", "$name's Chat was opened somewhere else$away.")
+                    }
+                    TerminalStatus.Cancelled -> Unit
+                    else -> return@LaunchedEffect
+                }
+                back(entry)
+            }
+            ChatScreen(name, plain(host?.entry?.label ?: page.entry), session)
+            return@composable
+        }
         val session = viewModel {
             // A restored back stack must not automatically reclaim a terminal.
             val shared = chat.consume(page)

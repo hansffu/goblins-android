@@ -1,0 +1,308 @@
+package io.github.hansffu.goblins.chat
+
+import java.io.EOFException
+import kotlin.test.*
+import kotlinx.serialization.json.*
+
+class ViewerTest {
+    private val draft = ChatDraft()
+    private val sent = mutableListOf<JsonObject>()
+    private val client = Viewer(draft, { sent += it.inputStream().viewerFrame()!! }) {}
+    private val state = Agent("working", emptyList(), emptyList(), emptyList(), null)
+    private val hello = Block("b", "assistant", 1, "Hé", false)
+    private val turn = Turn("t", "human", true, listOf(hello))
+    private val ready = """{"jsonrpc":"2.0","method":"ready","params":{"version":1}}"""
+    private fun incoming(line: String) = client.receive((line + "\n").byteInputStream().viewerFrame()!!)
+    private fun request(method: String) = sent.removeAt(0).also { assertEquals(method, it.string("method")) }
+    private fun JsonObject.args() = getValue("params").jsonObject
+    private inline fun <reified T> reply(request: JsonObject, result: T) {
+        client.receive(params {
+            put("jsonrpc", "2.0")
+            put("id", request.number("id"))
+            put("result", wire.encodeToJsonElement(result))
+        })
+    }
+    private fun refuse(request: JsonObject, code: Int) =
+        incoming("""{"jsonrpc":"2.0","id":${request.number("id")},"error":{"code":$code,"message":"refused"}}""")
+    private fun open(turns: List<Turn> = listOf(turn), agent: Agent = state) {
+        incoming(ready)
+        val attach = request("attach")
+        assertEquals(1, attach.args().number("version"))
+        reply(attach, Snapshot(7, agent, turns, "cursor"))
+    }
+    private fun event(seq: Int, changes: String) =
+        incoming("""{"jsonrpc":"2.0","method":"events","params":{"seq":$seq,"changes":[$changes]}}""")
+    private fun append(offset: Int = 3) =
+        """{"type":"append","turnId":"t","id":"b","revision":2,"offset":$offset,"field":"text","text":"llo!"}"""
+    private fun update(turn: Turn) = """{"type":"turn","turn":${wire.encodeToJsonElement(turn)}}"""
+    private fun chunk(request: JsonObject, block: Block) = reply(request, Chunk(block.id, block.revision, 0,
+        wire.encodeToString(Block.serializer(), block), null))
+
+    @Test fun noWritesBeforeReadyOrWithWrongVersionAndPartialFramesFail() {
+        draft.edit("unsent")
+        client.submit()
+        assertFailsWith<IncompatibleViewer> { incoming(ready.replace(":1", ":2")) }
+        assertTrue(sent.isEmpty())
+        assertFailsWith<EOFException> { ready.byteInputStream().viewerFrame() }
+        assertFails { byteArrayOf(0xc3.toByte(), 10).inputStream().viewerFrame() }
+        assertNull("".byteInputStream().viewerFrame())
+        open()
+        assertFailsWith<ViewerLost> { incoming("""{"jsonrpc":"2.0","method":"disconnected","params":{}}""") }
+        assertEquals("unsent", draft.text)
+    }
+
+    @Test fun unicodeAndOverlappingHistoryRetainLiveDataAndGapRetiresPendingActions() {
+        open()
+        client.history()
+        val page = request("history")
+        event(8, append())
+        event(8, append())
+        reply(page, Page(listOf(turn.copy(id = "old", blocks = emptyList()), turn), "next"))
+        assertEquals(listOf("old", "t"), client.view.turns.map { it.id })
+        assertEquals("Héllo!", client.view.turns.last().blocks.single().text)
+        draft.edit("sent?")
+        client.submit()
+        val submit = request("submit")
+        event(10, "")
+        assertFalse(client.view.enabled)
+        reply(submit, Accepted(emptyList()))
+        reply(request("attach"), Snapshot(10, state, listOf(turn), null))
+        assertEquals("sent?", draft.text)
+        assertTrue(sent.isEmpty())
+        assertTrue(client.view.enabled)
+    }
+
+    @Test fun mismatchedOffsetAndChunkInvalidationFetchOnlyOneRevisionAtATime() {
+        open()
+        event(8, append(2))
+        val fetch = request("block")
+        val block = hello.copy(text = "Héllo!", revision = 2)
+        val data = wire.encodeToString(Block.serializer(), block)
+        val split = data.indexOf("llo")
+        val first = data.take(split)
+        val offset = first.encodeToByteArray().size.toLong()
+        reply(fetch, Chunk("b", 2, 0, first, offset))
+        val rest = request("block")
+        assertEquals(offset, rest.args().number("offset"))
+        event(9, """{"type":"invalidate","id":"b","revision":3}""")
+        assertTrue(sent.isEmpty())
+        reply(rest, Chunk("b", 2, offset, data.drop(split), null))
+        assertEquals("Héllo!", client.view.turns.single().blocks.single().text)
+        chunk(request("block"), block.copy(text = "Done", revision = 3))
+        assertEquals("Done", client.view.turns.single().blocks.single().text)
+        request("collapse")
+        assertTrue(sent.isEmpty())
+    }
+
+    @Test fun activitySearchesBeforeWindowsAndMovesLatestOnlyWhenTextArrivesThenPromotesOnce() {
+        val summary = Turn("group", "activity", true, emptyList())
+        open(listOf(summary))
+        val newest = Turn("new", "background", true, emptyList(), "group", before = "tool")
+        val first = request("activity")
+        assertEquals(1, first.args().number("limit"))
+        reply(first, Page(listOf(newest), "prev"))
+        reply(request("blocks"), newest.copy(before = null))
+        val previous = request("activity")
+        assertEquals("prev", previous.args().string("cursor"))
+        val old = turn.copy(id = "old", parent = "group", kind = "background",
+            blocks = listOf(hello, hello.copy(id = "b2", truncated = true)))
+        reply(previous, Page(listOf(old), null))
+        chunk(request("block"), old.blocks.last().copy(text = "Full reply", truncated = false))
+        assertEquals("old", client.view.groups.getValue("group").latest!!.id)
+        assertEquals("Full reply", client.view.details["b2"]?.text)
+        val writes = newest.copy(blocks = listOf(hello.copy(id = "b3")), before = null)
+        event(8, update(writes))
+        assertEquals("new", client.view.groups.getValue("group").latest!!.id)
+        assertEquals("b2", request("collapse").args().string("id"))
+        val human = writes.copy(kind = "human", parent = null)
+        event(9, update(human) + "," + update(human))
+        assertEquals(listOf("group", "new"), client.view.turns.map { it.id })
+        assertEquals(listOf("old"), client.view.groups.getValue("group").turns.map { it.id })
+    }
+
+    @Test fun closingBackgroundDropsHiddenSubscriptionsAndLateChunks() {
+        open(listOf(Turn("group", "activity", false, emptyList())))
+        assertTrue(sent.isEmpty())
+        client.visible("group", true)
+        val latest = turn.copy(parent = "group", kind = "background")
+        reply(request("activity"), Page(listOf(latest), "older"))
+        request("collapse")
+        client.toggle("group")
+        val hidden = latest.copy(id = "earlier", blocks = listOf(hello.copy(id = "other", truncated = true)))
+        reply(request("activity"), Page(listOf(hidden), null))
+        val fetch = request("block")
+        client.toggle("group")
+        assertEquals(setOf("group", "other"), List(2) { request("collapse").args().string("id") }.toSet())
+        chunk(fetch, hidden.blocks.single().copy(truncated = false))
+        assertTrue(client.view.details.isEmpty())
+        assertEquals("t", client.view.groups["group"]?.latest?.id)
+        assertTrue(sent.isEmpty())
+    }
+
+    @Test fun interruptCanCancelPendingSteerAndReturnsQueueExactlyOnce() {
+        open(agent = state.copy(queue = listOf(Queued("q", "queued"))))
+        draft.edit("draft")
+        client.steer()
+        val steer = request("steer")
+        assertFalse(client.view.enabled)
+        assertTrue(client.view.canInterrupt)
+        client.interrupt()
+        val interrupt = request("interrupt")
+        client.interrupt()
+        client.submit()
+        assertFalse(client.view.canInterrupt)
+        assertTrue(sent.isEmpty())
+        refuse(steer, -32003)
+        assertFalse(client.view.enabled)
+        assertFalse(client.view.canInterrupt)
+        draft.edit("updated")
+        reply(interrupt, Accepted(listOf("queued")))
+        reply(interrupt, Accepted(listOf("queued")))
+        assertEquals("updated\n\nqueued", draft.text)
+        assertTrue(client.view.enabled)
+        event(8, """{"type":"state","state":${wire.encodeToJsonElement(state.copy(status = "idle"))}}""")
+        client.interrupt()
+        assertTrue(sent.isEmpty())
+    }
+
+    @Test fun collapsedActivityRefreshesAfterAWholeTurnInOneBatch() {
+        val summary = Turn("group", "activity", false, emptyList())
+        open(listOf(summary))
+        client.visible("group", true)
+        val old = turn.copy(parent = "group", kind = "background", active = false)
+        reply(request("activity"), Page(listOf(old), null))
+        request("collapse")
+        client.visible("group", false)
+        event(8, update(summary.copy(active = true)) + "," + update(summary))
+        assertTrue(sent.isEmpty())
+        client.visible("group", true)
+        val read = request("activity")
+        assertNull(read.args()["cursor"])
+        assertEquals(1, read.args().number("limit"))
+        client.visible("group", false)
+        request("collapse")
+        val latest = old.copy(id = "next", blocks = listOf(hello.copy(id = "new", text = "Latest")))
+        reply(read, Page(listOf(latest), "next"))
+        assertEquals(old, client.view.groups.getValue("group").latest)
+        assertTrue(sent.isEmpty())
+        client.visible("group", true)
+        val retry = request("activity")
+        assertNull(retry.args()["cursor"])
+        assertEquals(1, retry.args().number("limit"))
+        reply(retry, Page(listOf(latest), "next"))
+        assertEquals(latest, client.view.groups.getValue("group").latest)
+        request("collapse")
+        assertTrue(sent.isEmpty())
+    }
+
+    @Test fun queueAndDraftChangeOnlyOnAcknowledgementAndNeverEraseLaterEdits() {
+        val entry = Queued("q", "queued")
+        open(agent = state.copy(queue = listOf(entry)))
+        draft.edit("first")
+        client.submit()
+        draft.edit("later")
+        reply(request("submit"), Accepted(emptyList()))
+        assertEquals("later", draft.text)
+        client.steer()
+        val steer = request("steer")
+        assertEquals("", steer.args().string("text"))
+        refuse(steer, -32003)
+        assertEquals("later", draft.text)
+        client.remove(entry, true)
+        reply(request("remove"), Accepted(listOf("edited")))
+        assertEquals("later\n\nedited", draft.text)
+        client.interrupt()
+        reply(request("interrupt"), Accepted(listOf("one", "two")))
+        assertEquals("later\n\nedited\n\none\n\ntwo", draft.text)
+        client.submit()
+        refuse(request("submit"), -32002)
+        reply(request("attach"), Snapshot(12, state, emptyList(), null))
+        client.remove(entry, true)
+        assertTrue(sent.isEmpty())
+        client.submit()
+        reply(request("submit"), Accepted(emptyList()))
+        assertEquals("", draft.text)
+    }
+
+    @Test fun typedAnswersRequireSelectionAndWithdrawnQuestionsCannotBeAnswered() {
+        val form = Form(wire.parseToJsonElement("""{"properties":{"x":{"type":"boolean","default":true},
+            "n":{"type":"integer"},"a":{"type":"array"}},"required":["x"]}""").jsonObject, false)
+        val question = Decision("p", "Choose", emptyList(), form = form)
+        open(agent = state.copy(pending = listOf(question)))
+        assertNull(form.content(Answer()))
+        val answer = Answer(true, mapOf("x" to JsonPrimitive(false), "n" to JsonPrimitive("42"),
+            "a" to JsonArray(listOf(JsonPrimitive("yes")))))
+        val content = form.content(answer)
+        client.decide(question, "accept", content)
+        val response = request("respond")
+        assertEquals("""{"x":false,"n":42,"a":["yes"]}""", response.args()["content"].toString())
+        refuse(response, -32602)
+        assertEquals(question, client.view.agent!!.pending.single())
+        event(8, """{"type":"state","state":${wire.encodeToJsonElement(state)}}""")
+        client.decide(question, "accept", content)
+        assertTrue(sent.isEmpty())
+    }
+
+    @Test fun permissionRequiresFullBlockAndExactOfferedChoice() {
+        val permission = Decision("p", "Apply?", listOf(Choice("opaque", "Yes")), block = "command")
+        open(agent = state.copy(pending = listOf(permission)))
+        val fetch = request("block")
+        client.decide(permission, "opaque")
+        assertTrue(sent.isEmpty())
+        chunk(fetch, hello.copy(id = "command", kind = "tool"))
+        client.decide(permission, "guess")
+        assertTrue(sent.isEmpty())
+        client.decide(permission, "opaque")
+        assertEquals("opaque", request("answer").args().string("option"))
+    }
+
+    @Test fun beforePagesSurviveRepeatedSuffixAndIgnoreUnloadedChanges() {
+        open(listOf(turn.copy(before = "b")))
+        client.blocks("t")
+        val blocks = request("blocks")
+        event(8, """{"type":"block","turnId":"t","block":{"id":"old","revision":2,"text":"hidden","kind":"tool","truncated":true}}""")
+        assertEquals(listOf(hello), client.view.turns.single().blocks)
+        val old = hello.copy(id = "old")
+        reply(blocks, turn.copy(blocks = listOf(old)))
+        val final = hello.copy(text = "complete", revision = 3)
+        event(9, update(turn.copy(before = "b", blocks = listOf(final), active = false)))
+        assertEquals(listOf(old, final), client.view.turns.single().blocks)
+        assertNull(client.view.turns.single().before)
+    }
+
+    @Test fun staleChunkRestartsAndFoldCancelsOutstandingFetch() {
+        val tool = hello.copy(kind = "tool", truncated = true)
+        open(listOf(turn.copy(blocks = listOf(tool))))
+        assertTrue(sent.isEmpty())
+        client.toggle("b")
+        reply(request("block"), Chunk("b", 1, 0, "{", 1))
+        refuse(request("block"), -32002)
+        val retry = request("block")
+        assertNull(retry.args()["offset"])
+        event(8, """{"type":"invalidate","id":"b","revision":2}""")
+        client.toggle("b")
+        request("collapse")
+        chunk(retry, tool)
+        assertTrue(client.view.details.isEmpty())
+        assertTrue(sent.isEmpty())
+    }
+
+    @Test fun noOversizeFramesAndNoGuessedSettings() {
+        val control = Control("other", "Other", "one", listOf(Choice("two", "Two")))
+        open(agent = state.copy(controls = listOf(control)))
+        client.configure(control, "two")
+        draft.edit("✨".repeat(360_000))
+        client.submit()
+        assertTrue(sent.isEmpty())
+        assertNotNull(client.view.error)
+        assertTrue(client.view.enabled)
+        assertTrue(draft.text.isNotEmpty())
+    }
+
+    @Test fun pathsStaySandboxOnlyAndCannotSmuggleAnotherLine() {
+        assertEquals("plot one.png", sandboxPath("plot%20one.png"))
+        assertEquals("/tmp/chart.png", sandboxPath("file:///tmp/chart.png"))
+        listOf("file://host/file", "https://example.org/photo", "data:image/png,x", "a%0Ab", "a%00b", "//server/image")
+            .forEach { assertNull(sandboxPath(it)) }
+    }
+}

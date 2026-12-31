@@ -24,6 +24,27 @@ Signing out disconnects all built-in Tailscale Hosts and preserves their
 entries. To revoke a lost phone's access, remove the Goblins device from
 Tailscale and revoke any phone keys on the Hosts.
 
+## Use a Goblin’s chat
+
+For a running Goblin configured with `protocol = "acp"`, tap **Chat**.
+Only one viewer can be attached. **Detach and open** moves the chat here.
+Scroll up for earlier turns. Tap a tool to read its output, or expand
+**Earlier background work** to read previous replies.
+
+**Send** queues messages during work. **Send all now** steers with the
+whole queue and leaves the draft alone. **Interrupt** cancels the turn
+and puts the queued text after your draft. **Continue** resumes a paused
+queue. Questions and permissions appear directly in the chat.
+
+Leaving Chat or switching apps detaches and discards the local draft and
+unfinished forms. The Goblin continues running. On connection loss the
+draft stays visible. **Reattach** and check the transcript and queue before
+sending again. The phone never resends automatically.
+
+Sandbox images load through a separate, session-pinned SSH channel.
+Web images load only on tap. Previews accept PNG, JPEG and WebP up to
+4 MiB, 4096 pixels per side and 8 megapixels.
+
 ## Use a Goblin’s terminal
 
 Open a running Goblin and tap **Terminal** for its main terminal. If it is open somewhere

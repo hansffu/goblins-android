@@ -45,6 +45,8 @@ internal class Backend(context: android.content.Context? = null) {
         return (saved?.get(key) ?: now).toULong()
     }
     internal val hosts = ConcurrentHashMap<String, FakeServer>()
+    private val resources = context?.resources
+    private val chats = ConcurrentHashMap<FakeServer, MockChat>()
     val seed = listOf(
         SavedHost(ServerEntry("desk", "hansf-desktop", "hansf", "mock-hansf-desktop")),
         SavedHost(ServerEntry("lab", "hetzner-1", "dev", "mock-hetzner-1", "mock-lab")),
@@ -94,7 +96,7 @@ internal class Backend(context: android.content.Context? = null) {
             FakeServer { System.currentTimeMillis().toULong() }.apply {
                 when (name) {
                     "hansf-desktop" -> {
-                        seedOverview(true, withHistory = true, seededAt = seededAt)
+                        seedOverview(true, withHistory = true, seededAt = seededAt, chat = true)
                         if (BuildConfig.BACKGROUND_PROBE) scheduleQuestion()
                     }
                     "hetzner-1" -> seedOverview(false, seededAt = seededAt)
@@ -103,6 +105,6 @@ internal class Backend(context: android.content.Context? = null) {
                 }
             }
         }
-        return MockTransport(server)
+        return MockTransport(server, chats.computeIfAbsent(server) { MockChat() }, resources)
     }
 }

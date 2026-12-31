@@ -240,7 +240,8 @@ class ConnectionManager(
                         row.raid?.role, row.raid?.owner == row.id, scope = row.scope,
                         createdBy = row.createdBy?.id?.let(::id), creatorName = row.createdBy?.agentName,
                         launch = Configuration(row.name, row.configuration, row.options), terminalAttached = row.terminalAttached,
-                        terminals = if (row.state == SessionState.RUNNING) row.terminals else emptyList(), exitCode = row.exitCode)
+                        terminals = if (row.state == SessionState.RUNNING) row.terminals else emptyList(), exitCode = row.exitCode,
+                        acp = row.protocol == AgentProtocol.ACP)
                 }
                 val goblins = running.map { it.asGoblin() }
                 val readOnly = inactive.map { row ->
@@ -305,11 +306,12 @@ class ConnectionManager(
         return SharedTerminals(scope, client, id.remote, ::current)
     }
 
-    @Synchronized fun terminal(id: ItemId, instance: String, shared: String? = null): TerminalTarget? {
+    @Synchronized fun terminal(id: ItemId, instance: String, shared: String? = null, acp: Boolean = false): TerminalTarget? {
         val client = clients[id.entry] ?: return null
         val transport = terminals[client] ?: return null
         fun current(): Connection.Live? = (states.value[id.entry] as? Connection.Live)?.takeIf { live ->
-            clients[id.entry] === client && live.instance == instance && live.goblins.any { it.id == id }
+            clients[id.entry] === client && live.instance == instance &&
+                live.goblins.any { it.id == id && (shared != null || it.acp == acp) }
         }
         val live = current() ?: return null
         if (shared != null) {
@@ -323,8 +325,14 @@ class ConnectionManager(
                 close = { api.close(shared) })
         }
         return TerminalTarget(live.connectionId, attach = { size, diagnostics ->
-            check(current()?.goblins?.singleOrNull { it.id == id }?.terminalAttached == false)
+            check(!acp && current()?.goblins?.singleOrNull { it.id == id }?.terminalAttached == false)
             transport.attach(id.remote, instance, size, diagnostics)
+        }, attachChat = {
+            check(acp && current()?.goblins?.singleOrNull { it.id == id }?.terminalAttached == false)
+            transport.attachChat(id.remote, instance)
+        }, openImage = {
+            val row = checkNotNull(current()?.goblins?.singleOrNull { it.id == id && acp })
+            transport.openImage(id.remote, instance, row.agentName)
         }, detachConsumer = { stillConfirmed ->
             // Finish a dispatched RPC even if the user cancels the pending attach.
             val owner = currentCoroutineContext().job

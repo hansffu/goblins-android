@@ -5,7 +5,23 @@ import io.github.hansffu.goblins.protocol.RpcStream
 import io.github.hansffu.goblins.sync.*
 import java.io.*
 
-internal class MockTransport(private val server: FakeServer) : TerminalTransport, RpcStream by server.connect() {
+internal class MockTransport(
+    private val server: FakeServer,
+    private val chat: MockChat = MockChat(),
+    private val resources: android.content.res.Resources? = null,
+) : TerminalTransport, RpcStream by server.connect() {
+    override fun attachChat(session: String, instance: String) = chat.attach(server, session)
+
+    override fun openImage(session: String, instance: String, name: String) = object : TerminalChannel {
+        override val output = ByteArrayOutputStream()
+        override val input by lazy {
+            require(session == "s4" && name == "docs-writer" && output.toString("UTF-8") == "/tmp/goblin.png\n")
+            checkNotNull(resources).openRawResource(R.drawable.stoneborn)
+        }
+        override val exitStatus = 0
+        override fun close() = input.close()
+    }
+
     override fun attachShared(session: String, instance: String, terminal: String, size: GridSize,
                               diagnostic: OutputStream): TerminalChannel = object : TerminalChannel {
         override val input = PipedInputStream(65536)

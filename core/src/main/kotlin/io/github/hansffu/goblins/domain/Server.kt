@@ -48,6 +48,7 @@ data class Goblin(
     val terminalAttached: Boolean = false,
     val terminals: List<io.github.hansffu.goblins.protocol.SessionTerminal> = emptyList(),
     val exitCode: Int? = null,
+    val acp: Boolean = false,
 )
 // Only context shown in Review or needed to identify the operation belongs here.
 // Activity, Raid size and other incidental session updates must not reset a gesture.

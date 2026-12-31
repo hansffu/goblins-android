@@ -177,7 +177,7 @@ class FakeServer(private val clock: () -> ULong = { 1uL }) {
     }
 
     /** Install before connecting. Separate Hosts deliberately reuse IDs and names. */
-    fun seedOverview(desktop: Boolean, withHistory: Boolean = false, seededAt: ULong = clock()) {
+    fun seedOverview(desktop: Boolean, withHistory: Boolean = false, seededAt: ULong = clock(), chat: Boolean = false) {
         val base = Codecs.StateSnapshotCodec.read(Json.parseToJsonElement(baseSnapshot()))
         val raid = SessionRaid("r1", if (desktop) "release-2-4" else "web-revamp",
             null, if (desktop) "s1" else null, !desktop)
@@ -197,7 +197,8 @@ class FakeServer(private val clock: () -> ULong = { 1uL }) {
             member(3, "test-runner", "qa", AgentState.WORKING, "goblins").copy(
                 createdBy = CreatedBy("s1", "lead"), selectedDirectory = WireSelectedDirectory("tests", "/trees/goblins/tests"),
                 grants = listOf(PathGrant("/trees/goblins/tests", "/trees/goblins/tests", false, PathGrantKind.EXPLICIT))),
-            member(4, "docs-writer", "docs", AgentState.IDLE, "goblins-docs"),
+            member(4, "docs-writer", "docs", AgentState.IDLE, "goblins-docs").copy(
+                protocol = if (chat) AgentProtocol.ACP else AgentProtocol.TERMINAL),
             member(5, "shell", null, AgentState.UNKNOWN, "scratch", "bash"),
         ) else listOf(
             member(1, "lead", "ui", AgentState.UNKNOWN, "web", "review-bot"),

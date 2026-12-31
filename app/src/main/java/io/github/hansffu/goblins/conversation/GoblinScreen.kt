@@ -30,6 +30,8 @@ import io.github.hansffu.goblins.raids.RaidPage
 import io.github.hansffu.goblins.ui.components.*
 import io.github.hansffu.goblins.ui.theme.*
 
+internal val Goblin.attachmentLabel get() = if (acp) "Chat" else "Terminal"
+
 internal fun HostOverview.identity(id: ItemId) = goblins[id] ?: live?.inactive?.find { it.id == id }
 
 @Composable
@@ -51,6 +53,18 @@ internal fun Confirm(title: String, body: String, action: String, dismiss: () ->
 }
 
 @Composable
+internal fun MainTakeover(name: String, noun: String, dismiss: () -> Unit, confirm: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = dismiss,
+        icon = { Icon(painterResource(R.drawable.notice_command), null, tint = lime) },
+        title = { Text("$noun is open somewhere else") },
+        text = { Text("Detach ${plain(name)}'s $noun there and open it here? It opens as soon as it's free.") },
+        dismissButton = { TextButton(dismiss) { Text("Cancel") } },
+        confirmButton = { Button(confirm) { Text("Detach and open") } },
+    )
+}
+
+@Composable
 internal fun GoblinScreen(
     state: Overview, back: () -> Unit, route: Profile, model: ConversationViewModel,
     onRaidPage: (RaidPage) -> Unit, onNewThread: (NewThread) -> Unit, onThreadPage: (ThreadPage) -> Unit,
@@ -66,7 +80,7 @@ internal fun GoblinScreen(
     val live = checkNotNull(host.live)
     val connection = live.connectionId
     fun openTerminal(takeover: Boolean) {
-        onTerminal(TerminalPage(route.entry, route.instance, route.goblin, connection, takeover))
+        onTerminal(TerminalPage(route.entry, route.instance, route.goblin, connection, takeover, acp = g.acp))
     }
     var ask by remember(route, connection, running) { mutableStateOf(false) }
     val snackbar = remember(route) { SnackbarHostState() }
@@ -80,14 +94,10 @@ internal fun GoblinScreen(
             clearResult()
         }
     }
-    if (ask) AlertDialog(
-        onDismissRequest = { ask = false },
-        icon = { Icon(painterResource(R.drawable.notice_command), null, tint = lime) },
-        title = { Text("Terminal is open somewhere else") },
-        text = { Text("Detach ${plain(g.agentName)}'s Terminal there and open it here? It opens as soon as it's free.") },
-        dismissButton = { TextButton({ ask = false }) { Text("Cancel") } },
-        confirmButton = { Button({ ask = false; openTerminal(true) }) { Text("Detach and open") } },
-    )
+    if (ask) MainTakeover(g.agentName, g.attachmentLabel, { ask = false }) {
+        ask = false
+        openTerminal(true)
+    }
     val threads = Threads(host, g)
     val mailbox = live.mailbox
     var direct by rememberSaveable(route) { mutableStateOf(false) }
@@ -152,7 +162,7 @@ internal fun GoblinScreen(
                         border = BorderStroke(1.dp, if (running) lime else line)) {
                         Icon(painterResource(R.drawable.notice_command), null, Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text("Terminal")
+                        Text(g.attachmentLabel)
                     }
                     OutlinedButton({
                         if (ui.sheets[route] == DirectSheet.Taken) model.closeSheet(route)
@@ -168,7 +178,7 @@ internal fun GoblinScreen(
                 }
                 pendingDirect.forEach {
                     PendingDirect(g.agentName, it, it.operation in ui.checking, if (running) ::terminal else null,
-                        model::checkDirect, model::dismissDirect)
+                        model::checkDirect, model::dismissDirect, g.acp)
                 }
                 Row(Modifier.fillMaxWidth()) {
                     Button({ onNewThread(NewThread(route.entry, route.instance, route.goblin)) },

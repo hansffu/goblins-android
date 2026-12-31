@@ -137,8 +137,8 @@ internal fun ConversationScreen(
     val live = host.live
     // An attached Terminal needs the Goblin screen's take-over question.
     val openTerminal = if (live == null || g.id !in host.goblins) null else ({
-        if (g.terminalAttached) onProfile(profile)
-        else onTerminal(TerminalPage(route.entry, route.instance, route.goblin, live.connectionId, false))
+        if (g.terminalAttached || g.acp) onProfile(profile)
+        if (!g.terminalAttached) onTerminal(TerminalPage(route.entry, route.instance, route.goblin, live.connectionId, false, acp = g.acp))
     })
     val content = ThreadContent(host, g, thread, route, ui, pending.values, openTerminal)
     content.ThreadBody(
@@ -389,7 +389,7 @@ private fun ThreadContent.MessageHistory(
         items(unknown) {
             if (it.direct) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Human(it.body, "Not confirmed", direct = true)
-                DirectUnconfirmed(g.agentName, it.operation in checking, openTerminal, { check(it) }, { dismissDirect(it) })
+                DirectUnconfirmed(g.agentName, it.operation in checking, openTerminal, { check(it) }, { dismissDirect(it) }, g.acp)
             } else Human(it.body, "Unconfirmed · waiting for the Server")
         }
         items(history, key = { it.id.remote }) { message ->
@@ -442,7 +442,7 @@ private fun ThreadContent.Composer(
     if (!running) ReadOnlyNotice(g)
     else {
         refused?.takeIf { sending == null }?.let {
-            Box(Modifier.padding(horizontal = 8.dp)) { DirectRefused(it, openTerminal, dismissRefusal) }
+            Box(Modifier.padding(horizontal = 8.dp)) { DirectRefused(it, openTerminal, dismissRefusal, g.acp) }
             Text("Your text is kept. Tap Send for the inbox, or hold Send › Direct to try again.",
                 Modifier.padding(horizontal = 12.dp), muted, 13.sp, lineHeight = 17.sp)
         }
@@ -465,15 +465,24 @@ private fun ThreadContent.Composer(
                 Icon(Icons.Default.Close, "Remove reply link")
             }
         }
-        Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(if (draft.failed || sending != null) "" else draft.body, {
-                edit(draft.copy(body = it, seen = if (it.isEmpty() && draft.parent == null) null else draft.seen ?: seen))
-            }, Modifier.weight(1f).focusRequester(focus), enabled = ready && sending == null && !draft.failed,
-                placeholder = { Label("Message ${g.agentName}", muted) },
-                maxLines = if (LocalDensity.current.fontScale > 1.3f) 2 else 5)
-            SendButton(enabled && !blocked && !draft.failed && draft.body.isNotBlank(), submit, direct)
-        }
+        MessageComposer(g.agentName, if (draft.failed || sending != null) "" else draft.body, {
+            edit(draft.copy(body = it, seen = if (it.isEmpty() && draft.parent == null) null else draft.seen ?: seen))
+        }, enabled && !blocked && !draft.failed, submit, direct,
+            editable = ready && sending == null && !draft.failed, field = Modifier.focusRequester(focus))
+    }
+}
+
+@Composable
+internal fun MessageComposer(
+    name: String, text: String, edit: (String) -> Unit, canSend: Boolean, submit: () -> Unit,
+    direct: (() -> Unit)? = null, editable: Boolean = true, field: Modifier = Modifier,
+) {
+    Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedTextField(text, edit, Modifier.weight(1f).then(field), enabled = editable,
+            placeholder = { Label("Message $name", muted) },
+            maxLines = if (LocalDensity.current.fontScale > 1.3f) 2 else 5)
+        SendButton(canSend && text.isNotBlank(), submit, direct)
     }
 }
 

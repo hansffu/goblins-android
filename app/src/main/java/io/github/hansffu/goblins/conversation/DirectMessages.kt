@@ -30,7 +30,7 @@ import io.github.hansffu.goblins.ui.theme.*
 
 /** Tap sends to the inbox. Touch and hold offers Send or Direct, for this one message. */
 @Composable
-internal fun SendButton(enabled: Boolean, send: () -> Unit, direct: () -> Unit) {
+internal fun SendButton(enabled: Boolean, send: () -> Unit, direct: (() -> Unit)? = null) {
     var menu by remember { mutableStateOf(false) }
     val haptics = LocalHapticFeedback.current
     Box {
@@ -38,19 +38,19 @@ internal fun SendButton(enabled: Boolean, send: () -> Unit, direct: () -> Unit) 
             .background(if (enabled) lime else palette.onSurface.copy(alpha = .12f))
             .combinedClickable(enabled = enabled, role = androidx.compose.ui.semantics.Role.Button,
                 onClickLabel = "Send", onLongClickLabel = "Choose Send or Direct",
-                onLongClick = {
+                onLongClick = if (direct == null) null else ({
                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                     menu = true
-                }, onClick = send)
+                }), onClick = send)
             .semantics {
                 contentDescription = "Send"
-                if (enabled) customActions = listOf(CustomAccessibilityAction("Send direct") { direct(); true })
+                if (enabled && direct != null) customActions = listOf(CustomAccessibilityAction("Send direct") { direct(); true })
             },
             contentAlignment = Alignment.Center) {
             Icon(Icons.AutoMirrored.Filled.Send, null,
                 tint = if (enabled) palette.onPrimary else palette.onSurface.copy(alpha = .38f))
         }
-        DropdownMenu(menu && enabled, { menu = false }) {
+        if (direct != null) DropdownMenu(menu && enabled, { menu = false }) {
             DropdownMenuItem({ MenuText("Send", "To the Goblin's inbox. It picks it up when it's ready.") },
                 { menu = false; send() },
                 leadingIcon = { Icon(Icons.AutoMirrored.Filled.Send, null, tint = lime) })
@@ -83,12 +83,12 @@ internal fun DirectHint(g: Goblin, openTerminal: () -> Unit) {
     FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
         itemVerticalAlignment = Alignment.CenterVertically) {
         Label("${g.agentName} answers in its own chat.", muted, 13)
-        TextButton(openTerminal) { Text("Open terminal ›") }
+        TextButton(openTerminal) { Text(if (g.acp) "Open chat ›" else "Open terminal ›") }
     }
 }
 
 @Composable
-internal fun DirectRefused(reason: String, openTerminal: (() -> Unit)?, dismiss: (() -> Unit)?) {
+internal fun DirectRefused(reason: String, openTerminal: (() -> Unit)?, dismiss: (() -> Unit)?, acp: Boolean = false) {
     val error = palette.error
     Column(Modifier.fillMaxWidth().background(error.copy(alpha = .1f), RoundedCornerShape(14.dp))
         .border(1.dp, error.copy(alpha = .35f), RoundedCornerShape(14.dp)).padding(12.dp)
@@ -102,7 +102,7 @@ internal fun DirectRefused(reason: String, openTerminal: (() -> Unit)?, dismiss:
             }
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            openTerminal?.let { TextButton(it) { Text("Open terminal") } }
+            openTerminal?.let { TextButton(it) { Text(if (acp) "Open chat" else "Open terminal") } }
             dismiss?.let { TextButton(it) { Text("Dismiss") } }
         }
     }
@@ -111,7 +111,7 @@ internal fun DirectRefused(reason: String, openTerminal: (() -> Unit)?, dismiss:
 /** The agent may have it. Never send it again under a new key. */
 @Composable
 internal fun DirectUnconfirmed(name: String, checking: Boolean, openTerminal: (() -> Unit)?,
-                               check: () -> Unit, dismiss: () -> Unit) {
+                               check: () -> Unit, dismiss: () -> Unit, acp: Boolean = false) {
     Column(Modifier.fillMaxWidth().background(goldTint, RoundedCornerShape(16.dp))
         .border(1.dp, amber.copy(alpha = .4f), RoundedCornerShape(16.dp)).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -120,7 +120,7 @@ internal fun DirectUnconfirmed(name: String, checking: Boolean, openTerminal: ((
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp),
             itemVerticalAlignment = Alignment.CenterVertically) {
             openTerminal?.let {
-                Button(it, colors = ButtonDefaults.buttonColors(containerColor = amber)) { Text("Open terminal") }
+                Button(it, colors = ButtonDefaults.buttonColors(containerColor = amber)) { Text(if (acp) "Open chat" else "Open terminal") }
             }
             OutlinedButton(check, enabled = !checking) { Text(if (checking) "Checking…" else "Check again") }
             TextButton(dismiss) { Text("Dismiss") }
@@ -132,13 +132,13 @@ internal fun DirectUnconfirmed(name: String, checking: Boolean, openTerminal: ((
 /** The Goblin screen's Direct sheet. Sending opens no conversation. */
 @Composable
 internal fun PendingDirect(name: String, send: Send, checking: Boolean, openTerminal: (() -> Unit)?,
-                            check: (Send) -> Unit, dismiss: (Send) -> Unit) {
+                            check: (Send) -> Unit, dismiss: (Send) -> Unit, acp: Boolean = false) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             DirectTag()
             Label(send.body, muted, 13)
         }
-        DirectUnconfirmed(name, checking, openTerminal, { check(send) }, { dismiss(send) })
+        DirectUnconfirmed(name, checking, openTerminal, { check(send) }, { dismiss(send) }, acp)
     }
 }
 
@@ -173,17 +173,17 @@ internal fun DirectSheet(
             }
             Text("Typed into its chat as your prompt, as if you were at the terminal. Use it for skills only you may invoke. It answers in its own chat.",
                 color = muted)
-            pending.forEach { PendingDirect(g.agentName, it, it.operation in checking, openTerminal, check, dismissPending) }
+            pending.forEach { PendingDirect(g.agentName, it, it.operation in checking, openTerminal, check, dismissPending, g.acp) }
             when (state) {
                 DirectSheet.Taken -> Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("✓ Taken. ${plain(g.agentName)} answers in its own chat.", color = lime,
                         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        openTerminal?.let { TextButton({ close(); it() }) { Text("Open terminal") } }
+                        openTerminal?.let { TextButton({ close(); it() }) { Text(if (g.acp) "Open chat" else "Open terminal") } }
                         TextButton(close) { Text("Done") }
                     }
                 }
-                is DirectSheet.Refused -> DirectRefused(state.reason, openTerminal, null)
+                is DirectSheet.Refused -> DirectRefused(state.reason, openTerminal, null, g.acp)
                 else -> Unit
             }
             if (state != DirectSheet.Taken) {

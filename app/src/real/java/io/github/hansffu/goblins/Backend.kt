@@ -139,10 +139,16 @@ private class Ssh(private val entry: ServerEntry, private val tailnet: EmbeddedT
     override fun attachShared(session: String, instance: String, terminal: String, size: GridSize, diagnostic: OutputStream) =
         openTerminal(terminalCommand(session, instance, size, terminal), diagnostic)
 
-    private fun openTerminal(command: String, diagnostic: OutputStream): TerminalChannel {
+    override fun attachChat(session: String, instance: String) =
+        openTerminal(chatCommand(session, instance), OutputStream.nullOutputStream(), pty = true)
+
+    override fun openImage(session: String, instance: String, name: String) =
+        openTerminal(imageCommand(session, instance, name), OutputStream.nullOutputStream())
+
+    private fun openTerminal(command: String, diagnostic: OutputStream, pty: Boolean = false): TerminalChannel {
         val channel = this.session.openChannel("exec") as ChannelExec
         try {
-            channel.setPty(false)
+            channel.setPty(pty)
             channel.setCommand(command)
             channel.setErrStream(diagnostic, true)
             val terminal = object : TerminalChannel {
