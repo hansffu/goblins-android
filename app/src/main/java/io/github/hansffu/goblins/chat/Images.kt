@@ -70,6 +70,11 @@ internal fun decodeImage(data: ByteArray): ImageBitmap? {
 
 @Composable
 internal fun ChatImage(label: String, raw: String, target: TerminalTarget?, expand: (Inspection) -> Unit) {
+    ChatImage(label, raw, target, expand, Modifier.fillMaxWidth().heightIn(max = 300.dp).aspectRatio(16f / 9f))
+}
+
+@Composable
+internal fun ChatImage(label: String, raw: String, target: TerminalTarget?, expand: (Inspection) -> Unit, modifier: Modifier) {
     val web = webAddress(raw)
     val path = sandboxPath(raw)
     var allowed by remember(raw) { mutableStateOf(false) }
@@ -96,7 +101,7 @@ internal fun ChatImage(label: String, raw: String, target: TerminalTarget?, expa
     }
     // Keep the surrounding Markdown at the same position during loading,
     // including when a lazy row is composed again on the way back up.
-    Box(Modifier.fillMaxWidth().heightIn(max = 300.dp).aspectRatio(16f / 9f),
+    Box(modifier,
         contentAlignment = Alignment.Center) {
         val bitmap = image
         if (bitmap == null) Label(if (loading) "Loading image…" else "Image unavailable · $label", muted)

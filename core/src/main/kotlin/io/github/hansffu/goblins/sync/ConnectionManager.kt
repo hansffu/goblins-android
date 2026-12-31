@@ -332,6 +332,9 @@ class ConnectionManager(
             // pinned attach itself refuses a concurrent viewer without displacing it.
             check(acp && current() != null)
             transport.attachChat(id.remote, instance)
+        }, openUpload = { spec ->
+            val row = checkNotNull(current()?.goblins?.singleOrNull { it.id == id && acp && it.acp })
+            transport.openUpload(id.remote, instance, row.agentName, spec)
         }, openImage = {
             val row = checkNotNull(current()?.goblins?.singleOrNull { it.id == id && acp })
             transport.openImage(id.remote, instance, row.agentName)

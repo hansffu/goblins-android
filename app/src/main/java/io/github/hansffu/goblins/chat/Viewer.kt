@@ -206,8 +206,17 @@ internal class Viewer(
         page(id, "blocks", params { put("id", id); put("before", before) }) {
             val older = wire.decodeFromJsonElement<Turn>(it)
             val current = turn(id)
-            if (current?.before == before && older.id == id)
-                replace(current.copy(before = older.before, blocks = older.blocks + current.blocks))
+            if (current?.before == before && older.id == id) {
+                val merged = current.copy(before = older.before, blocks = older.blocks + current.blocks)
+                // A page may split a single run. Transfer its expansion to the
+                // new first call, keeping already-open children visible.
+                val first = current.rows().firstOrNull()
+                if (first != null && first.key in view.openWork) {
+                    val row = merged.rows().first { it.work.any { call -> call.id == first.work.first().id } }
+                    view = view.copy(openWork = view.openWork - first.key + row.key)
+                }
+                replace(merged)
+            }
         }
     }
 
@@ -243,6 +252,16 @@ internal class Viewer(
 
     fun visible(id: String, shown: Boolean) {
         if (shown) visible.add(id) else visible.remove(id)
+        refresh()
+    }
+
+    fun toggleWork(row: TranscriptRow) {
+        if (!view.online) return
+        if (row.key in view.openWork) {
+            val ids = row.work.map { it.id }.toSet()
+            repairing.removeAll(ids)
+            view = view.copy(openWork = view.openWork - row.key, expanded = view.expanded - ids)
+        } else view = view.copy(openWork = view.openWork + row.key)
         refresh()
     }
 
@@ -392,9 +411,9 @@ internal class Viewer(
     }
 
     fun submit() {
-        if (draft.text.isBlank()) return
+        if (!draft.ready) return
         val accepted = draft.submitted()
-        mutate("submit", params { put("text", draft.text) }) { accepted() }
+        mutate("submit", params { put("text", draft.message()) }) { accepted() }
     }
 
     fun steer() {

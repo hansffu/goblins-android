@@ -28,16 +28,24 @@ Tailscale and revoke any phone keys on the Hosts.
 
 For a running Goblin configured with `protocol = "acp"`, tap **Chat**.
 Only one viewer can be attached. **Detach and open** moves the chat here.
-Scroll up for earlier turns. Tap a tool to read its output, or expand
-**Earlier background work** to read previous replies.
+Scroll up for earlier turns. Tap a work summary to see individual calls,
+then tap a call to load its output. Expand **Earlier background work** to
+read previous replies.
+
+Tap **+** to choose a photo or file, take a photo, or paste an image.
+Uploads start immediately. Chat shrinks large photos and accepts other
+files up to 20 MiB. **Send** includes the uploaded paths as `@` mentions.
+Removing an attachment from a draft leaves any completed upload in the
+Goblin’s private `/tmp` until the Goblin stops.
 
 **Send** queues messages during work. **Send all now** steers with the
 whole queue and leaves the draft alone. **Interrupt** cancels the turn
 and puts the queued text after your draft. **Continue** resumes a paused
 queue. Questions and permissions appear directly in the chat.
 
-Turning off the screen keeps Chat attached for up to five minutes. Unlock
-within that time to continue with the same draft. After five minutes Chat
+Turning off the screen or opening a picker or camera from Chat keeps Chat
+attached for up to five minutes. Return within that time to continue with
+the same draft. After five minutes Chat
 detaches and reconnects on return if the Goblin is free. Chat temporarily
 uses the connection service without changing your **Keep connected** setting.
 

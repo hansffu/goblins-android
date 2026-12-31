@@ -38,6 +38,157 @@ class ViewerTest {
     private fun chunk(request: JsonObject, block: Block) = reply(request, Chunk(block.id, block.revision, 0,
         wire.encodeToString(Block.serializer(), block), null))
 
+    @Test fun prependingWorkKeepsOpenRunAndCollapsingReleasesMergedChildren() {
+        val tool = hello.copy(kind = "tool", truncated = true)
+        open(listOf(turn.copy(before = tool.id, blocks = listOf(tool))))
+        val first = client.view.turns.single().rows().single()
+        client.toggleWork(first)
+        client.toggle(tool.id)
+        val fetch = request("block")
+        client.blocks("t")
+        val earlier = tool.copy(id = "earlier")
+        reply(request("blocks"), turn.copy(blocks = listOf(hello.copy(id = "text"), earlier)))
+        val merged = client.view.turns.single().rows().last()
+        assertEquals(listOf(earlier, tool), merged.work)
+        assertEquals(setOf(merged.key), client.view.openWork)
+        assertTrue(tool.id in client.view.expanded)
+        client.toggle(earlier.id)
+        chunk(request("block"), earlier.copy(truncated = false))
+        client.toggleWork(merged)
+        assertEquals(setOf("earlier", "b"), List(2) { request("collapse").args().string("id") }.toSet())
+        chunk(fetch, tool.copy(truncated = false))
+        assertTrue(client.view.expanded.isEmpty() && client.view.details.isEmpty())
+        assertTrue(sent.isEmpty())
+    }
+
+    @Test fun returningQueuePreservesCaptionsOrderAndWhitespace() {
+        val a = "/tmp/goblins-chat-zZaA12345678.png"
+        val b = "/tmp/goblins-chat-123456789012.jpg"
+        val keep = "    Keep  \n@$a"
+        val delete = "Delete\n@$b"
+        val together = "$keep\n\n$delete"
+        open()
+        client.interrupt()
+        reply(request("interrupt"), Accepted(listOf(keep, delete)))
+        client.submit()
+        assertEquals(together, request("submit").args().string("text"))
+        assertEquals(listOf("    Keep  " to listOf(a), "Delete" to listOf(b)), together.messageParts())
+        draft.clear()
+        draft.append(listOf(keep))
+        assertEquals("    Keep  ", draft.text)
+        assertEquals(keep, draft.message())
+        draft.append(listOf(delete))
+        assertEquals(together, draft.message())
+        draft.clear()
+        draft.append(listOf("@$a\n@$b"))
+        assertEquals(listOf(a, b), draft.files.map { it.path })
+        assertEquals("@$a\n@$b", draft.message())
+        draft.edit("both")
+        assertEquals("both\n@$a\n@$b", draft.message())
+        draft.clear()
+        val pending = Attachment("first")
+        draft.edit("Keep")
+        draft.files.add(pending)
+        draft.append(listOf(delete))
+        assertFalse(draft.ready)
+        draft.edit("Archive\n\n$delete")
+        assertFalse(draft.ready)
+        pending.path = a
+        assertTrue(draft.ready)
+        assertEquals("Archive\n@$a\n\n$delete", draft.message())
+        with(draft.trackFiles) {
+            draft.composer.edit {
+                replace(0, "Archive".length, "Save")
+                transformInput()
+            }
+        }
+        assertEquals("Save\n@$a\n\n$delete", draft.message())
+    }
+
+    @Test fun caretMovementDoesNotKeepAcknowledgedTextPrimed() {
+        open()
+        draft.edit("send once")
+        client.submit()
+        draft.composer.edit { selection = androidx.compose.ui.text.TextRange(2) }
+        reply(request("submit"), Accepted(emptyList()))
+        assertFalse(draft.ready)
+        assertEquals("", draft.text)
+        client.submit()
+        assertTrue(sent.isEmpty())
+    }
+
+    @Test fun workRunsSplitAtRepliesAndStayOpenWhileCallsArrive() {
+        fun tool(id: String, category: String = "execute") =
+            Block(id, "tool", 1, "", true, id, "completed", category)
+        val first = listOf(hello.copy(kind = "thought", id = "thought"), tool("one"), tool("two"))
+        val last = listOf(tool("a"), tool("b2"), tool("gradlew test").copy(status = "in_progress"))
+        val active = turn.copy(blocks = first + hello + last)
+        val rows = transcriptRows(listOf(active))
+        assertEquals(listOf("work:thought", "block:b", "work:a"), rows.map { it.key })
+        assertEquals("Thought, ran 2 commands", rows.first().workSummary())
+        assertEquals("Ran 2 commands · now: gradlew test", rows.last().workSummary())
+        val background = turn.copy(kind = "background", parent = "g",
+            blocks = listOf(tool("e", "edit"), tool("s", "search"), tool("z", "custom")))
+        assertEquals("Edited a file, ran a search, used a tool", background.rows().single().workSummary())
+
+        open(listOf(active))
+        client.toggleWork(rows.last())
+        assertTrue(sent.isEmpty())
+        client.toggle("a")
+        val fetch = request("block")
+        event(8, update(active.copy(blocks = active.blocks + tool("next"))))
+        val updated = transcriptRows(client.view.turns).last()
+        assertEquals(rows.last().key, updated.key)
+        assertTrue(updated.key in client.view.openWork)
+        assertTrue("a" in client.view.expanded)
+        client.toggleWork(updated)
+        assertEquals("a", request("collapse").args().string("id"))
+        chunk(fetch, last.first().copy(truncated = false))
+        assertTrue(client.view.details.isEmpty())
+        assertTrue(client.view.expanded.isEmpty())
+        assertTrue(sent.isEmpty())
+    }
+
+    @Test fun onlyAcknowledgedFilesLeaveTheDraftAndUncertainSendsAreNeverRepeated() {
+        open()
+        val photo = Attachment("Photo")
+        val path = "/tmp/goblins-chat-zZaA12345678.png"
+        draft.files.add(photo)
+        draft.edit("look")
+        client.submit()
+        assertTrue(sent.isEmpty())
+        photo.path = path
+        client.submit()
+        val attempt = request("submit")
+        assertEquals("look\n@$path", attempt.args().string("text"))
+        refuse(attempt, -32003)
+        assertEquals("look", draft.text)
+        assertEquals(photo, draft.files.single())
+        draft.edit("")
+        client.submit()
+        val uncertain = request("submit")
+        assertEquals("@$path", uncertain.args().string("text"))
+        event(9, "")
+        reply(uncertain, Accepted(emptyList()))
+        reply(request("attach"), Snapshot(9, state, emptyList(), null))
+        assertTrue(sent.isEmpty())
+        assertEquals(path, draft.files.single().path)
+        client.submit()
+        val more = Attachment("another")
+        draft.files.add(more)
+        draft.edit("newer")
+        reply(request("submit"), Accepted(emptyList()))
+        assertEquals(more, draft.files.single())
+        assertEquals("newer", draft.text)
+        draft.remove(more)
+        draft.append(listOf("first\n@$path", "second @/tmp/user.txt"))
+        assertEquals("newer\n\nfirst\n@$path\n\nsecond @/tmp/user.txt", draft.message())
+        draft.clear()
+        draft.append(listOf("first\n@$path"))
+        draft.remove(draft.files.single())
+        assertFalse(draft.message().contains(path))
+    }
+
     @Test fun slashSuggestionsFollowTheCurrentServerOrderUntilWhitespace() {
         val review = SlashCommand("review", "Check [changes](https://example.org)")
         val release = SlashCommand("release-notes", "Summarise changes")

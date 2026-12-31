@@ -8,6 +8,7 @@ import kotlinx.serialization.json.*
 
 /** In-memory sandbox behind the same newline-framed viewer as SSH. */
 internal class MockChat {
+    val uploads = java.util.concurrent.ConcurrentHashMap<String, ByteArray>()
     private var seq = 0L
     private var serial = 0
     private fun id() = "mock-${++serial}"
@@ -24,9 +25,17 @@ internal class MockChat {
     private val tool = Block("tests", "tool", 1, "48 passed", false, "Run tests", "completed", "execute",
         wire.parseToJsonElement("""{"rawInput":{"command":"cargo test --test pool -- --nocapture"},
           "content":[{"type":"diff","path":"src/db.rs","oldText":"let size = 8;","newText":"let size = 16;"}]}"""))
+    private val work = listOf(
+        Block("thought", "thought", 1, "Check connection pooling under load.", false),
+        tool.copy(id = "status", title = "git status -sb", detail = null, text = "M src/db.rs"),
+        tool.copy(id = "failed", title = "cargo test", status = "failed", text = "Pool timed out.", detail = null),
+        tool.copy(id = "edit", title = "Edited src/db.rs", category = "edit"),
+        tool,
+    )
     private val older = Turn("old", "human", false, listOf(text("Earlier history loaded.")))
     private val turns = mutableListOf(
-        Turn("first", "human", false, listOf(text("Which pool should we use?", "user"), tool.copy(truncated = true, detail = null),
+        Turn("first", "human", false, listOf(text("Which pool should we use?", "user")) +
+            work.map { it.copy(truncated = true, detail = null) } + listOf(
             text("""
                 ## Use deadpool
                 - Fastest under load
@@ -43,7 +52,8 @@ internal class MockChat {
                 ![External image](https://example.org/pool.png)
             """.trimIndent()))),
         Turn("work", "activity", false, emptyList()))
-    private val earlier = Turn("bg1", "background", false, listOf(text("The reviewer is checking the pool.")), "work")
+    private val earlier = Turn("bg1", "background", false, listOf(text("The reviewer is checking the pool."),
+        tool.copy(id = "bg-tool", title = "git diff", detail = null, text = "No changes.")), "work")
     private val latest = Turn("bg2", "background", false, listOf(text("The reviewer approved the change."),
         text("I renamed two tests and ran the suite again. All 48 pass.")), "work")
     private var state = Agent("working", listOf(Queued(id(), "Also update the changelog.")), listOf(question),
@@ -94,8 +104,11 @@ internal class MockChat {
                         "history" -> return reply(wire.encodeToJsonElement(Page(listOf(older), null)))
                         "activity" -> return reply(wire.encodeToJsonElement(if ("cursor" in args) Page(listOf(earlier), null)
                             else Page(listOf(latest), latest.id)))
-                        "block" -> return reply(wire.encodeToJsonElement(Chunk(tool.id, tool.revision, 0,
-                            wire.encodeToString(Block.serializer(), tool), null)))
+                        "block" -> {
+                            val block = (work + earlier.blocks).single { it.id == entry }
+                            return reply(wire.encodeToJsonElement(Chunk(block.id, block.revision, 0,
+                                wire.encodeToString(Block.serializer(), block), null)))
+                        }
                         "collapse" -> return reply(wire.encodeToJsonElement(Accepted(emptyList())))
                         "submit" -> when (val body = args.string("text")!!) {
                             "/disconnect" -> return notify("disconnected", params { put("reason", "connection_lost") })

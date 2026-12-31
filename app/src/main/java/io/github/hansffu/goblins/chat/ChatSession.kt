@@ -3,8 +3,6 @@ package io.github.hansffu.goblins.chat
 import android.app.AlarmManager
 import android.os.SystemClock
 import androidx.compose.runtime.*
-import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.hansffu.goblins.ConnectionLifetime
@@ -13,7 +11,10 @@ import io.github.hansffu.goblins.conversation.TerminalPage
 import io.github.hansffu.goblins.domain.Connection
 import io.github.hansffu.goblins.domain.ItemId
 import io.github.hansffu.goblins.sync.*
+import java.io.File
 import kotlinx.coroutines.*
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.first
 
@@ -32,10 +33,14 @@ internal class ChatSession(
     private var attempt: Job? = null
     private var graceUntil: Long? = null
     private var expiry: Job? = null
-    private val draft = ChatDraft()
-    var composer by mutableStateOf(TextFieldValue())
+    val draft = ChatDraft()
+    val composer get() = draft.composer
+    val input get() = draft.text
+    private val uploads = Semaphore(1)
+    private var picking = false
+    var camera: File? = null
         private set
-    val input get() = composer.text
+    var pickerError by mutableStateOf<String?>(null)
     var screen by mutableStateOf(ChatView())
         private set
     var viewer by mutableStateOf<Viewer?>(null)
@@ -50,12 +55,54 @@ internal class ChatSession(
         private set
     val answers = mutableStateMapOf<String, Answer>()
 
-    fun edit(value: TextFieldValue) {
-        if (value.text != draft.text) draft.edit(value.text)
-        composer = value
+    fun edit(text: String) = draft.edit(text)
+
+    fun startPicker(file: File? = null) {
+        picking = true
+        camera = file
+        pickerError = null
     }
 
-    fun edit(text: String) = edit(TextFieldValue(text, TextRange(text.length)))
+    fun finishPicker(): Boolean {
+        val active = picking && graceUntil?.let { elapsedTime() >= it } != true
+        picking = false
+        camera = null
+        return active
+    }
+
+    fun add(item: Attachment) {
+        draft.files.add(item)
+        upload(item)
+    }
+
+    fun upload(item: Attachment) {
+        if (item !in draft.files || item.path != null || item.job?.isActive == true) return
+        val endpoint = target
+        if (endpoint == null) {
+            item.error = "Reconnect"
+            return
+        }
+        item.error = null
+        item.progress = 0f
+        item.job = viewModelScope.launch {
+            try {
+                uploads.withPermit {
+                    val file = withContext(Dispatchers.IO) { checkNotNull(item.prepare).invoke() }
+                    file.name?.let { item.label = it }
+                    item.preview = file.preview
+                    val path = endpoint.upload(file.bytes, file.extension) { sent ->
+                        item.progress = sent.toFloat() / file.bytes.size
+                    }
+                    ensureActive()
+                    item.path = path
+                    item.camera?.delete()
+                }
+            } catch (error: Exception) {
+                ensureActive()
+                item.error = if (error is FileTooLarge) "Over 20 MB" else "Upload failed"
+            }
+        }
+    }
 
     fun complete(command: SlashCommand) {
         if (command in screen.suggestions(input)) edit("/${command.name} ")
@@ -66,7 +113,7 @@ internal class ChatSession(
 
     fun foreground(shown: Boolean, screenOff: Boolean = false) {
         if (!shown) {
-            if (screenOff && (status == TerminalStatus.Live || status == TerminalStatus.Connecting)) startGrace()
+            if ((screenOff || picking) && (status == TerminalStatus.Live || status == TerminalStatus.Connecting)) startGrace()
             else background()
             return
         }
@@ -113,6 +160,10 @@ internal class ChatSession(
     }
 
     private fun disconnect() {
+        for (item in draft.files) if (item.path == null && item.error == null) {
+            item.job?.cancel()
+            item.error = "Disconnected"
+        }
         viewer = null
         target = null
         screen = screen.copy(online = false, actions = emptySet())
@@ -123,11 +174,20 @@ internal class ChatSession(
         retryBusy = false
         attempt?.cancel()
         disconnect()
-        edit("")
+        clearDraft()
         answers.clear()
         screen = ChatView()
         status = next
     }
+
+    private fun clearDraft() {
+        camera?.delete()
+        finishPicker()
+        pickerError = null
+        draft.clear()
+    }
+
+    override fun onCleared() = clearDraft()
 
     fun detach() = release(TerminalStatus.Cancelled)
 
@@ -215,7 +275,6 @@ internal class ChatSession(
                 val client = Viewer(draft, { writes.trySend(it) }) { update ->
                     if (owner.isActive && viewer != null && update.agent != null) {
                         screen = update
-                        if (input != draft.text) edit(draft.text)
                         if (update.online) {
                             status = TerminalStatus.Live
                             target = endpoint

@@ -59,6 +59,97 @@ class ChatSessionTest {
         }
     }
 
+    @Test fun pickerKeepsDraftUntilDeadlineAndIgnoresLateResult() = withLiveChat { session, server, _ ->
+        val client = session.viewer
+        session.edit("photo")
+        session.startPicker()
+        session.foreground(false)
+        clock.advanceTimeBy(15_000)
+        assertTrue(session.finishPicker())
+        session.foreground(true)
+        assertSame(client, session.viewer)
+        assertEquals("photo", session.input)
+        assertEquals(1, server.terminalAttachments)
+        session.startPicker()
+        session.foreground(false)
+        sleep += 300_000
+        assertFalse(session.finishPicker())
+        session.foreground(true)
+        waitFor { session.screen.enabled }
+        assertEquals("", session.input)
+        assertEquals(2, server.terminalAttachments)
+        session.foreground(false)
+        assertEquals(TerminalStatus.Background, session.status)
+    }
+
+    @Test fun attachmentOnlyQueueRetryEditReadAndRemove() = withLiveChat { session, _, _ ->
+        val bytes = ByteArray(130_000) { it.toByte() }
+        var fail = true
+        val item = Attachment("Photo") {
+            if (fail) error("Unreadable")
+            PreparedFile(bytes, "jpg")
+        }
+        session.edit("waiting")
+        session.add(item)
+        waitFor { item.error != null }
+        assertFalse(session.draft.ready)
+        session.viewer!!.submit()
+        assertEquals("waiting", session.input)
+        assertTrue(session.screen.actions.isEmpty())
+        fail = false
+        session.upload(item)
+        waitFor { session.draft.ready }
+        val path = checkNotNull(item.path)
+        assertTrue(uploadPath.matches(path))
+        assertEquals(1f, item.progress)
+        session.target!!.openImage().use { channel ->
+            channel.output.write("$path\n".encodeToByteArray())
+            assertContentEquals(bytes, channel.input.readBytes())
+        }
+        session.edit("")
+        session.viewer!!.submit()
+        waitFor { session.screen.agent?.queue?.size == 2 && session.draft.files.isEmpty() }
+        val queued = session.screen.agent!!.queue.last()
+        assertEquals("@$path", queued.text)
+        session.viewer!!.remove(queued, true)
+        waitFor { session.draft.files.size == 1 && session.screen.enabled }
+        assertEquals(path, session.draft.files.single().path)
+        assertTrue(session.input.isEmpty())
+        session.draft.remove(session.draft.files.single())
+        assertFalse(session.draft.ready)
+        session.draft.append(listOf("@$path"))
+        session.viewer!!.submit()
+        waitFor { session.screen.agent?.queue?.size == 2 && session.screen.enabled }
+        session.viewer!!.steer()
+        waitFor { session.screen.agent?.queue?.isEmpty() == true && session.screen.enabled }
+        val body = session.screen.turns.last().blocks.first().text
+        assertEquals(listOf(path), body.attachments().second)
+        session.draft.append(listOf("@$path"))
+        session.detach()
+        assertTrue(session.draft.files.isEmpty())
+    }
+
+    @Test fun uploadRejectsAReplacedHostAndUnsuccessfulExit() {
+        withLiveChat(wrap = { transport ->
+            object : TerminalTransport by transport {
+                override fun openUpload(session: String, instance: String, name: String, spec: Upload): TerminalChannel {
+                    assertEquals("s4", session)
+                    assertEquals("i1", instance)
+                    assertEquals("docs-writer", name)
+                    return object : TerminalChannel by transport.openUpload(session, instance, name, spec) {
+                        override val exitStatus = 1
+                    }
+                }
+            }
+        }) { session, server, _ ->
+            val endpoint = session.target!!
+            assertFailsWith<IllegalStateException> { endpoint.upload(byteArrayOf(0, -1), "bin") {} }
+            server.restart()
+            waitFor { session.status == TerminalStatus.Lost || session.status == TerminalStatus.Restarted }
+            assertFailsWith<IllegalStateException> { endpoint.openUpload(Upload(10, "bin")) }
+        }
+    }
+
     @Test fun chatServiceLastsThroughChannelTeardown() {
         val closing = CountDownLatch(1)
         val release = CountDownLatch(1)

@@ -21,7 +21,6 @@ import androidx.compose.ui.unit.dp
 import io.github.hansffu.goblins.TerminalStatus
 import io.github.hansffu.goblins.conversation.MainTakeover
 import io.github.hansffu.goblins.conversation.MoreMenu
-import io.github.hansffu.goblins.conversation.MessageComposer
 import io.github.hansffu.goblins.ui.components.Label
 import io.github.hansffu.goblins.ui.components.plain
 import io.github.hansffu.goblins.ui.theme.*
@@ -74,14 +73,11 @@ internal fun ChatScreen(name: String, host: String, session: ChatSession) {
                 }
             }
             if (expanded) CommandList(matches, ::pick)
-            else if (paused || !agent?.queue.isNullOrEmpty()) QueueBox(view, client)
+            else if (paused || !agent?.queue.isNullOrEmpty()) QueueBox(session)
         }
         HorizontalDivider()
         if (matches.isNotEmpty()) CommandRow(matches.first(), expanded, ::pick) { showAll = !expanded }
-        MessageComposer(view.enabled && session.input.isNotBlank(), { client?.submit() }) { field, lines ->
-            OutlinedTextField(session.composer, session::edit, field,
-                placeholder = { Label("Message $name", muted) }, maxLines = lines)
-        }
+        ChatComposer(name, session)
     }
 }
 
@@ -141,7 +137,9 @@ private fun ChatHeader(name: String, host: String, session: ChatSession, back: (
 }
 
 @Composable
-private fun QueueBox(view: ChatView, client: Viewer?) {
+internal fun QueueBox(session: ChatSession) {
+    val view = session.screen
+    val client = session.viewer
     val agent = view.agent ?: return
     val shape = RoundedCornerShape(16.dp)
     Column(Modifier.padding(horizontal = 12.dp, vertical = 4.dp).background(panel, shape)
@@ -164,7 +162,7 @@ private fun QueueBox(view: ChatView, client: Viewer?) {
             items(agent.queue, key = { it.id }) { entry ->
                 HorizontalDivider()
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Label(entry.text, modifier = Modifier.weight(1f))
+                    Box(Modifier.weight(1f)) { QueuePreview(entry.text, session.target) }
                     IconButton({ client?.remove(entry, true) }, enabled = view.enabled) {
                         Icon(Icons.Default.Edit, "Edit queued message", tint = muted)
                     }
@@ -229,6 +227,7 @@ private fun Transcript(name: String, session: ChatSession, modifier: Modifier) {
             items(rows, key = { it.key }) { row ->
                 val turn = row.turn
                 when {
+                    row.work.isNotEmpty() -> ToolWork(row, session, expand) { follow = false }
                     row.block != null -> ChatBlock(row.block, turn, name, session, expand)
                     turn.kind != "activity" -> EarlierBlocks(turn, session)
                     else -> Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -249,12 +248,12 @@ private fun Transcript(name: String, session: ChatSession, modifier: Modifier) {
                                         if (group.cursor != null) TextButton({ client?.older(turn.id) },
                                             enabled = view.online && turn.id !in view.loading) { Text("↑ Older activity") }
                                         group.earlier.forEach { earlier ->
-                                            key(earlier.id) { TurnBody(earlier, name, session, expand) }
+                                            key(earlier.id) { TurnBody(earlier, name, session, expand) { follow = false } }
                                         }
                                     }
                                 }
                             }
-                            group.latest?.let { key(it.id) { TurnBody(it, name, session, expand) } }
+                            group.latest?.let { key(it.id) { TurnBody(it, name, session, expand) { follow = false } } }
                         } else Spacer(Modifier.height(64.dp))
                     }
                 }
@@ -285,14 +284,15 @@ private fun Transcript(name: String, session: ChatSession, modifier: Modifier) {
 
 // One scrolling anchor per block. Loading a long reply above a tool or
 // another reply in the same turn must not displace the visible block.
-internal data class TranscriptRow(val key: String, val turn: Turn, val block: Block? = null)
+internal data class TranscriptRow(val key: String, val turn: Turn, val block: Block? = null,
+                                val work: List<Block> = emptyList())
 
 internal fun transcriptRows(turns: List<Turn>) = buildList {
     for (turn in turns) {
         if (turn.kind == "activity") add(TranscriptRow("activity:${turn.id}", turn))
         else {
             if (turn.before != null) add(TranscriptRow("earlier:${turn.id}", turn))
-            for (block in turn.blocks) add(TranscriptRow("block:${block.id}", turn, block))
+            addAll(turn.rows())
         }
     }
 }
@@ -334,9 +334,12 @@ private fun EarlierBlocks(turn: Turn, session: ChatSession) {
 }
 
 @Composable
-private fun TurnBody(turn: Turn, name: String, session: ChatSession, expand: (Inspection) -> Unit) {
+private fun TurnBody(turn: Turn, name: String, session: ChatSession, expand: (Inspection) -> Unit, pause: () -> Unit) {
     if (turn.before != null) EarlierBlocks(turn, session)
-    for (preview in turn.blocks) key(preview.id) { ChatBlock(preview, turn, name, session, expand) }
+    for (row in turn.rows()) key(row.key) {
+        if (row.work.isNotEmpty()) ToolWork(row, session, expand, pause)
+        else ChatBlock(checkNotNull(row.block), turn, name, session, expand)
+    }
 }
 
 @Composable
@@ -346,29 +349,15 @@ private fun ChatBlock(preview: Block, turn: Turn, name: String, session: ChatSes
     when (preview.kind) {
         "user" -> if (turn.parent == null && turn.kind == "human") {
             Row(Modifier.fillMaxWidth().padding(start = 48.dp), horizontalArrangement = Arrangement.End) {
-                Text(readable(block.text), Modifier.background(greenTint, RoundedCornerShape(18.dp, 18.dp, 4.dp, 18.dp))
-                    .padding(12.dp).semantics { stateDescription = "You" })
+                Box(Modifier.background(greenTint, RoundedCornerShape(18.dp, 18.dp, 4.dp, 18.dp))
+                    .padding(12.dp).semantics { stateDescription = "You" }) {
+                    SentMessage(block.text, session.target, expand)
+                }
             }
         }
         "assistant" -> Column(Modifier.fillMaxWidth().semantics { stateDescription = "From $name" },
             verticalArrangement = Arrangement.spacedBy(6.dp)) {
             ChatMarkdown(block.text, session.target, expand)
-        }
-        "tool", "thought", "plan", "subagent" -> {
-            val open = preview.id in view.expanded
-            val label = preview.title ?: preview.category ?: preview.kind
-            val status = when (preview.status) {
-                "completed" -> "Worked"
-                "failed" -> "Failed"
-                else -> if (turn.active) "Running" else "Worked"
-            }
-            Column(Modifier.fillMaxWidth()) {
-                Label((if (open) "▾ " else "▸ ") + "$status · $label", muted, 14,
-                    modifier = Modifier.fillMaxWidth().clickable(enabled = view.online) {
-                        session.viewer?.toggle(preview.id)
-                    }.padding(vertical = 12.dp))
-                if (open) ToolDetails(block, expand)
-            }
         }
         else -> Text(readable(block.text))
     }

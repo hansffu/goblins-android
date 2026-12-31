@@ -142,6 +142,9 @@ private class Ssh(private val entry: ServerEntry, private val tailnet: EmbeddedT
     override fun attachChat(session: String, instance: String) =
         openTerminal(chatCommand(session, instance), OutputStream.nullOutputStream(), pty = true)
 
+    override fun openUpload(session: String, instance: String, name: String, spec: Upload) =
+        openTerminal(spec.command(session, instance, name), OutputStream.nullOutputStream())
+
     override fun openImage(session: String, instance: String, name: String) =
         openTerminal(imageCommand(session, instance, name), OutputStream.nullOutputStream())
 

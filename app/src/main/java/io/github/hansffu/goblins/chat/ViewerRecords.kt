@@ -78,29 +78,9 @@ internal data class ChatView(
     val groups: Map<String, Background> = emptyMap(), val details: Map<String, Block> = emptyMap(),
     val expanded: Set<String> = emptySet(), val loading: Set<String> = emptySet(),
     val online: Boolean = false, val actions: Set<String> = emptySet(), val error: String? = null,
-    val generation: Long = 0,
+    val generation: Long = 0, val openWork: Set<String> = emptySet(),
 ) {
     val enabled get() = online && actions.isEmpty() && agent?.status in setOf("idle", "working", "paused")
     val canInterrupt get() = online && agent?.status == "working" && actions.all { it == "steer" }
     fun display(block: Block): Block = details[block.id]?.takeIf { it.revision >= block.revision || block.truncated } ?: block
-}
-
-internal class ChatDraft {
-    var text = ""
-        private set
-    private var revision = 0L
-
-    fun edit(value: String) {
-        text = value
-        revision++
-    }
-
-    fun submitted(): () -> Unit {
-        val sent = revision
-        return { if (revision == sent) edit("") }
-    }
-
-    fun append(returned: List<String>) {
-        edit((listOf(text) + returned).filter(String::isNotEmpty).joinToString("\n\n"))
-    }
 }

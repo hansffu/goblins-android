@@ -12,11 +12,26 @@ internal class MockTransport(
 ) : TerminalTransport, RpcStream by server.connect() {
     override fun attachChat(session: String, instance: String) = chat.attach(server, session)
 
+    override fun openUpload(session: String, instance: String, name: String, spec: Upload) = object : TerminalChannel {
+        override val output = ByteArrayOutputStream()
+        override val input by lazy {
+            require(session == "s4" && name == "docs-writer" && output.size() == spec.size)
+            val suffix = java.util.UUID.randomUUID().toString().takeLast(12)
+            val path = "/tmp/goblins-chat-$suffix.${spec.extension}"
+            check(chat.uploads.putIfAbsent(path, output.toByteArray()) == null)
+            "$path\n".byteInputStream()
+        }
+        override val exitStatus = 0
+        override fun close() = Unit
+    }
+
     override fun openImage(session: String, instance: String, name: String) = object : TerminalChannel {
         override val output = ByteArrayOutputStream()
         override val input by lazy {
-            require(session == "s4" && name == "docs-writer" && output.toString("UTF-8") == "/tmp/goblin.png\n")
-            checkNotNull(resources).openRawResource(R.drawable.stoneborn)
+            require(session == "s4" && name == "docs-writer")
+            val path = output.toString("UTF-8").removeSuffix("\n")
+            if (path == "/tmp/goblin.png") checkNotNull(resources).openRawResource(R.drawable.stoneborn)
+            else checkNotNull(chat.uploads[path]).inputStream()
         }
         override val exitStatus = 0
         override fun close() = input.close()
