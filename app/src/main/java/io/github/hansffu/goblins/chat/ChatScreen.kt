@@ -32,41 +32,61 @@ internal fun ChatScreen(name: String, host: String, session: ChatSession) {
     val view = session.screen
     val client = session.viewer
     val agent = view.agent
-    BackHandler { session.detach() }
+    val matches = remember(view.online, agent?.commands, session.input) { view.suggestions(session.input) }
+    var showAll by rememberSaveable(matches.isNotEmpty()) { mutableStateOf(false) }
+    val expanded = showAll && matches.isNotEmpty()
+    fun back() {
+        if (expanded) showAll = false else session.detach()
+    }
+    fun pick(command: SlashCommand) {
+        session.complete(command)
+        showAll = false
+    }
+    BackHandler { back() }
     if (session.retryBusy) MainTakeover(name, "Chat", { session.resolveRetry(false) }) { session.resolveRetry(true) }
     Column(Modifier.fillMaxSize().systemBarsPadding()) {
-        ChatHeader(name, host, session)
+        ChatHeader(name, host, session, ::back)
         HorizontalDivider()
-        Transcript(name, session, Modifier.weight(1f))
-        val warning = when (session.status) {
-            TerminalStatus.Stopped -> "This Goblin stopped."
-            TerminalStatus.Restarted -> "The server restarted. Open the Goblin again."
-            TerminalStatus.Unsupported -> "Chat requires viewer version 1."
-            TerminalStatus.Lost -> "Connection lost. Check the chat and queue before retrying."
-            TerminalStatus.Detached -> "Detached"
-            else -> null
-        }
-        if (warning != null) Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(warning, Modifier.weight(1f), color = amber)
-            if (session.status == TerminalStatus.Lost || session.status == TerminalStatus.Detached)
-                TextButton(session::retry) { Text("Reattach") }
-        }
-        if (view.error != null || agent?.status == "paused" || agent?.error != null) {
-            Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(plain(view.error ?: agent?.error ?: "Paused"), Modifier.weight(1f).heightIn(max = 80.dp)
-                    .verticalScroll(rememberScrollState()), color = amber)
-                if (view.error != null) IconButton({ client?.dismiss() }) { Icon(Icons.Default.Close, "Dismiss error") }
-                if (agent?.status == "paused") TextButton({ client?.resume() }, enabled = view.enabled) { Text("Continue") }
+        // Measure the composer and suggestion row first. The list can only
+        // consume space left above them, even while the IME is resizing.
+        Column(Modifier.weight(1f)) {
+            Transcript(name, session, Modifier.weight(1f))
+            val warning = when (session.status) {
+                TerminalStatus.Stopped -> "This Goblin stopped."
+                TerminalStatus.Restarted -> "The server restarted. Open the Goblin again."
+                TerminalStatus.Unsupported -> "Chat requires viewer version 1."
+                TerminalStatus.Lost -> "Connection lost. Check the chat and queue before retrying."
+                TerminalStatus.Detached -> "Detached"
+                else -> null
             }
+            if (warning != null) Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(warning, Modifier.weight(1f), color = amber)
+                if (session.status == TerminalStatus.Lost || session.status == TerminalStatus.Detached)
+                    TextButton(session::retry) { Text("Reattach") }
+            }
+            val paused = agent?.status == "paused"
+            val notice = if (paused) view.error?.takeUnless { it == agent?.error } else view.error ?: agent?.error
+            if (notice != null) {
+                Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(plain(notice), Modifier.weight(1f).heightIn(max = 80.dp)
+                        .verticalScroll(rememberScrollState()), color = amber)
+                    if (view.error != null) IconButton({ client?.dismiss() }) { Icon(Icons.Default.Close, "Dismiss error") }
+                }
+            }
+            if (expanded) CommandList(matches, ::pick)
+            else if (paused || !agent?.queue.isNullOrEmpty()) QueueBox(view, client)
         }
-        if (!agent?.queue.isNullOrEmpty()) QueueBox(view, client)
         HorizontalDivider()
-        MessageComposer(name, session.input, session::edit, view.enabled, { client?.submit() })
+        if (matches.isNotEmpty()) CommandRow(matches.first(), expanded, ::pick) { showAll = !expanded }
+        MessageComposer(view.enabled && session.input.isNotBlank(), { client?.submit() }) { field, lines ->
+            OutlinedTextField(session.composer, session::edit, field,
+                placeholder = { Label("Message $name", muted) }, maxLines = lines)
+        }
     }
 }
 
 @Composable
-private fun ChatHeader(name: String, host: String, session: ChatSession) {
+private fun ChatHeader(name: String, host: String, session: ChatSession, back: () -> Unit) {
     val view = session.screen
     val agent = view.agent
     val waiting = agent?.pending.orEmpty()
@@ -81,7 +101,7 @@ private fun ChatHeader(name: String, host: String, session: ChatSession) {
         else -> "read only"
     }
     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(session::detach) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
+        IconButton(back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
         Column(Modifier.weight(1f)) {
             Label(name, size = 17, bold = true)
             Label("$status · $host", if (waiting.isEmpty()) muted else amber, 13)
@@ -127,8 +147,18 @@ private fun QueueBox(view: ChatView, client: Viewer?) {
     Column(Modifier.padding(horizontal = 12.dp, vertical = 4.dp).background(panel, shape)
         .border(1.dp, line, shape).padding(horizontal = 10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Label("Queued · ${agent.queue.size}", muted, 14, modifier = Modifier.weight(1f))
-            TextButton({ client?.steer() }, enabled = view.enabled && agent.status != "paused") { Text("Send all now") }
+            if (agent.status == "paused") {
+                Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
+                    Label("Paused · ${agent.queue.size} queued", amber, 14)
+                    agent.error?.let(::plain)?.takeIf { it.isNotEmpty() }?.let { reason ->
+                        Text(reason, Modifier.heightIn(max = 80.dp).verticalScroll(rememberScrollState()))
+                    }
+                }
+                TextButton({ client?.resume() }, enabled = view.enabled) { Text("Continue") }
+            } else {
+                Label("Queued · ${agent.queue.size}", muted, 14, modifier = Modifier.weight(1f))
+                TextButton({ client?.steer() }, enabled = view.enabled) { Text("Send all now") }
+            }
         }
         LazyColumn(Modifier.heightIn(max = 112.dp)) {
             items(agent.queue, key = { it.id }) { entry ->

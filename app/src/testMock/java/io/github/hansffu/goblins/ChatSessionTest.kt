@@ -2,6 +2,7 @@
 
 package io.github.hansffu.goblins
 
+import androidx.compose.ui.text.TextRange
 import androidx.lifecycle.viewModelScope
 import io.github.hansffu.goblins.chat.*
 import io.github.hansffu.goblins.conversation.TerminalPage
@@ -43,6 +44,17 @@ class ChatSessionTest {
                         session.viewer!!.visible("work", true)
                         waitFor { session.screen.groups["work"]?.latest != null }
                         assertEquals(2, session.screen.groups["work"]?.latest?.blocks?.size)
+                        session.edit("/re")
+                        val suggestions = session.screen.suggestions(session.input)
+                        assertEquals("review", suggestions.first().name)
+                        session.complete(suggestions[1])
+                        assertEquals("/refactor ", session.input)
+                        assertEquals(TextRange(session.input.length), session.composer.selection)
+                        assertTrue(session.screen.enabled)
+                        assertTrue(session.screen.suggestions(session.input).isEmpty())
+                        session.complete(suggestions.first())
+                        assertEquals("/refactor ", session.input)
+                        assertEquals(1, session.screen.agent!!.queue.size)
                         session.edit("more")
                         session.viewer!!.submit()
                         waitFor { session.screen.agent?.queue?.size == 2 }

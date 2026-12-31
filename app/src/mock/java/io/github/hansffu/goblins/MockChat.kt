@@ -47,7 +47,17 @@ internal class MockChat {
     private val latest = Turn("bg2", "background", false, listOf(text("The reviewer approved the change."),
         text("I renamed two tests and ran the suite again. All 48 pass.")), "work")
     private var state = Agent("working", listOf(Queued(id(), "Also update the changelog.")), listOf(question),
-        listOf(Control("model", "Model", "fast", listOf(Choice("fast", "Fast"), Choice("pro", "Pro")), "model")), null)
+        listOf(Control("model", "Model", "fast", listOf(Choice("fast", "Fast"), Choice("pro", "Pro")), "model")), null,
+        commands = listOf(
+            SlashCommand("review", "Review the current changes"),
+            SlashCommand("refactor", "Restructure the selected code"),
+            SlashCommand("release-notes", "Summarise changes since the last tag"),
+            SlashCommand("resume", "Pick up earlier work"),
+            SlashCommand("research", "Look into a topic"),
+            SlashCommand("rename", "Rename a symbol everywhere"),
+            SlashCommand("report", "Write a status report"),
+            SlashCommand("help", "Show available commands"),
+        ))
 
     fun attach(server: FakeServer, session: String): TerminalChannel {
         server.setTerminalAttached(session, true)

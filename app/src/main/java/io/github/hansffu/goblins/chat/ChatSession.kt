@@ -1,6 +1,8 @@
 package io.github.hansffu.goblins.chat
 
 import androidx.compose.runtime.*
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.hansffu.goblins.TerminalStatus
@@ -21,8 +23,9 @@ internal class ChatSession(
     private val id = ItemId(page.entry, page.goblin)
     private var attempt: Job? = null
     private val draft = ChatDraft()
-    var input by mutableStateOf("")
+    var composer by mutableStateOf(TextFieldValue())
         private set
+    val input get() = composer.text
     var screen by mutableStateOf(ChatView())
         private set
     var viewer by mutableStateOf<Viewer?>(null)
@@ -37,9 +40,15 @@ internal class ChatSession(
         private set
     val answers = mutableStateMapOf<String, Answer>()
 
-    fun edit(text: String) {
-        draft.edit(text)
-        input = text
+    fun edit(value: TextFieldValue) {
+        if (value.text != draft.text) draft.edit(value.text)
+        composer = value
+    }
+
+    fun edit(text: String) = edit(TextFieldValue(text, TextRange(text.length)))
+
+    fun complete(command: SlashCommand) {
+        if (command in screen.suggestions(input)) edit("/${command.name} ")
     }
 
     private fun live() = (manager.connections.value[id.entry] as? Connection.Live)
@@ -153,7 +162,7 @@ internal class ChatSession(
                 val client = Viewer(draft, { writes.trySend(it) }) { update ->
                     if (owner.isActive && viewer != null && update.agent != null) {
                         screen = update
-                        input = draft.text
+                        if (input != draft.text) edit(draft.text)
                         if (update.online) {
                             status = TerminalStatus.Live
                             target = endpoint

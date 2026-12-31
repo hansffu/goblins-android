@@ -465,24 +465,25 @@ private fun ThreadContent.Composer(
                 Icon(Icons.Default.Close, "Remove reply link")
             }
         }
-        MessageComposer(g.agentName, if (draft.failed || sending != null) "" else draft.body, {
-            edit(draft.copy(body = it, seen = if (it.isEmpty() && draft.parent == null) null else draft.seen ?: seen))
-        }, enabled && !blocked && !draft.failed, submit, direct,
-            editable = ready && sending == null && !draft.failed, field = Modifier.focusRequester(focus))
+        val text = if (draft.failed || sending != null) "" else draft.body
+        MessageComposer(enabled && !blocked && text.isNotBlank(), submit, direct) { field, lines ->
+            OutlinedTextField(text, {
+                edit(draft.copy(body = it, seen = if (it.isEmpty() && draft.parent == null) null else draft.seen ?: seen))
+            }, field.focusRequester(focus), enabled = ready && sending == null && !draft.failed,
+                placeholder = { Label("Message ${g.agentName}", muted) }, maxLines = lines)
+        }
     }
 }
 
 @Composable
 internal fun MessageComposer(
-    name: String, text: String, edit: (String) -> Unit, canSend: Boolean, submit: () -> Unit,
-    direct: (() -> Unit)? = null, editable: Boolean = true, field: Modifier = Modifier,
+    canSend: Boolean, submit: () -> Unit, direct: (() -> Unit)? = null,
+    field: @Composable (Modifier, Int) -> Unit,
 ) {
     Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedTextField(text, edit, Modifier.weight(1f).then(field), enabled = editable,
-            placeholder = { Label("Message $name", muted) },
-            maxLines = if (LocalDensity.current.fontScale > 1.3f) 2 else 5)
-        SendButton(canSend && text.isNotBlank(), submit, direct)
+        field(Modifier.weight(1f), if (LocalDensity.current.fontScale > 1.3f) 2 else 5)
+        SendButton(canSend, submit, direct)
     }
 }
 

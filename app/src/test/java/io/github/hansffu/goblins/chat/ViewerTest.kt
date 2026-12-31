@@ -38,6 +38,53 @@ class ViewerTest {
     private fun chunk(request: JsonObject, block: Block) = reply(request, Chunk(block.id, block.revision, 0,
         wire.encodeToString(Block.serializer(), block), null))
 
+    @Test fun slashSuggestionsFollowTheCurrentServerOrderUntilWhitespace() {
+        val review = SlashCommand("review", "Check [changes](https://example.org)")
+        val release = SlashCommand("release-notes", "Summarise changes")
+        val help = SlashCommand("help", "")
+        val commands = listOf(review, help, release)
+        open(agent = state.copy(commands = commands))
+        assertEquals(commands, client.view.suggestions("/"))
+        assertEquals(listOf(review, release), client.view.suggestions("/re"))
+        assertEquals(listOf(review), client.view.suggestions("/review"))
+        for (input in listOf("", " /", "x/re", "/re ", "/re\n", "/re\t", "/no-match", "/review argument")) {
+            assertTrue(client.view.suggestions(input).isEmpty(), input)
+        }
+        val updated = state.copy(commands = listOf(release))
+        event(8, """{"type":"state","state":${wire.encodeToJsonElement(updated)}}""")
+        assertEquals(listOf(release), client.view.suggestions("/re"))
+        event(9, """{"type":"state","state":${wire.encodeToJsonElement(state)}}""")
+        assertTrue(client.view.suggestions("/").isEmpty())
+        assertTrue(sent.isEmpty())
+    }
+
+    @Test fun configureAndContinueKeepThePartialCommandAndWaitForConfirmedState() {
+        val model = Control("model", "Model", "fast", listOf(Choice("pro", "Pro")))
+        val review = SlashCommand("review", "Review changes")
+        val paused = state.copy(status = "paused", controls = listOf(model), commands = listOf(review))
+        open(agent = paused)
+        draft.edit("/re")
+        client.configure(model, "pro")
+        val configure = request("configure")
+        assertEquals("pro", configure.args().string("value"))
+        reply(configure, Accepted(emptyList()))
+        assertEquals("fast", client.view.agent!!.controls.single().value)
+        val confirmed = paused.copy(controls = listOf(model.copy(value = "pro")))
+        event(8, """{"type":"state","state":${wire.encodeToJsonElement(confirmed)}}""")
+        assertEquals("pro", client.view.agent!!.controls.single().value)
+        client.resume()
+        reply(request("continue"), Accepted(emptyList()))
+        assertEquals("/re", draft.text)
+        assertEquals(listOf(review), client.view.suggestions(draft.text))
+        assertTrue(sent.isEmpty())
+    }
+
+    @Test fun slashSuggestionsNeverInsertHiddenCharactersOrArguments() {
+        val unsafe = listOf("", "x\nmore", "x y", "a\u202eb", "/extra", "bad\u0000name")
+        open(agent = state.copy(commands = unsafe.map { SlashCommand(it, "label") }))
+        assertTrue(client.view.suggestions("/").isEmpty())
+    }
+
     @Test fun noWritesBeforeReadyOrWithWrongVersionAndPartialFramesFail() {
         draft.edit("unsent")
         client.submit()

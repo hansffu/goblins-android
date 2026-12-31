@@ -36,9 +36,10 @@ internal data class Turn(
 ) {
     val supported get() = (category ?: id) in setOf("model", "mode", "thought_level")
 }
+@Serializable internal data class SlashCommand(val name: String, val description: String)
 @Serializable internal data class Agent(
     val status: String, val queue: List<Queued>, val pending: List<Decision>,
-    val controls: List<Control>, val error: String?,
+    val controls: List<Control>, val error: String?, val commands: List<SlashCommand> = emptyList(),
 )
 @Serializable internal data class Chunk(val id: String, val revision: Long, val offset: Long, val data: String, val next: Long?)
 @Serializable internal data class Accepted(val returned: List<String>)
