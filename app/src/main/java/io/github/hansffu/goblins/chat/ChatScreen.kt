@@ -203,10 +203,15 @@ private fun Transcript(name: String, session: ChatSession, modifier: Modifier) {
                 list.scrollToItem(info.totalItemsCount - 1)
         }
     }
-    val top by remember { derivedStateOf { list.firstVisibleItemIndex == 0 } }
-    LaunchedEffect(top, follow, view.cursor, view.online) {
-        if (!follow && top && view.online) client?.history()
+    // Start fetching before the reader hits the header. Observe the measured
+    // viewport so a cursor change alone cannot trigger another page request.
+    LaunchedEffect(client, follow, view.online) {
+        if (!follow && view.online) snapshotFlow { list.firstVisibleItemIndex <= 1 }
+            .collect { nearTop -> if (nearTop) client?.history() }
     }
+    val history = remember(client, view.generation) { HistoryAnchor() }
+    val page = history.display(list, view.turns, view.cursor, follow)
+    val rows = page.rows
     var full by remember { mutableStateOf<Inspection?>(null) }
     val expand: (Inspection) -> Unit = { full = it }
     val offscreen by remember(pending) {
@@ -216,14 +221,17 @@ private fun Transcript(name: String, session: ChatSession, modifier: Modifier) {
         LazyColumn(Modifier.fillMaxSize().nestedScroll(scroll), state = list,
             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (view.cursor != null) item("history") {
+            if (page.cursor != null) item("history") {
                 TextButton({ follow = false; client?.history() }, enabled = view.online && "" !in view.loading) {
                     Text("↑ Older turns")
                 }
             }
-            items(view.turns, key = { "turn:${it.id}" }) { turn ->
-                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (turn.kind == "activity") {
+            items(rows, key = { it.key }) { row ->
+                val turn = row.turn
+                when {
+                    row.block != null -> ChatBlock(row.block, turn, name, session, expand)
+                    turn.kind != "activity" -> EarlierBlocks(turn, session)
+                    else -> Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         DisposableEffect(client, turn.id, view.generation) {
                             client?.visible(turn.id, true)
                             onDispose { client?.visible(turn.id, false) }
@@ -247,8 +255,8 @@ private fun Transcript(name: String, session: ChatSession, modifier: Modifier) {
                                 }
                             }
                             group.latest?.let { key(it.id) { TurnBody(it, name, session, expand) } }
-                        } else Spacer(Modifier.height(1.dp))
-                    } else TurnBody(turn, name, session, expand)
+                        } else Spacer(Modifier.height(64.dp))
+                    }
                 }
             }
             items(pending, key = { "pending:${it.id}" }) { item -> DecisionCard(item, session, expand) }
@@ -260,7 +268,7 @@ private fun Transcript(name: String, session: ChatSession, modifier: Modifier) {
                 if (hidden == null) follow = true else {
                     follow = false
                     scope.launch {
-                        list.scrollToItem((if (view.cursor == null) 0 else 1) + view.turns.size + pending.indexOf(hidden))
+                        list.scrollToItem((if (page.cursor == null) 0 else 1) + rows.size + pending.indexOf(hidden))
                     }
                 }
             }, Modifier.align(Alignment.BottomEnd).padding(8.dp)) {
@@ -275,42 +283,93 @@ private fun Transcript(name: String, session: ChatSession, modifier: Modifier) {
     full?.let { InspectionDialog(it, pending.isNotEmpty()) { full = null } }
 }
 
+// One scrolling anchor per block. Loading a long reply above a tool or
+// another reply in the same turn must not displace the visible block.
+internal data class TranscriptRow(val key: String, val turn: Turn, val block: Block? = null)
+
+internal fun transcriptRows(turns: List<Turn>) = buildList {
+    for (turn in turns) {
+        if (turn.kind == "activity") add(TranscriptRow("activity:${turn.id}", turn))
+        else {
+            if (turn.before != null) add(TranscriptRow("earlier:${turn.id}", turn))
+            for (block in turn.blocks) add(TranscriptRow("block:${block.id}", turn, block))
+        }
+    }
+}
+
+// The history button keeps its key across pages. Anchoring to it would
+// jump to the oldest item just inserted, potentially loading every page.
+internal class HistoryAnchor {
+    class Displayed(val rows: List<TranscriptRow>, val cursor: String?)
+    private var displayed: Displayed? = null
+
+    @Composable
+    fun display(list: LazyListState, turns: List<Turn>, cursor: String?, follow: Boolean): Displayed {
+        val next = remember(turns, cursor) { Displayed(transcriptRows(turns), cursor) }
+        val old = displayed
+        val prepend = !follow && old?.cursor != null && old.cursor != cursor &&
+            old.rows.firstOrNull()?.key != next.rows.firstOrNull()?.key
+        // requestScrollToItem cancels a drag or fling. Keep the previous page
+        // until the gesture finishes, then anchor at the final reading position.
+        if (prepend && list.isScrollInProgress) return checkNotNull(old)
+        SideEffect {
+            if (prepend) {
+                val anchor = list.layoutInfo.visibleItemsInfo.firstOrNull { it.key != "history" }
+                if (anchor != null) {
+                    val index = next.rows.indexOfFirst { it.key == anchor.key }
+                    if (index >= 0) list.requestScrollToItem(index + (if (cursor == null) 0 else 1), -anchor.offset)
+                }
+            }
+            displayed = next
+        }
+        return next
+    }
+}
+
 @Composable
-private fun TurnBody(turn: Turn, name: String, session: ChatSession, expand: (Inspection) -> Unit) {
-    val view = session.screen
-    if (turn.before != null) TextButton({ session.viewer?.blocks(turn.id) }, enabled = view.online) {
+private fun EarlierBlocks(turn: Turn, session: ChatSession) {
+    TextButton({ session.viewer?.blocks(turn.id) }, enabled = session.screen.online) {
         Text("↑ Earlier blocks")
     }
-    for (preview in turn.blocks) key(preview.id) {
-        val block = view.display(preview)
-        when (preview.kind) {
-            "user" -> if (turn.parent == null && turn.kind == "human") {
-                Row(Modifier.fillMaxWidth().padding(start = 48.dp), horizontalArrangement = Arrangement.End) {
-                    Text(readable(block.text), Modifier.background(greenTint, RoundedCornerShape(18.dp, 18.dp, 4.dp, 18.dp))
-                        .padding(12.dp).semantics { stateDescription = "You" })
-                }
+}
+
+@Composable
+private fun TurnBody(turn: Turn, name: String, session: ChatSession, expand: (Inspection) -> Unit) {
+    if (turn.before != null) EarlierBlocks(turn, session)
+    for (preview in turn.blocks) key(preview.id) { ChatBlock(preview, turn, name, session, expand) }
+}
+
+@Composable
+private fun ChatBlock(preview: Block, turn: Turn, name: String, session: ChatSession, expand: (Inspection) -> Unit) {
+    val view = session.screen
+    val block = view.display(preview)
+    when (preview.kind) {
+        "user" -> if (turn.parent == null && turn.kind == "human") {
+            Row(Modifier.fillMaxWidth().padding(start = 48.dp), horizontalArrangement = Arrangement.End) {
+                Text(readable(block.text), Modifier.background(greenTint, RoundedCornerShape(18.dp, 18.dp, 4.dp, 18.dp))
+                    .padding(12.dp).semantics { stateDescription = "You" })
             }
-            "assistant" -> Column(Modifier.fillMaxWidth().semantics { stateDescription = "From $name" },
-                verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                ChatMarkdown(block.text, session.target, expand)
-            }
-            "tool", "thought", "plan", "subagent" -> {
-                val open = preview.id in view.expanded
-                val label = preview.title ?: preview.category ?: preview.kind
-                val status = when (preview.status) {
-                    "completed" -> "Worked"
-                    "failed" -> "Failed"
-                    else -> if (turn.active) "Running" else "Worked"
-                }
-                Column(Modifier.fillMaxWidth()) {
-                    Label((if (open) "▾ " else "▸ ") + "$status · $label", muted, 14,
-                        modifier = Modifier.fillMaxWidth().clickable(enabled = view.online) {
-                            session.viewer?.toggle(preview.id)
-                        }.padding(vertical = 12.dp))
-                    if (open) ToolDetails(block, expand)
-                }
-            }
-            else -> Text(readable(block.text))
         }
+        "assistant" -> Column(Modifier.fillMaxWidth().semantics { stateDescription = "From $name" },
+            verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            ChatMarkdown(block.text, session.target, expand)
+        }
+        "tool", "thought", "plan", "subagent" -> {
+            val open = preview.id in view.expanded
+            val label = preview.title ?: preview.category ?: preview.kind
+            val status = when (preview.status) {
+                "completed" -> "Worked"
+                "failed" -> "Failed"
+                else -> if (turn.active) "Running" else "Worked"
+            }
+            Column(Modifier.fillMaxWidth()) {
+                Label((if (open) "▾ " else "▸ ") + "$status · $label", muted, 14,
+                    modifier = Modifier.fillMaxWidth().clickable(enabled = view.online) {
+                        session.viewer?.toggle(preview.id)
+                    }.padding(vertical = 12.dp))
+                if (open) ToolDetails(block, expand)
+            }
+        }
+        else -> Text(readable(block.text))
     }
 }

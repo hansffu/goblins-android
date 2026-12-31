@@ -1,6 +1,9 @@
 package io.github.hansffu.goblins.conversation
 
+import android.app.AlarmManager
+import android.os.PowerManager
 import androidx.compose.runtime.*
+import androidx.compose.ui.platform.LocalContext
 import androidx.activity.compose.LocalActivity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleStartEffect
@@ -11,6 +14,7 @@ import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.composable
 import androidx.navigation.toRoute
+import io.github.hansffu.goblins.GoblinsApplication
 import io.github.hansffu.goblins.chat.ChatSession
 import io.github.hansffu.goblins.chat.ChatScreen
 import io.github.hansffu.goblins.TerminalScreen
@@ -84,13 +88,19 @@ internal fun NavGraphBuilder.conversationGraph(
         val host = overview().host(page.entry, page.instance)
         val goblin = host?.identity(id)
         if (page.acp && page.selection == null) {
-            val session = viewModel { ChatSession(manager, page, entry.savedStateHandle.contains("opened")) }
+            val app = LocalContext.current.applicationContext as GoblinsApplication
+            val session = viewModel {
+                ChatSession(manager, page, entry.savedStateHandle.contains("opened"),
+                    app.getSystemService(AlarmManager::class.java), app.store.background.lifetime)
+            }
             SideEffect { entry.savedStateHandle["opened"] = true }
             val owner = LocalActivity.current
             LifecycleStartEffect(session) {
                 session.foreground(true)
                 onStopOrDispose {
-                    if (owner?.isChangingConfigurations != true) session.foreground(false)
+                    if (owner?.isChangingConfigurations != true) {
+                        session.foreground(false, screenOff = !app.getSystemService(PowerManager::class.java).isInteractive)
+                    }
                 }
             }
             val lifecycle by entry.lifecycle.currentStateAsState()

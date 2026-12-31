@@ -1,10 +1,13 @@
 package io.github.hansffu.goblins.chat
 
+import android.app.AlarmManager
+import android.os.SystemClock
 import androidx.compose.runtime.*
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import io.github.hansffu.goblins.ConnectionLifetime
 import io.github.hansffu.goblins.TerminalStatus
 import io.github.hansffu.goblins.conversation.TerminalPage
 import io.github.hansffu.goblins.domain.Connection
@@ -14,14 +17,21 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.first
 
+private const val SCREEN_OFF_GRACE_MS = 5 * 60_000L
+
 /** A navigation entry owns its draft, forms and at most one PTY, including through rotation. */
 internal class ChatSession(
     private val manager: ConnectionManager,
     private val page: TerminalPage,
     restored: Boolean,
+    private val alarms: AlarmManager? = null,
+    private val lifetime: ConnectionLifetime? = null,
+    private val elapsedTime: () -> Long = SystemClock::elapsedRealtime,
 ) : ViewModel() {
     private val id = ItemId(page.entry, page.goblin)
     private var attempt: Job? = null
+    private var graceUntil: Long? = null
+    private var expiry: Job? = null
     private val draft = ChatDraft()
     var composer by mutableStateOf(TextFieldValue())
         private set
@@ -54,12 +64,49 @@ internal class ChatSession(
     private fun live() = (manager.connections.value[id.entry] as? Connection.Live)
     private fun busy() = live()?.goblins?.singleOrNull { it.id == id }?.terminalAttached == true
 
-    fun foreground(shown: Boolean) {
-        if (shown) {
-            if (status == TerminalStatus.Background) connect(returning = true)
-            else if (attempt == null && status == TerminalStatus.Connecting)
+    fun foreground(shown: Boolean, screenOff: Boolean = false) {
+        if (!shown) {
+            if (screenOff && (status == TerminalStatus.Live || status == TerminalStatus.Connecting)) startGrace()
+            else background()
+            return
+        }
+        val deadline = graceUntil
+        if (deadline != null && elapsedTime() >= deadline) background() else cancelExpiry()
+        when {
+            status == TerminalStatus.Background -> connect(returning = true)
+            deadline != null && status == TerminalStatus.Lost -> connect(returning = true, retrying = true)
+            attempt == null && status == TerminalStatus.Connecting ->
                 connect(expected = page.connection, takeover = page.takeover)
-        } else if (status !in listOf(TerminalStatus.Cancelled, TerminalStatus.Taken, TerminalStatus.TakenWhileAway,
+        }
+    }
+
+    private fun startGrace() {
+        if (graceUntil != null) return
+        val deadline = elapsedTime() + SCREEN_OFF_GRACE_MS
+        graceUntil = deadline
+        expiry = viewModelScope.launch {
+            // Handler delays pause in deep sleep. An elapsed alarm can wake us, and
+            // foreground checks the same deadline if Android suspended the process.
+            val wake = CompletableDeferred<Unit>()
+            val alarm = AlarmManager.OnAlarmListener { wake.complete(Unit) }
+            try {
+                alarms?.setExact(AlarmManager.ELAPSED_REALTIME_WAKEUP, deadline, "Chat", alarm, null)
+                withTimeoutOrNull(deadline - elapsedTime()) { wake.await() }
+            } finally {
+                alarms?.cancel(alarm)
+            }
+            background()
+        }
+    }
+
+    private fun cancelExpiry() {
+        graceUntil = null
+        expiry?.cancel()
+        expiry = null
+    }
+
+    private fun background() {
+        if (status !in listOf(TerminalStatus.Cancelled, TerminalStatus.Taken, TerminalStatus.TakenWhileAway,
                 TerminalStatus.Busy, TerminalStatus.Detached, TerminalStatus.Stopped, TerminalStatus.Restarted)) {
             release(TerminalStatus.Background)
         }
@@ -72,6 +119,7 @@ internal class ChatSession(
     }
 
     private fun release(next: TerminalStatus) {
+        cancelExpiry()
         retryBusy = false
         attempt?.cancel()
         disconnect()
@@ -93,11 +141,16 @@ internal class ChatSession(
         if (takeover) connect(expected = connection, takeover = true, retrying = true)
     }
 
+    private fun launchChat(block: suspend CoroutineScope.() -> Unit) = viewModelScope.launch {
+        // Acquire while visible. Cancellation returns here only after the SSH channel closes.
+        lifetime?.chat().use { block() }
+    }
+
     private fun connect(expected: Long? = null, takeover: Boolean = false, returning: Boolean = false,
                         retrying: Boolean = false) {
         val previous = attempt
         status = if (takeover) TerminalStatus.TakingOver else TerminalStatus.Connecting
-        attempt = viewModelScope.launch {
+        attempt = launchChat {
             previous?.join()
             if (returning) withTimeoutOrNull(30_000) {
                 manager.connections.first { it[id.entry] != Connection.Offline && it[id.entry] !is Connection.Connecting }
@@ -111,7 +164,7 @@ internal class ChatSession(
                     host?.inactive?.any { it.id == id } == true -> TerminalStatus.Stopped
                     else -> TerminalStatus.Lost
                 }
-                return@launch
+                return@launchChat
             }
             connection = endpoint.connectionId
             val owner = coroutineContext.job
@@ -142,7 +195,6 @@ internal class ChatSession(
                 }
                 return if (returning) TerminalStatus.TakenWhileAway else TerminalStatus.Busy
             }
-            var opened = false
             try {
                 ensureActive()
                 if (takeover && busy()) {
@@ -153,10 +205,11 @@ internal class ChatSession(
                         if (busy() && !released.isCompleted) throw error
                     }
                     withTimeoutOrNull(5000) { released.await() }
-                } else if (returning && busy()) withTimeoutOrNull(500) { released.await() }
-                if (busy()) {
+                } else if (returning && busy()) withTimeoutOrNull(5000) { released.await() }
+                // The subscription may still show our previous channel after it closed.
+                if (busy() && (!returning || endpoint.readSession().terminalAttached)) {
                     status = occupied()
-                    return@launch
+                    return@launchChat
                 }
                 val writes = Channel<ByteArray>(Channel.UNLIMITED)
                 val client = Viewer(draft, { writes.trySend(it) }) { update ->
@@ -170,23 +223,22 @@ internal class ChatSession(
                         }
                     }
                 }
-                viewer = client
-                val exit = withContext(Dispatchers.IO) {
-                    val channel = endpoint.attachChat()
-                    opened = true
-                    try {
-                        ensureActive()
-                        pump(channel, writes, client)
-                        withContext(Dispatchers.Main) { disconnect() }
-                    } catch (error: Exception) {
-                        channel.abort()
-                        throw error
+                var exit = stream(endpoint, writes, client)
+                var row = endpoint.readSession()
+                if (returning && exit == null && !row.terminalAttached) {
+                    // The old onAttach client may still be exiting after attached clears.
+                    // Retry only an empty stream, before ready or any viewer request.
+                    for (check in 1..5) {
+                        if (row.terminalDetached || row.terminalAttached) break
+                        delay(250)
+                        row = endpoint.readSession()
                     }
-                    channel.close()
-                    channel.exitStatus
+                    if (!row.terminalAttached) {
+                        exit = stream(endpoint, writes, client)
+                        row = endpoint.readSession()
+                    }
                 }
                 val attached = client.view.online
-                val row = endpoint.readSession()
                 status = when {
                     !attached && row.terminalAttached -> occupied()
                     attached && exit == 0 && (row.terminalDetached || row.terminalAttached) -> TerminalStatus.Taken
@@ -198,11 +250,30 @@ internal class ChatSession(
                 status = TerminalStatus.Unsupported
             } catch (_: Exception) {
                 ensureActive()
-                status = if (!opened && busy()) occupied() else TerminalStatus.Lost
+                status = TerminalStatus.Lost
             } finally {
                 monitor.cancel()
                 if (owner.isActive) disconnect()
             }
+        }
+    }
+
+    // A null exit denotes a refusal before the first frame.
+    private suspend fun stream(endpoint: TerminalTarget, writes: Channel<ByteArray>, client: Viewer): Int? {
+        viewer = client
+        return withContext(Dispatchers.IO) {
+            val channel = endpoint.attachChat()
+            val received: Boolean
+            try {
+                ensureActive()
+                received = pump(channel, writes, client)
+                withContext(Dispatchers.Main) { disconnect() }
+            } catch (error: Exception) {
+                channel.abort()
+                throw error
+            }
+            channel.close()
+            if (received) channel.exitStatus else null
         }
     }
 
@@ -219,10 +290,13 @@ internal class ChatSession(
         }
         try {
             val stream = channel.input.buffered()
+            var received = false
             while (isActive) {
                 val frame = runInterruptible { stream.viewerFrame() } ?: break
                 withContext(Dispatchers.Main) { client.receive(frame) }
+                received = true
             }
+            received
         } finally {
             writer.cancel()
             guard.cancel()

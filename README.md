@@ -36,10 +36,16 @@ whole queue and leaves the draft alone. **Interrupt** cancels the turn
 and puts the queued text after your draft. **Continue** resumes a paused
 queue. Questions and permissions appear directly in the chat.
 
-Leaving Chat or switching apps detaches and discards the local draft and
-unfinished forms. The Goblin continues running. On connection loss the
-draft stays visible. **Reattach** and check the transcript and queue before
-sending again. The phone never resends automatically.
+Turning off the screen keeps Chat attached for up to five minutes. Unlock
+within that time to continue with the same draft. After five minutes Chat
+detaches and reconnects on return if the Goblin is free. Chat temporarily
+uses the connection service without changing your **Keep connected** setting.
+
+Leaving Chat or switching apps detaches immediately. Detaching discards
+the local draft and unfinished forms. The Goblin continues running.
+On connection loss the draft stays visible. **Reattach** and check the
+transcript and queue before sending again. The phone never resends
+automatically.
 
 Sandbox images load through a separate, session-pinned SSH channel.
 Web images load only on tap. Previews accept PNG, JPEG and WebP up to

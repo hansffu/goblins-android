@@ -8,13 +8,208 @@ import io.github.hansffu.goblins.chat.*
 import io.github.hansffu.goblins.conversation.TerminalPage
 import io.github.hansffu.goblins.domain.*
 import io.github.hansffu.goblins.fake.FakeServer
+import io.github.hansffu.goblins.protocol.SessionState
 import io.github.hansffu.goblins.sync.*
+import java.io.ByteArrayOutputStream
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.*
 import kotlin.test.*
 
 class ChatSessionTest {
+    private suspend fun waitFor(condition: () -> Boolean) {
+        while (!condition()) delay(10)
+    }
+
+    private val clock = TestCoroutineScheduler()
+    private var sleep = 0L
+    @Volatile private var service = false
+    private val lifetime = ConnectionLifetime({ service = true }, { service = false })
+
+    private fun withLiveChat(
+        wrap: (TerminalTransport) -> TerminalTransport = { it },
+        test: suspend (ChatSession, FakeServer, () -> Boolean?) -> Unit,
+    ) = runBlocking {
+        Dispatchers.setMain(UnconfinedTestDispatcher(clock))
+        try {
+            withTimeout(10_000) {
+                val server = FakeServer().apply { seedOverview(true, chat = true) }
+                val store = ServerStore { listOf(ServerEntry("desk", "desk", "dev")) }
+                ConnectionManager(this, store, MemoryActions()) { wrap(MockTransport(server)) }.use { manager ->
+                    val live = manager.connections.first { it["desk"] is Connection.Live }["desk"] as Connection.Live
+                    val page = TerminalPage("desk", live.instance, "s4", live.connectionId, false, acp = true)
+                    val session = ChatSession(manager, page, false, lifetime = lifetime) { clock.currentTime + sleep }
+                    fun attached() = (manager.connections.value["desk"] as? Connection.Live)
+                        ?.goblins?.single { it.id.remote == page.goblin }?.terminalAttached
+                    try {
+                        session.foreground(true)
+                        waitFor { session.screen.enabled && attached() == true }
+                        test(session, server, ::attached)
+                    } finally {
+                        session.viewModelScope.cancel()
+                        session.viewModelScope.coroutineContext.job.join()
+                    }
+                }
+            }
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test fun chatServiceLastsThroughChannelTeardown() {
+        val closing = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        withLiveChat(wrap = { transport ->
+            object : TerminalTransport by transport {
+                override fun attachChat(session: String, instance: String): TerminalChannel {
+                    val channel = transport.attachChat(session, instance)
+                    return object : TerminalChannel by channel {
+                        override fun abort() {
+                            closing.countDown()
+                            release.await(5, TimeUnit.SECONDS)
+                            channel.abort()
+                        }
+                    }
+                }
+            }
+        }) { session, _, _ ->
+            assertTrue(service)
+            assertFalse(lifetime.keepConnected.value)
+            session.foreground(false, screenOff = true)
+            clock.advanceTimeBy(300_001)
+            try {
+                waitFor { closing.count == 0L }
+                assertTrue(service)
+            } finally {
+                release.countDown()
+            }
+            waitFor { !service }
+        }
+    }
+
+    @Test fun keepConnectedAndChatHaveIndependentLifetimes() {
+        lifetime.keep(true)
+        lifetime.chat().use { assertTrue(service) }
+        assertTrue(service)
+        assertTrue(lifetime.keepConnected.value)
+        lifetime.chat().use {
+            lifetime.keep(false)
+            assertFalse(lifetime.keepConnected.value)
+            assertTrue(service)
+        }
+        assertFalse(service)
+    }
+
+    @Test fun returnRetriesOneEmptyStreamButDoesNotTreatOpenFailureAsTaken() {
+        val opens = AtomicInteger()
+        withLiveChat(wrap = { transport ->
+            object : TerminalTransport by transport {
+                override fun attachChat(session: String, instance: String): TerminalChannel = when (opens.incrementAndGet()) {
+                    2 -> object : TerminalChannel {
+                        override val input = byteArrayOf().inputStream()
+                        override val output = ByteArrayOutputStream()
+                        override val exitStatus = 1
+                        override fun close() = Unit
+                    }
+                    4 -> error("SSH open failed")
+                    else -> transport.attachChat(session, instance)
+                }
+            }
+        }) { session, server, attached ->
+            session.foreground(false)
+            waitFor { attached() == false && !service }
+            session.foreground(true)
+            waitFor { opens.get() == 2 && session.viewer == null }
+            server.endTerminalBeforeNotification("s4", SessionState.RUNNING, null)
+            waitFor {
+                clock.advanceTimeBy(251)
+                session.screen.enabled
+            }
+            assertEquals(3, opens.get())
+            session.foreground(false)
+            waitFor { attached() == false && !service }
+            server.setTerminalAttached("s4", true)
+            waitFor { attached() == true }
+            server.endTerminalBeforeNotification("s4", SessionState.RUNNING, null)
+            session.foreground(true)
+            clock.advanceTimeBy(5_001)
+            waitFor { session.status == TerminalStatus.Lost }
+            assertEquals(4, opens.get())
+            assertFalse(session.retryBusy)
+        }
+    }
+
+    @Test fun screenOffKeepsOneViewerUntilFiveElapsedMinutes() = withLiveChat { session, server, attached ->
+        val viewer = session.viewer
+        session.edit("draft")
+        session.answers["form"] = Answer(open = true)
+        session.foreground(false, screenOff = true)
+        clock.advanceTimeBy(299_999)
+        session.foreground(true)
+        clock.advanceTimeBy(2)
+        assertSame(viewer, session.viewer)
+        assertEquals(1, server.terminalAttachments)
+        assertEquals("draft", session.input)
+        assertTrue(session.answers.getValue("form").open)
+
+        session.foreground(false, screenOff = true)
+        clock.advanceTimeBy(300_000)
+        clock.runCurrent()
+        assertEquals(TerminalStatus.Background, session.status)
+        assertEquals("", session.input)
+        assertTrue(session.answers.isEmpty())
+        waitFor { attached() == false }
+        session.foreground(true)
+        waitFor { session.screen.enabled }
+        assertEquals(2, server.terminalAttachments)
+    }
+
+    @Test fun sleepCountsEvenWhenTheTimerDidNotRun() = withLiveChat { session, server, attached ->
+        session.edit("late")
+        session.foreground(false, screenOff = true)
+        sleep += 300_000
+        session.foreground(true)
+        waitFor { session.screen.enabled && attached() == true }
+        assertEquals(2, server.terminalAttachments)
+        assertEquals("", session.input)
+
+        session.foreground(false, screenOff = true)
+        session.detach()
+        waitFor { attached() == false }
+        clock.advanceTimeBy(300_001)
+        session.foreground(true)
+        assertEquals(TerminalStatus.Cancelled, session.status)
+        assertEquals(2, server.terminalAttachments)
+    }
+
+    @Test fun returnChecksStaleAttachmentWithoutTakingAnotherViewer() = withLiveChat { session, server, attached ->
+        session.foreground(false)
+        assertEquals(TerminalStatus.Background, session.status)
+        waitFor { attached() == false && !service }
+        server.setTerminalAttached("s4", true)
+        waitFor { attached() == true }
+        // sessions.get sees the release before the subscription does.
+        server.endTerminalBeforeNotification("s4", SessionState.RUNNING, null)
+        session.foreground(true)
+        clock.advanceTimeBy(5_001)
+        waitFor { session.screen.enabled }
+        assertEquals(3, server.terminalAttachments)
+
+        session.foreground(false, screenOff = true)
+        clock.advanceTimeBy(300_001)
+        waitFor { attached() == false && !service }
+        server.setTerminalAttached("s4", true)
+        waitFor { attached() == true }
+        session.foreground(true)
+        clock.advanceTimeBy(5_001)
+        waitFor { session.status == TerminalStatus.TakenWhileAway }
+        assertEquals(true, attached())
+        assertEquals(4, server.terminalAttachments)
+    }
+
     @Test fun pinnedChatSurvivesLossAndDiscardsOnlyOnLeave() = runBlocking {
         Dispatchers.setMain(UnconfinedTestDispatcher())
         try {
@@ -35,9 +230,6 @@ class ChatSessionTest {
                     assertEquals(0, server.terminalAttachments)
                     stale.viewModelScope.cancel()
                     val session = ChatSession(manager, page, false)
-                    suspend fun waitFor(condition: () -> Boolean) {
-                        while (!condition()) delay(10)
-                    }
                     try {
                         session.foreground(true)
                         waitFor { session.screen.enabled }

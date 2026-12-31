@@ -5,6 +5,7 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -93,8 +94,13 @@ internal fun ChatImage(label: String, raw: String, target: TerminalTarget?, expa
         }
         loading = false
     }
-    val bitmap = image
-    if (bitmap == null) Label(if (loading) "Loading image…" else "Image unavailable · $label", muted)
-    else Image(bitmap, plain(label), Modifier.fillMaxWidth().heightIn(max = 300.dp)
-        .clickable { expand(Inspection("Image", bitmap = bitmap)) })
+    // Keep the surrounding Markdown at the same position during loading,
+    // including when a lazy row is composed again on the way back up.
+    Box(Modifier.fillMaxWidth().heightIn(max = 300.dp).aspectRatio(16f / 9f),
+        contentAlignment = Alignment.Center) {
+        val bitmap = image
+        if (bitmap == null) Label(if (loading) "Loading image…" else "Image unavailable · $label", muted)
+        else Image(bitmap, plain(label), Modifier.fillMaxSize()
+            .clickable { expand(Inspection("Image", bitmap = bitmap)) })
+    }
 }

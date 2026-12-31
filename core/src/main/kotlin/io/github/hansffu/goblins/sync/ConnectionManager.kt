@@ -328,7 +328,9 @@ class ConnectionManager(
             check(!acp && current()?.goblins?.singleOrNull { it.id == id }?.terminalAttached == false)
             transport.attach(id.remote, instance, size, diagnostics)
         }, attachChat = {
-            check(acp && current()?.goblins?.singleOrNull { it.id == id }?.terminalAttached == false)
+            // Chat may have a fresher sessions.get than the subscription. The
+            // pinned attach itself refuses a concurrent viewer without displacing it.
+            check(acp && current() != null)
             transport.attachChat(id.remote, instance)
         }, openImage = {
             val row = checkNotNull(current()?.goblins?.singleOrNull { it.id == id && acp })

@@ -155,7 +155,13 @@ private class Ssh(private val entry: ServerEntry, private val tailnet: EmbeddedT
                 override val input = channel.inputStream
                 override val output = channel.outputStream
                 override val exitStatus get() = channel.exitStatus
-                override fun abort() = channel.disconnect()
+                @Synchronized override fun abort() {
+                    // SSH EOF isn't terminal EOF on a raw PTY. Tell only our attach
+                    // relay to exit before closing its channel, even on cancellation.
+                    if (pty && channel.isConnected && !channel.isClosed)
+                        runCatching { channel.sendSignal("HUP") }
+                    channel.disconnect()
+                }
                 override fun close() {
                     try {
                         output.close() // EOF releases only this attachment.
