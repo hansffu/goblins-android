@@ -6,12 +6,13 @@ import kotlinx.serialization.json.*
 internal class Viewer(
     private val draft: ChatDraft,
     private val write: (ByteArray) -> Unit,
+    child: String? = null,
     private val publish: (ChatView) -> Unit,
 ) {
     private var ready = false
     private var next = 0L
     private var seq = -1L
-    var view = ChatView()
+    var view = ChatView(child = child)
         private set
 
     private class Call(val success: (JsonObject) -> Unit, val failure: (Long, String) -> Unit)
@@ -90,8 +91,9 @@ internal class Viewer(
         }) {
             val data = wire.decodeFromJsonElement<Snapshot>(it)
             seq = data.seq
+            val children = data.state.subagents.map { child -> child.sessionId }.toSet()
             view = ChatView(data.state, data.turns, data.cursor, online = true, error = view.error,
-                generation = view.generation + 1)
+                generation = view.generation + 1, child = view.child?.takeIf(children::contains))
         }
     }
 
@@ -210,9 +212,9 @@ internal class Viewer(
                 val merged = current.copy(before = older.before, blocks = older.blocks + current.blocks)
                 // A page may split a single run. Transfer its expansion to the
                 // new first call, keeping already-open children visible.
-                val first = current.rows().firstOrNull()
+                val first = view.shown(current).rows().firstOrNull()
                 if (first != null && first.key in view.openWork) {
-                    val row = merged.rows().first { it.work.any { call -> call.id == first.work.first().id } }
+                    val row = view.shown(merged).rows().first { it.work.any { call -> call.id == first.work.first().id } }
                     view = view.copy(openWork = view.openWork - first.key + row.key)
                 }
                 replace(merged)
@@ -261,8 +263,37 @@ internal class Viewer(
             val ids = row.work.map { it.id }.toSet()
             repairing.removeAll(ids)
             view = view.copy(openWork = view.openWork - row.key, expanded = view.expanded - ids)
+            ids.mapNotNull { view.anchors[it] }.forEach { closeChild(it.sessionId) }
         } else view = view.copy(openWork = view.openWork + row.key)
         refresh()
+    }
+
+    fun toggleChild(id: String) {
+        if (!view.online) return
+        if (id in view.openChildren) closeChild(id)
+        else view = view.copy(openChildren = view.openChildren + id)
+        refresh()
+    }
+
+    private fun closeChild(id: String) {
+        view = view.copy(openChildren = view.openChildren - id)
+        releaseChild(id)
+    }
+
+    /** Show one subagent full screen, or the parent again with null. */
+    fun open(id: String?) {
+        val previous = view.child
+        view = view.copy(child = id)
+        if (previous != null && previous != id) releaseChild(previous)
+        refresh()
+    }
+
+    // Both places share expansion state. Drop it once neither shows the child.
+    private fun releaseChild(id: String) {
+        if (id == view.child || id in view.openChildren) return
+        val child = view.agent?.subagents?.find { it.sessionId == id } ?: return
+        view = view.copy(expanded = view.expanded - child.parts.map { it.id }.toSet(),
+            openWork = view.openWork.filterNot { it.startsWith(child.workKey) }.toSet())
     }
 
     fun toggle(id: String) {
@@ -319,11 +350,23 @@ internal class Viewer(
             }
             val pending = view.agent!!.pending.mapNotNull { it.block }
             wanted.addAll(pending)
-            val previews = displayed.flatMap { it.blocks }.associateBy { it.id }
+            val previews = displayed.flatMap { view.shown(it).blocks }.associateBy { it.id }.toMutableMap()
             for ((id, block) in previews) {
                 if (id in view.expanded || block.truncated && block.kind in listOf("assistant", "user") ||
                     id in repairing) wanted.add(id)
             }
+            val parts = mutableSetOf<String>()
+            for (child in view.agent!!.subagents) {
+                if (child.sessionId != view.child && child.sessionId !in view.openChildren) continue
+                for (part in child.parts) {
+                    val block = view.loaded[part.id]
+                    if (block != null) previews[part.id] = block
+                    // Tool titles come from any loaded preview. Load thoughts and results when opened.
+                    if (part.id in view.expanded || part.id in repairing || block == null && !part.thinking ||
+                        block?.truncated == true && !part.work) parts.add(part.id)
+                }
+            }
+            wanted.addAll(parts)
             for (id in following - wanted) {
                 following.remove(id)
                 pages.remove(id)
@@ -334,13 +377,15 @@ internal class Viewer(
             }
             view = view.copy(details = view.details.filterKeys { it in wanted })
             for (id in wanted) {
-                if (id !in previews && id !in pending) continue
+                if (id !in previews && id !in pending && id !in parts) continue
+                // The server disconnects a viewer with too much unread output.
+                if (id in parts && id !in view.expanded && id !in pending && fetching.size >= 8) continue
                 val detail = view.details[id]
                 if (detail == null || detail.revision < (previews[id]?.revision ?: 0) || id in dirty)
                     fetch(id)
             }
         }
-        view = view.copy(loading = pages.keys + fetching.keys)
+        view = view.copy(loading = pages.keys + fetching.keys, missing = failed.toSet())
         publish(view)
     }
 
@@ -357,7 +402,10 @@ internal class Viewer(
             }, { code, reason ->
                 if (fetching.remove(id, buffer) && !(code == -32002L && revision != null)) {
                     failed.add(id)
-                    report(code, reason)
+                    // A new snapshot cannot restore a missing child body. Show the gap in place.
+                    val optional = view.agent?.let { agent -> agent.pending.none { it.block == id } &&
+                        agent.subagents.any { child -> child.parts.any { it.id == id } } } == true
+                    if (code != -32002L || !optional) report(code, reason)
                 }
             }) { response ->
                 if (fetching[id] !== buffer) return@request
@@ -427,6 +475,11 @@ internal class Viewer(
 
     fun interrupt() {
         if (view.agent?.status == "working") mutate("interrupt", success = draft::append)
+    }
+
+    fun stop(id: String) {
+        if (view.agent?.subagents?.find { it.sessionId == id }?.stoppable == true)
+            mutate("stop", params { put("id", id) })
     }
 
     fun resume() {

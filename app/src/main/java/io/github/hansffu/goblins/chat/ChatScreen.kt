@@ -12,6 +12,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -34,6 +35,8 @@ internal fun ChatScreen(name: String, host: String, session: ChatSession) {
     val matches = remember(view.online, agent?.commands, session.input) { view.suggestions(session.input) }
     var showAll by rememberSaveable(matches.isNotEmpty()) { mutableStateOf(false) }
     val expanded = showAll && matches.isNotEmpty()
+    // Kept here because the command list temporarily replaces the bar.
+    val runningOpen = rememberSaveable { mutableStateOf(false) }
     fun back() {
         if (expanded) showAll = false else session.detach()
     }
@@ -43,41 +46,65 @@ internal fun ChatScreen(name: String, host: String, session: ChatSession) {
     }
     BackHandler { back() }
     if (session.retryBusy) MainTakeover(name, "Chat", { session.resolveRetry(false) }) { session.resolveRetry(true) }
-    Column(Modifier.fillMaxSize().systemBarsPadding()) {
+    // Keep the parent's reading position while a subagent fills the screen.
+    val saved = rememberSaveableStateHolder()
+    val child = agent?.subagents?.find { it.sessionId == view.child }
+    if (child != null) {
+        key(child.sessionId) { SubagentScreen(child, name, session) }
+        return
+    }
+    saved.SaveableStateProvider("chat") { Column(Modifier.fillMaxSize()
+        .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
         ChatHeader(name, host, session, ::back)
         HorizontalDivider()
         // Measure the composer and suggestion row first. The list can only
         // consume space left above them, even while the IME is resizing.
         Column(Modifier.weight(1f)) {
             Transcript(name, session, Modifier.weight(1f))
-            val warning = when (session.status) {
-                TerminalStatus.Stopped -> "This Goblin stopped."
-                TerminalStatus.Restarted -> "The server restarted. Open the Goblin again."
-                TerminalStatus.Unsupported -> "Chat requires viewer version 1."
-                TerminalStatus.Lost -> "Connection lost. Check the chat and queue before retrying."
-                TerminalStatus.Detached -> "Detached"
-                else -> null
-            }
-            if (warning != null) Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(warning, Modifier.weight(1f), color = amber)
-                if (session.status == TerminalStatus.Lost || session.status == TerminalStatus.Detached)
-                    TextButton(session::retry) { Text("Reattach") }
-            }
-            val paused = agent?.status == "paused"
-            val notice = if (paused) view.error?.takeUnless { it == agent?.error } else view.error ?: agent?.error
-            if (notice != null) {
-                Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(plain(notice), Modifier.weight(1f).heightIn(max = 80.dp)
-                        .verticalScroll(rememberScrollState()), color = amber)
-                    if (view.error != null) IconButton({ client?.dismiss() }) { Icon(Icons.Default.Close, "Dismiss error") }
+            // Everything below the line belongs to the message area, down to the screen edge.
+            HorizontalDivider()
+            Column(Modifier.fillMaxWidth().background(panel)) {
+                ChatNotices(session)
+                if (expanded) CommandList(matches, ::pick)
+                else {
+                    if (agent?.status == "paused" || !agent?.queue.isNullOrEmpty()) QueueBox(session)
+                    RunningSubagents(session, runningOpen)
                 }
             }
-            if (expanded) CommandList(matches, ::pick)
-            else if (paused || !agent?.queue.isNullOrEmpty()) QueueBox(session)
         }
-        HorizontalDivider()
-        if (matches.isNotEmpty()) CommandRow(matches.first(), expanded, ::pick) { showAll = !expanded }
-        ChatComposer(name, session)
+        Column(Modifier.background(panel).windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Bottom))) {
+            if (matches.isNotEmpty()) CommandRow(matches.first(), expanded, ::pick) { showAll = !expanded }
+            ChatComposer(name, session)
+        }
+    } }
+}
+
+@Composable
+internal fun ChatNotices(session: ChatSession) {
+    val view = session.screen
+    val client = session.viewer
+    val agent = view.agent
+    val warning = when (session.status) {
+        TerminalStatus.Stopped -> "This Goblin stopped."
+        TerminalStatus.Restarted -> "The server restarted. Open the Goblin again."
+        TerminalStatus.Unsupported -> "Chat requires viewer version 1."
+        TerminalStatus.Lost -> "Connection lost. Check the chat and queue before retrying."
+        TerminalStatus.Detached -> "Detached"
+        else -> null
+    }
+    if (warning != null) Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(warning, Modifier.weight(1f), color = amber)
+        if (session.status == TerminalStatus.Lost || session.status == TerminalStatus.Detached)
+            TextButton(session::retry) { Text("Reattach") }
+    }
+    val paused = agent?.status == "paused"
+    val notice = if (paused) view.error?.takeUnless { it == agent?.error } else view.error ?: agent?.error
+    if (notice != null) {
+        Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(plain(notice), Modifier.weight(1f).heightIn(max = 80.dp)
+                .verticalScroll(rememberScrollState()), color = amber)
+            if (view.error != null) IconButton({ client?.dismiss() }) { Icon(Icons.Default.Close, "Dismiss error") }
+        }
     }
 }
 
@@ -175,15 +202,11 @@ internal fun QueueBox(session: ChatSession) {
     }
 }
 
+/** Follow new content until the reader scrolls up, and again once they reach the end. */
 @Composable
-private fun Transcript(name: String, session: ChatSession, modifier: Modifier) {
-    val view = session.screen
-    val client = session.viewer
-    val pending = view.agent?.pending.orEmpty()
-    val list = rememberLazyListState()
-    val scope = rememberCoroutineScope()
-    var follow by rememberSaveable { mutableStateOf(true) }
-    val scroll = remember {
+internal fun followEnd(list: LazyListState, following: MutableState<Boolean>): NestedScrollConnection {
+    var follow by following
+    val scroll = remember(list) {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
                 if (available.y > 0) follow = false
@@ -201,6 +224,19 @@ private fun Transcript(name: String, session: ChatSession, modifier: Modifier) {
                 list.scrollToItem(info.totalItemsCount - 1)
         }
     }
+    return scroll
+}
+
+@Composable
+private fun Transcript(name: String, session: ChatSession, modifier: Modifier) {
+    val view = session.screen
+    val client = session.viewer
+    val pending = view.agent?.pending.orEmpty()
+    val list = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    val following = rememberSaveable { mutableStateOf(true) }
+    var follow by following
+    val scroll = followEnd(list, following)
     // Start fetching before the reader hits the header. Observe the measured
     // viewport so a cursor change alone cannot trigger another page request.
     LaunchedEffect(client, follow, view.online) {
@@ -208,7 +244,8 @@ private fun Transcript(name: String, session: ChatSession, modifier: Modifier) {
             .collect { nearTop -> if (nearTop) client?.history() }
     }
     val history = remember(client, view.generation) { HistoryAnchor() }
-    val page = history.display(list, view.turns, view.cursor, follow)
+    val turns = remember(view.turns, view.agent?.subagents) { view.turns.map(view::shown) }
+    val page = history.display(list, turns, view.cursor, follow)
     val rows = page.rows
     var full by remember { mutableStateOf<Inspection?>(null) }
     val expand: (Inspection) -> Unit = { full = it }
@@ -235,7 +272,7 @@ private fun Transcript(name: String, session: ChatSession, modifier: Modifier) {
                             client?.visible(turn.id, true)
                             onDispose { client?.visible(turn.id, false) }
                         }
-                        val group = view.groups[turn.id]
+                        val group = view.groups[turn.id]?.let { it.copy(turns = it.turns.map(view::shown)) }
                         if (group != null) {
                             val open = turn.id in view.expanded
                             if (group.earlier.isNotEmpty() || group.cursor != null) {
@@ -285,7 +322,7 @@ private fun Transcript(name: String, session: ChatSession, modifier: Modifier) {
 // One scrolling anchor per block. Loading a long reply above a tool or
 // another reply in the same turn must not displace the visible block.
 internal data class TranscriptRow(val key: String, val turn: Turn, val block: Block? = null,
-                                val work: List<Block> = emptyList())
+                                val work: List<Block> = emptyList(), val ranges: List<TextRange> = emptyList())
 
 internal fun transcriptRows(turns: List<Turn>) = buildList {
     for (turn in turns) {

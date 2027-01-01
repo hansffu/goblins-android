@@ -32,6 +32,12 @@ Scroll up for earlier turns. Tap a work summary to see individual calls,
 then tap a call to load its output. Expand **Earlier background work** to
 read previous replies.
 
+Subagents appear in the same work summary as tool calls. Tap one to read
+its conversation in place, or **Open full screen**. While subagents run, a
+**Running** bar above the message box lists them. Permissions and questions
+stay visible there too. **Stop** appears only for a subagent that supports
+it, and leaves the parent and other subagents running.
+
 Tap **+** to choose a photo or file, take a photo, or paste an image.
 Uploads start immediately. Chat shrinks large photos and accepts other
 files up to 20 MiB. **Send** includes the uploaded paths as `@` mentions.

@@ -40,6 +40,7 @@ internal data class Turn(
 @Serializable internal data class Agent(
     val status: String, val queue: List<Queued>, val pending: List<Decision>,
     val controls: List<Control>, val error: String?, val commands: List<SlashCommand> = emptyList(),
+    val subagents: List<Subagent> = emptyList(),
 )
 @Serializable internal data class Chunk(val id: String, val revision: Long, val offset: Long, val data: String, val next: Long?)
 @Serializable internal data class Accepted(val returned: List<String>)
@@ -79,7 +80,19 @@ internal data class ChatView(
     val expanded: Set<String> = emptySet(), val loading: Set<String> = emptySet(),
     val online: Boolean = false, val actions: Set<String> = emptySet(), val error: String? = null,
     val generation: Long = 0, val openWork: Set<String> = emptySet(),
+    val child: String? = null, val openChildren: Set<String> = emptySet(), val missing: Set<String> = emptySet(),
 ) {
+    /** Subagents by the block that marks their start in the parent conversation. */
+    val anchors by lazy { agent?.subagents.orEmpty().filter { it.id != null }.associateBy { it.id!! } }
+    private val childBlocks by lazy { agent?.subagents.orEmpty().flatMap { it.parts }.map { it.id }.toSet() - anchors.keys }
+    val loaded by lazy { (turns + groups.values.flatMap { it.turns }).flatMap { it.blocks }.associateBy { it.id } }
+
+    /** The parent's view of a turn. Subagent work stays with its subagent. */
+    fun shown(turn: Turn): Turn = if (anchors.isEmpty()) turn else turn.copy(blocks = turn.blocks.filter {
+        it.id in anchors || it.kind != "subagent" && it.id !in childBlocks
+    })
+    fun requester(item: Decision) = item.block?.let { id -> agent?.subagents?.find { child -> child.parts.any { it.id == id } } }
+
     val enabled get() = online && actions.isEmpty() && agent?.status in setOf("idle", "working", "paused")
     val canInterrupt get() = online && agent?.status == "working" && actions.all { it == "steer" }
     fun display(block: Block): Block = details[block.id]?.takeIf { it.revision >= block.revision || block.truncated } ?: block

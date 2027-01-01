@@ -69,6 +69,33 @@ internal class MockChat {
             SlashCommand("help", "Show available commands"),
         ))
 
+    // Typed commands switch scenarios: /subagents, /subagent-permission and /subagents-done.
+    private val childBlocks = listOf(
+        Block("c-check", "subagent", 1, "All 48 tests pass.", false, "Check tests", "idle"),
+        Block("c-review", "subagent", 1, "I am reading the pool setup first.\n\nThe pool 🏊 holds 8 connections, but the load test opens 16.",
+            false, "Review pool code", "running"),
+        Block("c-bb8", "subagent", 1, "", false, "Research bb8", "running"),
+        Block("c-read", "tool", 1, "let size = 8;", true, "Review pool code: Read src/db.rs", "completed", "read"),
+        Block("c-tests", "tool", 1, "", true, "Review pool code: Run load test", "pending", "execute",
+            wire.parseToJsonElement("""{"rawInput":{"command":"cargo test --test load"}}""")),
+        Block("c-ask", "message", 1, "Check the pool size under load. Report problems, but do not change files.", false),
+        Block("c-ask-bb8", "message", 1, "Compare bb8 with the current pool.", false),
+        Block("c-ask-tests", "message", 1, "Run the test suite and report failures.", false))
+    private val childTurn = Turn("children", "human", true, listOf(text("Check the pool, and compare it with bb8.", "user"),
+        tool.copy(id = "c-status", title = "git status -sb", detail = null, text = "M src/db.rs")) +
+        childBlocks.filter { it.kind != "message" } + text("Two subagents are still working."))
+    private fun children(): List<Subagent> {
+        fun ask(id: String, child: String) = Part(id, "message", senderSessionId = "root", recipientSessionId = child)
+        val now = System.currentTimeMillis() / 1000
+        return listOf(
+            Subagent("check", "root", "c-check", "Check tests", "idle", started = now - 192, elapsed = 192,
+                parts = listOf(ask("c-ask-tests", "check"), Part("c-check", "answer"))),
+            Subagent("review", "root", "c-review", "Review pool code", "running", "/home/me/shop-api", started = now - 64,
+                cancel = true, parts = listOf(ask("c-ask", "review"), Part("c-review", "answer", end = 36), Part("c-read", "tool"),
+                    Part("c-review", "answer", start = 36), Part("c-tests", "tool"))),
+            Subagent("bb8", "root", "c-bb8", "Research bb8", "running", parts = listOf(ask("c-ask-bb8", "bb8"))))
+    }
+
     fun attach(server: FakeServer, session: String): TerminalChannel {
         server.setTerminalAttached(session, true)
         return object : TerminalChannel {
@@ -105,7 +132,7 @@ internal class MockChat {
                         "activity" -> return reply(wire.encodeToJsonElement(if ("cursor" in args) Page(listOf(earlier), null)
                             else Page(listOf(latest), latest.id)))
                         "block" -> {
-                            val block = (work + earlier.blocks).single { it.id == entry }
+                            val block = (work + earlier.blocks + childBlocks + childTurn.blocks).first { it.id == entry }
                             return reply(wire.encodeToJsonElement(Chunk(block.id, block.revision, 0,
                                 wire.encodeToString(Block.serializer(), block), null)))
                         }
@@ -113,6 +140,16 @@ internal class MockChat {
                         "submit" -> when (val body = args.string("text")!!) {
                             "/disconnect" -> return notify("disconnected", params { put("reason", "connection_lost") })
                             "/pause" -> state = state.copy(status = "paused", error = "The test database stopped.")
+                            "/subagents" -> {
+                                if (turns.none { it.id == childTurn.id }) added.add(childTurn)
+                                state = state.copy(status = "working", pending = emptyList(), subagents = children())
+                            }
+                            "/subagent-permission" -> state = state.copy(pending = listOf(permission.copy(id = id(),
+                                title = "Review pool code: Run load test", block = "c-tests")))
+                            "/subagents-done" -> state = state.copy(pending = emptyList(), subagents = state.subagents.map {
+                                if (!it.running) it else it.copy(status = "idle", stopping = false, elapsed = 151,
+                                    stopReason = if (it.stopping == true) "cancelled" else "end_turn")
+                            })
                             "/question" -> state = state.copy(status = "working", pending = listOf(question.copy(id = id())))
                             "/permission" -> state = state.copy(status = "working", pending = listOf(permission.copy(id = id())))
                             else -> if (state.status != "idle") state = state.copy(queue = state.queue + Queued(id(), body))
@@ -130,8 +167,13 @@ internal class MockChat {
                             returned.addAll(state.queue.map { it.text })
                             state = state.copy(queue = emptyList(), pending = emptyList(), status = "idle", error = null)
                         }
+                        "stop" -> state = state.copy(subagents = state.subagents.map {
+                            if (it.sessionId == entry) it.copy(stopping = true) else it
+                        })
                         "respond" -> state = state.copy(pending = listOf(permission.copy(id = id())))
-                        "answer", "continue" -> {
+                        "answer", "continue" -> if (request == "answer" && state.subagents.any { it.running })
+                            state = state.copy(pending = emptyList())
+                        else {
                             if (state.queue.isNotEmpty()) prompt(state.queue.joinToString("\n\n") { it.text })
                             state = state.copy(pending = emptyList(), status = "idle", error = null, queue = emptyList())
                         }

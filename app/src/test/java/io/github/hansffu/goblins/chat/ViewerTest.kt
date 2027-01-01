@@ -503,4 +503,160 @@ class ViewerTest {
         listOf("file://host/file", "https://example.org/photo", "data:image/png,x", "a%0Ab", "a%00b", "//server/image")
             .forEach { assertNull(sandboxPath(it)) }
     }
+
+    private val anchor = Block("a", "subagent", 1, "🌲 first second", false, "Review", "running")
+    private val childTool = Block("ct", "tool", 1, "out", true, "Review: Read file", "completed", "read")
+    private fun review(vararg parts: Part) = Subagent("review", "root", "a", "Review", "running", started = 10,
+        cancel = true, parts = parts.toList())
+    private val parentTurn = turn.copy(blocks = listOf(Block("pt", "tool", 1, "", false, "ls", "completed", "execute"),
+        anchor, childTool, hello))
+    private val streamed = review(Part("m", "message", senderSessionId = "root", recipientSessionId = "review"),
+        Part("a", "answer", end = 8), Part("ct", "tool"), Part("a", "answer", start = 8))
+
+    @Test fun subagentWorkLeavesTheParentAndReadsInOrder() {
+        open(listOf(parentTurn), state.copy(subagents = listOf(streamed)))
+        val row = transcriptRows(client.view.turns.map(client.view::shown)).first()
+        assertEquals(listOf("pt", "a"), row.work.map { it.id })
+        assertEquals("Ran a command · now: Review", row.workSummary(client.view.anchors))
+        assertTrue(sent.isEmpty())
+
+        client.toggleChild("review")
+        val fetch = request("block")
+        assertEquals("m", fetch.args().string("id"))
+        assertEquals("true", fetch.args().getValue("follow").toString())
+        assertTrue(sent.isEmpty())
+        assertNull(client.view.conversation(streamed).first().text)
+        chunk(fetch, Block("m", "message", 1, "Look", false))
+        val items = client.view.conversation(streamed)
+        assertEquals(listOf("Parent → Review", "Review → Parent", null, null), items.map { it.heading })
+        assertEquals(listOf("Look", "🌲 first ", null, "second"), items.map { it.text })
+        assertEquals("Read file", items[2].work!!.work.single().title)
+        assertEquals("Read a file", items[2].work!!.workSummary())
+
+        event(8, """{"type":"invalidate","id":"m","revision":2}""")
+        chunk(request("block"), Block("m", "message", 2, "Look again", false))
+        assertEquals("Look again", client.view.conversation(streamed).first().text)
+
+        val tools = items[2].work!!
+        client.toggleWork(tools)
+        client.toggle("ct")
+        chunk(request("block"), childTool.copy(truncated = false))
+        client.open("review")
+        client.toggleChild("review")
+        assertTrue(sent.isEmpty() && "ct" in client.view.expanded)
+        client.open(null)
+        assertEquals(setOf("m", "ct"), List(2) { request("collapse").args().string("id") }.toSet())
+        assertTrue(client.view.expanded.isEmpty() && client.view.openWork.isEmpty())
+    }
+
+    @Test fun onlyAnActiveCancellableSubagentStopsAndItsOutcomeComesFromState() {
+        val fixed = Subagent("fixed", "root", "f", "Fixed", "running")
+        open(listOf(parentTurn), state.copy(subagents = listOf(streamed, fixed)))
+        client.stop("fixed")
+        client.stop("root")
+        assertTrue(sent.isEmpty())
+        client.stop("review")
+        val stop = request("stop")
+        assertEquals("review", stop.args().string("id"))
+        reply(stop, Accepted(emptyList()))
+        assertEquals("running", client.view.agent!!.subagents.first().outcome)
+        fun update(child: Subagent) = """{"type":"state","state":${wire.encodeToJsonElement(
+            state.copy(subagents = listOf(child, fixed)))}}"""
+        event(8, update(streamed.copy(stopping = true)))
+        client.stop("review")
+        assertTrue(sent.isEmpty())
+        assertEquals("stopping…", client.view.agent!!.subagents.first().outcome)
+        event(9, update(streamed.copy(status = "idle", stopReason = "cancelled")))
+        client.stop("review")
+        assertTrue(sent.isEmpty())
+        assertEquals("stopped", client.view.agent!!.subagents.first().outcome)
+        assertTrue(fixed.running)
+    }
+
+    @Test fun reattachKeepsTheOpenSubagentAndMissingBodiesNeverLoop() {
+        client.open("review")
+        open(emptyList(), state.copy(subagents = listOf(streamed)))
+        assertEquals("review", client.view.child)
+        val fetches = List(3) { request("block") }
+        assertEquals(listOf("m", "a", "ct"), fetches.map { it.args().string("id") })
+        refuse(fetches[0], -32002)
+        assertTrue(sent.isEmpty())
+        assertNull(client.view.error)
+        assertTrue(client.view.conversation(streamed).first().missing)
+        event(20, "")
+        reply(request("attach"), Snapshot(20, state, emptyList(), null))
+        assertNull(client.view.child)
+    }
+
+    @Test fun manySubagentBodiesLoadAFewAtATime() {
+        val parts = List(20) { Part("p$it", "message") }
+        open(emptyList(), state.copy(subagents = listOf(review(*parts.toTypedArray()))))
+        client.open("review")
+        assertEquals(8, sent.size)
+        var done = 0
+        while (sent.isNotEmpty()) {
+            val fetch = request("block")
+            chunk(fetch, Block(fetch.args().string("id")!!, "message", 1, "x", false))
+            assertTrue(sent.size <= 8)
+            done++
+        }
+        assertEquals(20, done)
+    }
+
+    @Test fun partialSubagentsDecodeAndRepeatedReportsShowOnce() {
+        val child = wire.decodeFromString<Subagent>(
+            """{"sessionId":"x","title":"Bare","status":"odd","elapsed":null,"cancel":null,"future":1}""")
+        assertEquals("ended", child.outcome)
+        assertFalse(child.stoppable)
+        val done = streamed.copy(status = "idle", parts = listOf(Part("a", "answer"),
+            Part("r", "message", senderSessionId = "review", recipientSessionId = "root"), Part("th", "thought")))
+        val view = ChatView(state.copy(subagents = listOf(done), pending = listOf(
+            Decision("d", "Review: Read file", emptyList(), "th"), Decision("q", "Which?", emptyList()))), listOf(parentTurn),
+            details = mapOf("r" to hello.copy(id = "r", kind = "message", text = anchor.text)))
+        val items = view.conversation(done)
+        assertEquals(2, items.size)
+        assertEquals("Thought", items.last().work!!.workSummary())
+        assertEquals(done, view.requester(view.agent!!.pending[0]))
+        assertNull(view.requester(view.agent.pending[1]))
+        assertEquals("1:04", clock(64))
+        assertEquals("1:01:01", clock(3661))
+    }
+
+    @Test fun resumedThoughtStaysAfterTheToolThatInterruptedIt() {
+        val child = review(Part("h", "thought", end = 6), Part("ct", "tool"), Part("h", "thought", start = 6))
+        val thought = Block("h", "subagent", 1, "BeforeAfter", false, "Review (thought)")
+        val view = ChatView(state.copy(subagents = listOf(child)), listOf(turn.copy(blocks = listOf(anchor, thought, childTool))))
+        val row = view.conversation(child).single().work!!
+        assertEquals(listOf("h", "ct", "h"), row.work.map { it.id })
+        assertEquals(listOf("Before", "out", "After"), row.work.zip(row.ranges) { block, range -> block.slice(range).text })
+    }
+
+    @Test fun resyncClosesInlineSubagentsWithoutFetchingThem() {
+        val agent = state.copy(subagents = listOf(streamed))
+        open(listOf(parentTurn), agent)
+        client.toggleWork(transcriptRows(client.view.turns.map(client.view::shown)).first())
+        client.toggleChild("review")
+        chunk(request("block"), Block("m", "message", 1, "Look", false))
+        event(20, "")
+        reply(request("attach"), Snapshot(20, agent, listOf(parentTurn), null))
+        assertTrue(sent.isEmpty())
+        assertTrue(client.view.openChildren.isEmpty() && client.view.openWork.isEmpty())
+    }
+
+    @Test fun textBeyondAPreviewShowsAsLoadingUntilItArrives() {
+        val child = review(Part("a", "answer", end = 4), Part("ct", "tool"), Part("a", "answer", start = 10))
+        val cut = anchor.copy(text = "Look here", truncated = true)
+        open(listOf(parentTurn.copy(blocks = listOf(cut, childTool))), state.copy(subagents = listOf(child)))
+        client.open("review")
+        val waiting = client.view.conversation(child)
+        assertEquals(listOf("Look", null, null), waiting.map { it.text })
+        assertTrue(waiting.last().work == null && !waiting.last().missing)
+        chunk(request("block"), cut.copy(text = "Look here. More", truncated = false))
+        assertEquals(" More", client.view.conversation(child).last().text)
+        // A finished body that is really empty is not loading.
+        val empty = child.copy(parts = listOf(Part("e", "message"), Part("n", "answer")))
+        val done = ChatView(state.copy(subagents = listOf(empty)), details = mapOf(
+            "e" to hello.copy(id = "e", text = ""), "n" to hello.copy(id = "n", text = "")))
+        assertEquals(listOf<String?>(""), done.conversation(empty).map { it.text })
+    }
 }

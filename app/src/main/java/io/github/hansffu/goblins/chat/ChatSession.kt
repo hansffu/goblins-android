@@ -108,6 +108,12 @@ internal class ChatSession(
         if (command in screen.suggestions(input)) edit("/${command.name} ")
     }
 
+    // Navigation also works on the last transcript while disconnected.
+    fun open(child: String?) {
+        screen = screen.copy(child = child)
+        viewer?.open(child)
+    }
+
     private fun live() = (manager.connections.value[id.entry] as? Connection.Live)
     private fun busy() = live()?.goblins?.singleOrNull { it.id == id }?.terminalAttached == true
 
@@ -272,7 +278,7 @@ internal class ChatSession(
                     return@launchChat
                 }
                 val writes = Channel<ByteArray>(Channel.UNLIMITED)
-                val client = Viewer(draft, { writes.trySend(it) }) { update ->
+                val client = Viewer(draft, { writes.trySend(it) }, screen.child) { update ->
                     if (owner.isActive && viewer != null && update.agent != null) {
                         screen = update
                         if (update.online) {

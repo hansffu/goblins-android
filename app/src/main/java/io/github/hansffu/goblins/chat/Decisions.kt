@@ -114,8 +114,9 @@ internal fun DecisionCard(item: Decision, session: ChatSession, expand: (Inspect
             form.blocking -> "Question"
             else -> "Question · Not blocking"
         }
-        Text(heading, color = amber, fontWeight = FontWeight.SemiBold)
-        Text(readable(item.title))
+        val child = view.requester(item)
+        Text(readable(heading + child?.let { " · ${it.name}" }.orEmpty()), color = amber, fontWeight = FontWeight.SemiBold)
+        Text(readable(child?.ownTitle(item.title) ?: item.title))
         if (block != null) ToolDetails(block, expand, decision = true)
         if (!ready) Text("Loading details…", color = muted)
         val fields = form?.schema?.get("properties") as? JsonObject
